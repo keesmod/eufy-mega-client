@@ -2,7 +2,7 @@
 
 ## 0.31.6 - Unreleased
 
-- Added the Indoor Cam C210 `T8419`, on its own with the experimental standalone option or on a HomeBase 3 ([ha-eufy-cam#319](https://github.com/keesmod/ha-eufy-cam/issues/319)), not yet confirmed on hardware.
+- Added the Indoor Cam C210 `T8419`, which needs the experimental standalone option when no HomeBase controls it ([ha-eufy-cam#319](https://github.com/keesmod/ha-eufy-cam/issues/319)), not yet confirmed on hardware.
 
 Upgrade: no changes needed. Rollback: 0.31.5.
 

@@ -768,7 +768,7 @@ test('T8404 admits only the reported Window Camera E10 pair, with media commands
   }
 });
 
-// ha-eufy-cam#319: an Indoor Cam C210 reported as T8419/10009 without a HomeBase on 2026-11-29.
+// ha-eufy-cam#319: an Indoor Cam C210 reported as T8419/10009, its own parent, on 2026-11-29.
 test('T8419 admits only the reported Indoor Cam C210 pair, H3 or behind the standalone opt-in', async () => {
   const profile = deviceProfiles.T8419;
   const { experimentalStandalone, ...h3 } = profile;

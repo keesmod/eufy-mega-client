@@ -168,7 +168,8 @@ With the client option `experimentalStandalone`, 0.29.1 admits exactly
 T8410/type 31 with an empty or self parent as its own local owner, as described
 in [API.md](API.md#experimental-standalone-cameras). No other Indoor model or
 type-only match is admitted to this route, apart from the exact
-[T8410C](#experimental-standalone-t8410c-0300) since 0.30.0. The camera is then the
+[T8410C](#experimental-standalone-t8410c-0300) since 0.30.0 and the exact
+[T8419](#indoor-cam-c210-t8419-0316) since 0.31.6. The camera is then the
 station of the reused Station operations. Its type 31 station table declares
 `downloadImage`, `databaseQueryLatestInfo`, `databaseQueryByDate` and
 `databaseCountByDate`, and its device table declares live start and stop and
@@ -544,8 +545,10 @@ physical E10 was used for it.
 [ha-eufy-cam#319](https://github.com/keesmod/ha-eufy-cam/issues/319) reports an
 Indoor Cam C210 received as exactly `T8419` with type 10009, camera firmware
 4.0.9.4 and hardware 0.0.0.0, on bridge 0.8.49 with client 0.31.5. The row is
-its own parent, so the camera runs without a HomeBase. The same account has a
-T8030 on firmware 3.8.9.4 that is not the camera's parent. Earlier clients
+its own parent, so no HomeBase controls the camera. The same account has a
+T8030 on firmware 3.8.9.4 that is not the camera's parent. Whether that
+HomeBase stores the camera's video is unknown, and storage alone would not make
+it the command owner. Earlier clients
 rejected it as `unsupported_device`, because the pair was not in the profile
 allowlist. Eufy's [quick start guide][C210-QSG] names `T8419` the Indoor Cam
 C210. The pinned catalogue already has `INDOOR_PT_CAMERA_C210 = 10009` with the
@@ -556,8 +559,10 @@ and `isIndoorPanAndTiltCameraS350`. No vendor source changes.
 0.31.6 admits exactly `T8419`/10009 in the indoor family with
 `h3-or-standalone` topology, the additional-H3 media policy and the
 `experimentalStandalone` flag. The `IndoorCamera` adapter reads the motion,
-person, pet, sound and crying properties of its S350-shaped property map.
-Battery and availability stay null, as for the other mains models.
+person, pet, sound and crying properties of its S350-shaped property map, and
+under a HomeBase 3 the owner-aware H3 metadata
+[above](#discovery-state-and-events) adds vehicle and the other H3 detection
+properties. Battery and availability stay null, as for the other mains models.
 
 - Under a HomeBase 3 the camera takes the HomeBase-controlled type 31/S350 live
   branch in the [table below](#h3-media-profile), the same branch as the T8416,
