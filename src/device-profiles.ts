@@ -91,6 +91,12 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8414: camera(100, 'indoor', 'h3-or-standalone', h3Media),
   T8416: camera(104, 'indoor', 'h3-or-standalone', h3Media),
   T8417: camera(105, 'indoor', 'h3-or-standalone', h3Media),
+  // ha-eufy-cam#319: Indoor Cam C210, reported as T8419/10009 without a HomeBase. Only this
+  // exact pair. Standalone behind experimentalStandalone, H3 media under a HomeBase 3.
+  T8419: Object.freeze({
+    ...camera(10009, 'indoor', 'h3-or-standalone', h3Media),
+    experimentalStandalone: true,
+  }),
   // ha-eufy-cam#136: Wired Cam C31, reported as T817L/10031 under a T8030. Only this exact pair.
   T817L: camera(10031, 'indoor', 'h3-or-standalone', h3Media),
   // ha-eufy-cam#283: T8404/type 314 under a T8030, reported on 2026-11-21. Only this exact pair.

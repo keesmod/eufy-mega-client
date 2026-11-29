@@ -75,4 +75,6 @@ export const profileBaseline = [
   ['T8215', 97, 'camera', '', false, true, 'h3'],
   // Reported in ha-eufy-cam#283 on 2026-11-21. Type 314 added to the vendored catalogue.
   ['T8404', 314, 'camera', 'indoor', true, true, 'h3'],
+  // Reported standalone in ha-eufy-cam#319 on 2026-11-29. Type 10009 is in the vendored catalogue.
+  ['T8419', 10009, 'camera', 'indoor', true, true, 'h3'],
 ];

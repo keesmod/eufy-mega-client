@@ -24,6 +24,8 @@ const models = [
   ['T8414', 100],
   ['T8416', 104],
   ['T8417', 105],
+  // ha-eufy-cam#319: Indoor Cam C210, reported standalone. The H3 route is synthetic.
+  ['T8419', 10009],
   ['T817L', 10031],
   // ha-eufy-cam#283: Window Camera E10 under a T8030.
   ['T8404', 314],
@@ -274,7 +276,8 @@ test('Indoor rejects unresolved aliases, mismatched types and unsupported owners
       owner(),
       camera('T8440', 44),
       camera('T8W11C', 10008),
-      camera('T8419', 10009),
+      // ha-eufy-cam#319 admits only T8419/10009. The T8W11P alias stays unverified.
+      camera('T8W11P', 10009),
       camera('T8419N', 10011),
       camera('T8400', 31),
       camera('T8411', 35, { parent_sn: 'OLD_OWNER' }),
@@ -297,7 +300,7 @@ test('Indoor rejects unresolved aliases, mismatched types and unsupported owners
   );
 });
 
-test('T817L and T8404 pushes relayed by a HomeBase 3 normalize like the other Indoor cameras', () => {
+test('T8419, T817L and T8404 pushes relayed by a HomeBase 3 normalize like the other Indoor cameras', () => {
   const service = Object.create(PushNotificationService.prototype);
   const raw = (type) => ({
     payload: {
@@ -326,7 +329,7 @@ test('T817L and T8404 pushes relayed by a HomeBase 3 normalize like the other In
     const { type, ...rest } = message;
     return rest;
   };
-  for (const type of [10031, 314]) {
+  for (const type of [10009, 10031, 314]) {
     const message = service._normalizePushMessage(raw(type));
     assert.equal(message.type, type);
     assert.equal(message.event_type, 3102);

@@ -768,6 +768,123 @@ test('T8404 admits only the reported Window Camera E10 pair, with media commands
   }
 });
 
+// ha-eufy-cam#319: an Indoor Cam C210 reported as T8419/10009 without a HomeBase on 2026-11-29.
+test('T8419 admits only the reported Indoor Cam C210 pair, H3 or behind the standalone opt-in', async () => {
+  const profile = deviceProfiles.T8419;
+  const { experimentalStandalone, ...h3 } = profile;
+  assert.equal(experimentalStandalone, true);
+  assert.equal(Object.isFrozen(profile), true);
+  assert.deepEqual(
+    { ...h3, features: { ...h3.features } },
+    {
+      type: 10009,
+      kind: 'camera',
+      family: 'indoor',
+      topology: 'h3-or-standalone',
+      features: h3Policy,
+    },
+  );
+  assert.equal(exactDeviceProfile({ device_model: 'T8419', device_type: 10009 }), profile);
+  for (const [device_model, device_type] of [
+    ['T8419', 10008],
+    ['T8419', 10010],
+    ['T8419', 10011],
+    ['T8419', 104],
+    ['T8419', 31],
+    ['T8419', '10009'],
+    ['T8419N', 10009],
+    ['T8419N', 10011],
+    ['T8W11P', 10009],
+    ['T8W11C', 10009],
+    ['T8419-C', 10009],
+    ['T8419121', 10009],
+    ['t8419', 10009],
+    ['T8419 ', 10009],
+    [' T8419', 10009],
+    ['T8416', 10009],
+  ])
+    assert.equal(exactDeviceProfile({ device_model, device_type }), undefined, device_model);
+  // The reported camera firmware, and the firmware of the reporter's separate T8030.
+  const owner = { ...reportedOwner, main_sw_version: '3.8.9.4' };
+  const camera = {
+    category: 'eufy_security',
+    device_sn: 'CAM',
+    device_model: 'T8419',
+    device_type: 10009,
+    parent_sn: owner.device_sn,
+    main_sw_version: '4.0.9.4',
+    main_hw_version: '0.0.0.0',
+  };
+  const result = discover([owner, camera]);
+  assert.deepEqual(result.relationships.get('CAM'), { kind: 'station', ownerId: owner.device_sn });
+  assert.equal(result.result.devices[1].model, 'T8419');
+  assert.equal(result.result.devices[1].firmware, '4.0.9.4');
+  assert.deepEqual(result.result.issues, []);
+  assertH3OwnerGates(camera, owner);
+  // The reported row is its own parent next to an unrelated T8030. Without the opt-in it
+  // keeps the unverified descriptor, with it it becomes its own experimental owner.
+  const descriptor = { did: false, license: false, adminUser: false, lanAddress: false };
+  for (const parent_sn of ['', 'CAM']) {
+    const standalone = discover([owner, { ...camera, parent_sn }]);
+    assert.deepEqual(standalone.relationships.get('CAM'), {
+      kind: 'standalone',
+      ownerId: 'CAM',
+      reason: 'standalone_transport_unverified',
+      descriptor,
+    });
+    assert.deepEqual(standalone.owners.get('CAM'), {
+      id: 'CAM',
+      kind: 'standalone',
+      transport: 'unsupported',
+    });
+    const optedIn = discover([owner, { ...camera, parent_sn }], { experimentalStandalone: true });
+    assert.deepEqual(optedIn.relationships.get('CAM'), {
+      kind: 'standalone',
+      ownerId: 'CAM',
+      transport: 'experimental',
+      descriptor,
+    });
+    assert.deepEqual(optedIn.owners.get('CAM'), {
+      id: 'CAM',
+      kind: 'standalone',
+      transport: 'lan-experimental',
+    });
+    assert.deepEqual(optedIn.result.issues, []);
+    for (const feature of ['snapshot', 'live', 'recordings'])
+      assert.equal(hasCameraMedia({ ...camera, parent_sn }, owner, feature), false, feature);
+  }
+  const f = await mediaFixture(indoorMedia.find((p) => p.model === 'T8419'));
+  try {
+    const sdk = f.transport.cameras.get(f.camera.device_sn);
+    assert.equal(sdk.constructor, IndoorCamera);
+    assert.equal(sdk.isCamera(), true);
+    assert.equal(sdk.isIndoorCamera(), true);
+    assert.equal(sdk.isIndoorPanAndTiltCameraS350(), true);
+    assert.equal(sdk.hasBattery(), false);
+    for (const command of [
+      CommandName.DeviceStartLivestream,
+      CommandName.DeviceStopLivestream,
+      CommandName.DeviceStartDownload,
+      CommandName.DeviceCancelDownload,
+    ])
+      assert.equal(sdk.hasCommand(command), true, command);
+    // Pan and tilt, talkback and presets stay outside the client API.
+    assert.deepEqual(f.transport.cameraCapabilities(f.camera.device_sn).presets, {
+      available: false,
+      status: 'unsupported',
+      reason: 'operation_outside_hardware_scope',
+    });
+    assert.deepEqual(
+      ['motion', 'person', 'ring', 'vehicle', 'pet', 'crying', 'sound'].filter((kind) =>
+        f.transport.supportsEvent(f.camera.device_sn, kind),
+      ),
+      ['motion', 'person', 'vehicle', 'pet', 'crying', 'sound'],
+    );
+  } finally {
+    await f.close();
+  }
+});
+
 test('object keys, coercible objects and malformed identities never become profiles', () => {
   for (const device_model of [
     undefined,

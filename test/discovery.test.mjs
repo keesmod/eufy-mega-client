@@ -317,6 +317,8 @@ test('unsupported discovery includes only bounded model and numeric type diagnos
   assert.equal(issue('T8215', 97).devices.length, 3);
   // ha-eufy-cam#283: only the reported T8404/314 pair.
   assert.equal(issue('T8404', 314).devices.length, 3);
+  // ha-eufy-cam#319: only the reported T8419/10009 pair.
+  assert.equal(issue('T8419', 10009).devices.length, 3);
   for (const [model, type] of [
     ['T8160-C', 23],
     ['T8142-Z', 14],
@@ -341,6 +343,14 @@ test('unsupported discovery includes only bounded model and numeric type diagnos
     ['T8404-Z', 314],
     ['T8405', 314],
     ['T817L', 314],
+    ['T8419', 10008],
+    ['T8419', 10010],
+    ['T8419', 10011],
+    ['T8419', 104],
+    ['T8419N', 10009],
+    ['T8419N', 10011],
+    ['T8W11P', 10009],
+    ['T8419-C', 10009],
   ])
     assert.deepEqual(issue(model, type).issues[0], {
       index: 2,
@@ -355,6 +365,8 @@ test('unsupported discovery includes only bounded model and numeric type diagnos
     ['T8215 ', 97],
     ['t8404', 314],
     ['T8404 ', 314],
+    ['t8419', 10009],
+    ['T8419 ', 10009],
   ])
     assert.deepEqual(issue(model, type).issues[0], {
       index: 2,
