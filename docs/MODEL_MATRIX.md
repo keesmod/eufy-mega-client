@@ -1499,14 +1499,31 @@ the T8419 these states stay separate:
 - Experimental software coverage: the H3 route and, with
   `experimentalStandalone`, the standalone route since 0.31.6, with synthetic
   rows only.
-- Confirmed hardware support: none. No T8419 has used either route through
-  this client.
+- Confirmed hardware support: none. At the change no T8419 had used either
+  route through this client. The reporter later reported the camera working
+  without details, see
+  [Reported T8419 result, 2026-11-29](#reported-t8419-result-2026-11-29).
 
 The type 10009 feature row below covers an H3 owner only and gains no H or P
 cells. `T8W11P` and the other C210 and C220 types stay catalogue-only.
 
 [319-report]: https://github.com/keesmod/ha-eufy-cam/issues/319
 [C210-QSG]: https://service.eufy.com/article-description/T8419-Indoor-Cam-C210-EU-QSG
+
+## Reported T8419 result, 2026-11-29
+
+Later that day the [same reporter][319-result] wrote that the camera now works.
+The reply followed the instructions to install integration 0.8.59 and bridge
+0.8.50 with client 0.31.6 and to set `experimental_standalone` to `true`. It
+does not state the installed versions, whether the option was on, or which of
+the requested checks passed: the camera in Home Assistant, a snapshot, and live
+view with and without sound. Without the option a standalone T8419 appears in
+Home Assistant with its media unsupported, so the reply alone does not show that
+the standalone route carried a snapshot or live video. This is a reported
+result, not independently reproduced. The type 10009 feature row and its cells
+are unchanged.
+
+[319-result]: https://github.com/keesmod/ha-eufy-cam/issues/319#issuecomment-7254672558
 
 ## SoloCam software evidence, 0.11.0
 

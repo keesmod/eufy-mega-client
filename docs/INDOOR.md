@@ -585,11 +585,13 @@ properties. Battery and availability stay null, as for the other mains models.
 - Pan and tilt, presets, talkback and settings stay outside this change, although
   the vendored device table declares them.
 
-Whether firmware 4.0.9.4 accepts the LAN-derived key, answers the gateway
-information request and accepts this start is unknown. No T8419 has used either
-route through this client. A serial that does not start with one of the vendored
-prefixes, such as `T8410`, takes the codec from the video data instead of the
-packet header, as HomeBase sessions do.
+At the change it was unknown whether firmware 4.0.9.4 accepts the LAN-derived
+key, answers the gateway information request and accepts this start, because no
+T8419 had used either route through this client. The reporter later reported
+the camera working without saying which features or route, see the
+[model matrix](MODEL_MATRIX.md#reported-t8419-result-2026-11-29). A serial that
+does not start with one of the vendored prefixes, such as `T8410`, takes the
+codec from the video data instead of the packet header, as HomeBase sessions do.
 
 The [Indoor tests](../test/indoor.test.mjs), the
 [media profile](../test/fixtures/indoor-media.mjs), the
