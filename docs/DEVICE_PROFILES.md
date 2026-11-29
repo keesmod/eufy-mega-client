@@ -60,6 +60,7 @@ owner firmware at or above 2.0.9.7.
 | T8414   | 100   | camera  | indoor           | h3-or-standalone   | h3          | h3          | h3          | [Evidence](INDOOR.md)             |
 | T8416   | 104   | camera  | indoor           | h3-or-standalone   | h3          | h3          | h3          | [Evidence](INDOOR.md)             |
 | T8417   | 105   | camera  | indoor           | h3-or-standalone   | h3          | h3          | h3          | [Evidence](INDOOR.md)             |
+| T8419   | 10009 | camera  | indoor           | h3-or-standalone   | h3          | h3          | h3          | [Evidence](INDOOR.md)             |
 | T817L   | 10031 | camera  | indoor           | h3-or-standalone   | h3          | h3          | h3          | [Evidence](INDOOR.md)             |
 | T8404   | 314   | camera  | indoor           | h3-or-standalone   | h3          | h3          | h3          | [Evidence](INDOOR.md)             |
 | T8030   | 18    | station | homebase         | owner              | blocked     | blocked     | blocked     | [Evidence](DISCOVERY.md)          |
@@ -129,6 +130,11 @@ local owner with experimental snapshot and live, and recordings unavailable with
 See [API.md](API.md#experimental-standalone-cameras).
 
 With the client option `experimentalStandalone`, a standalone T8410C becomes its own
+local owner with experimental snapshot and live, and recordings unavailable with
+`standalone_recordings_unverified`. Its H3 cells above apply only under a HomeBase.
+See [API.md](API.md#experimental-standalone-cameras).
+
+With the client option `experimentalStandalone`, a standalone T8419 becomes its own
 local owner with experimental snapshot and live, and recordings unavailable with
 `standalone_recordings_unverified`. Its H3 cells above apply only under a HomeBase.
 See [API.md](API.md#experimental-standalone-cameras).
