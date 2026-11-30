@@ -485,17 +485,20 @@ restricted to the HomeBase's address as source. No virtual IP or 1:1 NAT was
 needed. The reporter then saw one lookup round with one received datagram, a
 session after 283 ms and an acknowledged key request. The HomeBase and both
 cameras showed as connected, push connected, and a dashboard card showed images
-of both cameras with snapshot refresh buttons. Live view and connection
-stability were still being tested.
+of both cameras with snapshot refresh buttons. Later that day the reporter
+[wrote][323-live] that live view works and takes 10 to 15 seconds to start,
+about as long as in the eufy app, and used the recordings view. Which camera,
+whether sound was on and how long the connection stayed up are not stated.
 
 The report shows that `localP2pPorts` lets the local-only H3 path open a session
-to a HomeBase 3 behind pfSense with static-port outbound NAT, when the firewall
-forwards the range from the HomeBase's address. It does not establish live media
-on this path, other firewalls or a longer run. This is a reported result, not
+and live view to a HomeBase 3 behind pfSense with static-port outbound NAT, when
+the firewall forwards the range from the HomeBase's address. It does not
+establish other firewalls or a longer run. This is a reported result, not
 independently reproduced. It changes no feature cells.
 
 [323-issue]: https://github.com/keesmod/ha-eufy-cam/issues/323
 [323-result]: https://github.com/keesmod/ha-eufy-cam/issues/323#issuecomment-7280562912
+[323-live]: https://github.com/keesmod/ha-eufy-cam/issues/323#issuecomment-7282380931
 
 ## Reported T8113-Z and T8424, 0.26.0
 
