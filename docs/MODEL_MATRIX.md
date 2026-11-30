@@ -1442,6 +1442,21 @@ cells are unchanged.
 
 [315-result]: https://github.com/keesmod/ha-eufy-cam/issues/315#issuecomment-7129792268
 
+## Reported T8140-Z, 0.31.7
+
+On 2026-11-30 the [reporter of ha-eufy-cam#327][327-report] ran HA 2026.11.3,
+integration 0.8.59 and bridge 0.8.50/client 0.31.6 on HA OS with a T8030 on
+firmware 3.8.9.4. Two cameras that the reporter names eufyCam 2 Pro were
+rejected as `unsupported_device` with parent status `present`. Each was received
+as `T8140-Z` with type 14 and firmware 4.6.9. With no other camera on the
+account, the bridge reported `camera_inventory_empty`. 0.31.7 admits exactly
+`T8140-Z`/14 as a copy of the T8140 row, as described in
+[EUFYCAM.md](EUFYCAM.md#reported-t8140-z-0317). This is a reported inventory
+tuple, not independently reproduced. No result with the admission is reported
+yet, and the type 14 rows below gain no H or P cells.
+
+[327-report]: https://github.com/keesmod/ha-eufy-cam/issues/327
+
 ## Reported T817L Wired Cam C31, 0.28.0
 
 A reporter on [ha-eufy-cam#136][C31-report], on 2026-10-04 with bridge 0.8.29 and
@@ -1736,7 +1751,7 @@ evidence section. Every row also has a separate feature row below.
 | 7             | `BATTERY_DOORBELL`                     | T8210 / T8210C admitted. T8212 candidate     | Video Doorbell 2K / S220 / S210                                               | battery    | H3, H1/E/2, chime variant unresolved        | [HB3], [HB-old], [HB-guide], [T8210-legacy], [T8210C-107]             | R           |
 | 8             | `CAMERA2C`                             | T8113                                        | eufyCam 2C                                                                    | cam        | H3, H1/E/2, HM candidate                    | [Cam], [HB-old], [HB-guide]                                           | R           |
 | 9             | `CAMERA2`                              | T8114                                        | eufyCam 2                                                                     | cam        | H3, H1/E/2                                  | [Cam], [HB-old]                                                       | R           |
-| 14            | `CAMERA2_PRO`                          | T8140                                        | eufyCam 2 Pro                                                                 | cam        | H3, H1/E/2, HM candidate                    | [Cam], [HB-old], [HB-guide]                                           | R           |
+| 14            | `CAMERA2_PRO`                          | T8140. T8140-Z in 0.31.7                     | eufyCam 2 Pro                                                                 | cam        | H3, H1/E/2, HM candidate                    | [Cam], [HB-old], [HB-guide], [327-report]                             | R           |
 | 15            | `CAMERA2C_PRO`                         | T8142. T8142-Z in 0.30.3. T8142-R in 0.31.5  | eufyCam 2C Pro / eufyCam S220                                                 | cam        | H3, H1/E/2. HM for R candidate              | [Cam], [S220-Cam], [HB-guide], [236-report], [315-report]             | R           |
 | 16            | `BATTERY_DOORBELL_2`                   | T8220 / T8221 / T8222 candidates             | Video Doorbell Slim / 2E / C210, 1080p                                        | battery    | H3, H1/E/2, chime variant unresolved        | [HB3], [HB-old], [HB-guide]                                           | C           |
 | 19            | `CAMERA3`                              | T8160. T8160-C admitted in 0.29.2            | eufyCam 3 / S330                                                              | cam        | H3. HM, H2 disputed                         | [Cam], [Tracking], [HB-guide], [149-report]                           | R           |
@@ -1844,7 +1859,7 @@ battery lifetime claim is made.
 | 7     | T8210 / T8210C / actual H3 owner only. T8212 B1/U    | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [T8210-legacy], [T8210C-107]    | [198-report], [#108], [#109]                    |
 | 8     | T8113 / T8113-Z / T8113-V / H3 only                  | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                     | [#98]                                           |
 | 9     | T8114 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                     | [#99]                                           |
-| 14    | T8140 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                     | [#100]                                          |
+| 14    | T8140 / T8140-Z / H3 only                            | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                     | [#100], [327-report]                            |
 | 15    | T8142, T8142-Z and T8142-R / H3 only                 | X         | X                   | X         | X               | X          | X          | X               | X             | [S1], [C0]                                          | [#101], [236-report], [315-report]              |
 | 16    | T8220 / T8221 / T8222 candidates / listed topologies | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                   | [#110], [#111], [#112]                          |
 | 19    | T8160 / H3 only. T8160-C reported, no H              | H         | H                   | H         | H               | H          | H          | H person        | H             | [H55], [H0], [C0]                                   | [#19], [#20], [#55], [149-report]               |
