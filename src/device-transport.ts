@@ -9,7 +9,7 @@ import {
   isStation,
   type Inventory,
 } from './discovery.js';
-import { hostSubnetContains, lanAddress } from './network.js';
+import { LocalPortPool, hostSubnetContains, lanAddress, validLocalP2pPorts } from './network.js';
 import { RecordingAccess } from './recordings.js';
 import {
   guardModes,
@@ -47,6 +47,7 @@ import type { DeviceListResponse, StationListResponse } from './vendor/http/mode
 import { P2PConnectionType, VideoCodec, AudioCodec, CommandType } from './vendor/p2p/types.js';
 import type { StreamMetadata, DatabaseQueryLatestInfo } from './vendor/p2p/interfaces.js';
 import type { CommandResult } from './vendor/p2p/models.js';
+import { LocalPortUnavailableError } from './vendor/p2p/error.js';
 import type { PushMessage } from './vendor/push/models.js';
 import { detectionEvents, pushEventType } from './detections.js';
 import {
@@ -81,6 +82,7 @@ import {
   type AccessoryObservation,
   type AccessoryParameters,
   type AccessoryState,
+  type LocalP2pPorts,
 } from './types.js';
 import { LiveStartObserver } from './live-start.js';
 import { SnapshotRefreshCounter, eventCountChange } from './snapshot-refresh.js';
@@ -108,6 +110,17 @@ interface ExtraLive extends ActiveLive {
 const fail = (): never => {
   throw new EufyError('operation_outside_hardware_scope');
 };
+/**
+ * ha-eufy-cam#323: a session that could bind no port of the configured local
+ * range ends its attempt with local_port_unavailable instead of the disconnect
+ * that its connection error causes.
+ */
+const sessionFailure = (error: unknown, sessionError: unknown): unknown =>
+  sessionError instanceof LocalPortUnavailableError &&
+  error instanceof EufyError &&
+  error.code === 'device_disconnected'
+    ? new EufyError('local_port_unavailable')
+    : error;
 /**
  * ha-eufy-cam#286: how often an open HomeBase session with an admitted
  * accessory asks for device information again. A keypad's charging state
@@ -170,6 +183,8 @@ export class DeviceTransport extends EventEmitter {
   private extraStarting = new Map<string, string>();
   private readonly liveLimit: number;
   private readonly liveUpperBound: number;
+  /** ha-eufy-cam#323: the configured local P2P ports, shared by every session. */
+  private readonly localPorts?: LocalPortPool;
   private observedModes = new Map<string, { guard?: number; current?: number }>();
   private refreshTimers = new Map<string, NodeJS.Timeout>();
   /** ha-eufy-cam#185: numbers-only counts of pushes naming a standalone owner. */
@@ -225,7 +240,13 @@ export class DeviceTransport extends EventEmitter {
     setParameters: async () => fail(),
     updateUserPassword: async () => fail(),
   };
-  constructor(options: { maxLiveStreamsPerStation?: number; liveUpperBoundMs?: number } = {}) {
+  constructor(
+    options: {
+      maxLiveStreamsPerStation?: number;
+      liveUpperBoundMs?: number;
+      localP2pPorts?: LocalP2pPorts;
+    } = {},
+  ) {
     super();
     const limit = options.maxLiveStreamsPerStation ?? 1;
     if (!Number.isInteger(limit) || limit < 1 || limit > 4)
@@ -235,6 +256,11 @@ export class DeviceTransport extends EventEmitter {
     if (!Number.isInteger(bound) || bound < DEFAULT_LIVE_BOUND_MS || bound > MAX_LIVE_BOUND_MS)
       throw new EufyError('invalid_live_bound');
     this.liveUpperBound = bound;
+    if (options.localP2pPorts !== undefined) {
+      if (!validLocalP2pPorts(options.localP2pPorts))
+        throw new EufyError('invalid_local_p2p_ports');
+      this.localPorts = new LocalPortPool({ ...options.localP2pPorts });
+    }
     this.accessoryRefresh = setInterval(() => this.refreshAccessories(), ACCESSORY_REFRESH_MS);
     this.accessoryRefresh.unref();
   }
@@ -407,6 +433,7 @@ export class DeviceTransport extends EventEmitter {
           const address = lanAddress(device);
           const station = await Station.getInstance(this.provider, stationWire, address);
           station.setConnectionType(P2PConnectionType.ONLY_LOCAL);
+          if (this.localPorts) station.setLocalPorts(this.localPorts);
           // #142: only an experimental standalone camera may go on without a
           // command key after a successful key request result without a key
           // answer. A change of route recreates the station, so a reused one keeps it.
@@ -1158,6 +1185,7 @@ export class DeviceTransport extends EventEmitter {
       sessionOpened = true;
       mark('session_open');
     };
+    let sessionError: unknown;
     try {
       station.on('station found', found);
       station.on('connect', opened);
@@ -1184,9 +1212,10 @@ export class DeviceTransport extends EventEmitter {
           } catch {
             // Observation only. It never alters the connection.
           }
-          void station
-            .connect()
-            .catch(() => station.emit('connection error', station, new Error('Connection failed')));
+          void station.connect().catch((error) => {
+            sessionError = error;
+            station.emit('connection error', station, new Error('Connection failed'));
+          });
         },
         (_s, mode) => mode,
         signal,
@@ -1199,7 +1228,7 @@ export class DeviceTransport extends EventEmitter {
         observe();
         keySetup();
         await station.close();
-        throw error;
+        throw sessionFailure(error, sessionError);
       }
       observe();
       keySetup();
@@ -1537,6 +1566,7 @@ export class DeviceTransport extends EventEmitter {
       lanAddress(device),
     );
     station.setConnectionType(P2PConnectionType.ONLY_LOCAL);
+    if (this.localPorts) station.setLocalPorts(this.localPorts);
     station.setKeyWithoutAnswer(this.standalone.has(stationId));
     station.initialize();
     return station;
@@ -1585,20 +1615,24 @@ export class DeviceTransport extends EventEmitter {
     const station = await this.createExtraStation(stationId);
     let issued = false;
     let unwatch = () => {};
+    let sessionError: unknown;
     try {
       this.bindExtra(station, key);
       await this.wait(
         station,
         'encryption ready',
         () => {
-          void station
-            .connect()
-            .catch(() => station.emit('connection error', station, new Error('Connection failed')));
+          void station.connect().catch((error) => {
+            sessionError = error;
+            station.emit('connection error', station, new Error('Connection failed'));
+          });
         },
         (_s, mode) => mode,
         signal,
         20000,
-      );
+      ).catch((error) => {
+        throw sessionFailure(error, sessionError);
+      });
       progress.mark('session_ready');
       unwatch = progress.watch(station, camera.getChannel());
       return await this.wait(

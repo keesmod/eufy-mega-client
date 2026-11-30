@@ -62,3 +62,12 @@ export class BleInvalidChecksumError extends BaseError {
     this.name = BleInvalidChecksumError.name;
   }
 }
+
+/** Client addition (ha-eufy-cam#323): no port of the configured local port range could be bound. */
+export class LocalPortUnavailableError extends BaseError {
+  constructor(message: string, options: { cause?: Error; context?: Jsonable } = {}) {
+    super(message, options);
+    Object.setPrototypeOf(this, new.target.prototype);
+    this.name = LocalPortUnavailableError.name;
+  }
+}

@@ -189,7 +189,8 @@ one. Without an interface list at all, only a known address is asked. Only the
 station's answer with its own DID ends the lookup. A connection attempt fails
 with `device_request_timeout` after 20 seconds, or earlier with
 `device_disconnected` when it joins a reconnect the library started itself and
-that reconnect gives up first.
+that reconnect gives up first. With [local P2P ports](#local-p2p-ports-0317) it
+fails at once with `local_port_unavailable` when no port of the range is free.
 
 `connectStation(id, { onProgress })` reports each stage of that attempt once,
 in the order observed, with `elapsedMs` since the attempt started:
@@ -342,6 +343,37 @@ key answer. A later key answer on that connection is ignored. Otherwise the
 session releases the held commands as before. A HomeBase session and every other result keep waiting for the key answer as
 before, and a cipher always needs the answer. Whether the camera answers shows
 only in its first command or media result.
+
+### Local P2P ports, 0.31.7
+
+By default each P2P session binds a UDP port that the system picks, and each
+new connection binds a new one. A stateful firewall or NAT between the host and
+the station can then drop the station's answer to the lookup
+([ha-eufy-cam#323](https://github.com/keesmod/ha-eufy-cam/issues/323)). The
+lookup goes to UDP port 32108 of the station, and the station answers from
+another port, so the firewall has no state for the answer.
+
+The client option `localP2pPorts: { first, last }` makes every session bind a
+port from that range instead. A firewall rule or port forward can then let UDP
+from the station's address reach those ports on the host. The range holds
+whole ports from 1024 to 65535, both ends included, and at least two ports.
+Otherwise the constructor fails with `invalid_local_p2p_ports`.
+
+The sessions of one client share the range. Each new socket binds the next
+port after the last one handed out that no other session of the client holds.
+A session that connects again therefore moves to another port while one is
+free, as it does without the option. A port that another program holds is
+skipped. When no port of the range can be bound, the connection attempt fails
+at once with `local_port_unavailable`. It then reports the `lookup` stage and
+a lookup observation without rounds.
+
+A client holds one session per connected station or experimental standalone
+camera. With `maxLiveStreamsPerStation` above 1 it also holds one per
+concurrent live camera on a station. Give the range at least one port more
+than the sessions the client can hold at once. The lookup itself, its targets
+and its timing do not change. Broadcasts do not cross a router, so a station on
+another subnet needs its private LAN address in the inventory. Not yet
+confirmed on hardware.
 
 ## Live media
 

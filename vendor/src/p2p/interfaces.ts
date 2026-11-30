@@ -522,6 +522,19 @@ export interface CustomDataType {
 }
 
 /**
+ * Client addition (ha-eufy-cam#323): the local UDP ports the sessions of one
+ * client may bind. `take` hands out a port that no session of the client holds,
+ * or undefined when every port is held. `release` returns a port once its
+ * socket closed or its bind failed. `size` bounds the bind attempts of one
+ * connection.
+ */
+export interface LocalPortSource {
+  readonly size: number;
+  take(): number | undefined;
+  release(port: number): void;
+}
+
+/**
  * Client addition: counters of the latest local lookup of a session, for
  * diagnostics only. It carries no DID, address or port. Counts saturate at 999,
  * `rounds` and `ownRound` at 99.

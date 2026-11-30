@@ -126,7 +126,9 @@ import {
   LookupObservation,
   KeySetupObservation,
   DatabaseUnhandled,
+  LocalPortSource,
 } from "./interfaces";
+import { LocalPortUnavailableError } from "./error";
 import { DskKeyResponse, ResultResponse, StationListResponse } from "../http/models";
 import { CloudProvider } from "../http/api";
 import { Device } from "../http/device";
@@ -285,6 +287,12 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   private localIPAddress: string | undefined = undefined;
   private preferredIPAddress: string | undefined = undefined;
   private listeningPort: number = 0;
+  /** Client addition (ha-eufy-cam#323): the configured local port range, none for a port the system picks. */
+  private localPorts?: LocalPortSource;
+  /** Client addition (ha-eufy-cam#323): the port of the range the current socket holds. */
+  private localPort?: number;
+  /** Client addition (ha-eufy-cam#323): a bind from the range in progress, which dispose waits for. */
+  private localBinding?: Promise<void>;
   private socketClosing?: Promise<void>;
   private connectionClosing?: Promise<void>;
   private dskKey = "";
@@ -783,33 +791,100 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
       this.lookupObservation = undefined;
       this.keySetupObservation = undefined;
       if (this.connectionType !== P2PConnectionType.ONLY_LOCAL) await this.renewDSKKey();
-      if (!this.binded)
-        this.socket.bind(this.listeningPort, () => {
-          this.binded = true;
-          try {
-            this.socket.setRecvBufferSize(this.UDP_RECVBUFFERSIZE_BYTES);
-            this.socket.setBroadcast(true);
-            // Client addition: recorded for the lookup observation only.
-            this.broadcastEnabled = true;
-          } catch (err) {
-            const error = ensureError(err);
-            rootP2PLogger.error(`connect - Error`, {
-              error: getError(error),
-              stationSN: this.rawStation.station_sn,
-              host: host,
-              currentRecBufferSize: this.socket.getRecvBufferSize(),
-              recBufferRequestedSize: this.UDP_RECVBUFFERSIZE_BYTES,
-            });
-          }
-          // Client change: a close during the bind ends this attempt, so no
-          // lookup may start for it afterwards.
-          if (!this.connecting || this.terminating) return;
-          this.lookup(host);
-        });
+      if (this.binded) this.lookup(host);
+      else if (this.localPorts === undefined) this.socket.bind(this.listeningPort, () => this.onBound(host));
       else {
-        this.lookup(host);
+        // Client addition (ha-eufy-cam#323): a port from the configured range.
+        const binding = this.bindLocalPort(this.localPorts);
+        this.localBinding = binding;
+        try {
+          await binding;
+        } finally {
+          if (this.localBinding === binding) this.localBinding = undefined;
+        }
+        this.onBound(host);
       }
     }
+  }
+
+  private onBound(host?: string): void {
+    this.binded = true;
+    try {
+      this.socket.setRecvBufferSize(this.UDP_RECVBUFFERSIZE_BYTES);
+      this.socket.setBroadcast(true);
+      // Client addition: recorded for the lookup observation only.
+      this.broadcastEnabled = true;
+    } catch (err) {
+      const error = ensureError(err);
+      rootP2PLogger.error(`connect - Error`, {
+        error: getError(error),
+        stationSN: this.rawStation.station_sn,
+        host: host,
+        currentRecBufferSize: this.socket.getRecvBufferSize(),
+        recBufferRequestedSize: this.UDP_RECVBUFFERSIZE_BYTES,
+      });
+    }
+    // Client change: a close during the bind ends this attempt, so no
+    // lookup may start for it afterwards.
+    if (!this.connecting || this.terminating) return;
+    this.lookup(host);
+  }
+
+  /**
+   * Client addition (ha-eufy-cam#323): binds the socket to the next port of the
+   * configured range that no other session of the client holds, so a new
+   * connection also gets a new local endpoint. A port that another program holds
+   * is skipped. Rejects with LocalPortUnavailableError when no port of the range
+   * can be bound, and with the socket's error for any other bind failure.
+   */
+  private async bindLocalPort(source: LocalPortSource): Promise<void> {
+    const socket = this.socket;
+    for (let tries = 0; tries < source.size; tries++) {
+      const port = source.take();
+      if (port === undefined) break;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const listening = (): void => {
+            socket.off("error", failed);
+            resolve();
+          };
+          const failed = (error: Error): void => {
+            socket.off("listening", listening);
+            reject(error);
+          };
+          socket.once("listening", listening);
+          socket.once("error", failed);
+          try {
+            socket.bind(port);
+          } catch (error) {
+            socket.off("listening", listening);
+            socket.off("error", failed);
+            reject(error);
+          }
+        });
+        this.localPort = port;
+        return;
+      } catch (err) {
+        source.release(port);
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code !== "EADDRINUSE" && code !== "EACCES") throw err;
+        rootP2PLogger.debug(`connect - Local port unavailable, trying the next one`, {
+          stationSN: this.rawStation.station_sn,
+          port: port,
+          code: code,
+        });
+      }
+    }
+    throw new LocalPortUnavailableError("No port of the local P2P port range could be bound", {
+      context: { stationSN: this.rawStation.station_sn },
+    });
+  }
+
+  /** Client addition (ha-eufy-cam#323): returns the port of a closed socket to the range. */
+  private releaseLocalPort(): void {
+    if (this.localPort === undefined) return;
+    this.localPorts?.release(this.localPort);
+    this.localPort = undefined;
   }
 
   private async sendCamCheck(address: Address, p2p_did: string): Promise<void> {
@@ -1414,6 +1489,15 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   public getKeySetupObservation(): KeySetupObservation | undefined {
     const state = this.keySetupObservation;
     return state === undefined ? undefined : { ...state, otherCommands: [...state.otherCommands] };
+  }
+
+  /**
+   * Client addition (ha-eufy-cam#323): binds each new socket of this session to
+   * a port from the given range instead of a port the system picks. Set before
+   * the first connection.
+   */
+  public setLocalPorts(source: LocalPortSource | undefined): void {
+    this.localPorts = source;
   }
 
   /**
@@ -4607,16 +4691,22 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   /** Final disposal closes UDP sockets and all timers; close() alone permits reconnection. */
   public async dispose(): Promise<void> {
     await this.close();
+    // Client addition (ha-eufy-cam#323): a socket still binding a port of the
+    // range is bound first, so the close below releases that port.
+    await this.localBinding?.catch(() => undefined);
     this._clearLookup2Timeout(); this._clearLookup2RetryTimeout();
     this._clearKeepaliveTimeout(); this._clearESDDisconnectTimeout();
     this.socket.removeAllListeners();
     if (this.binded) await new Promise<void>(resolve => this.socket.close(() => resolve()));
     this.binded = false;
+    this.releaseLocalPort();
     this.removeAllListeners();
   }
 
   private onClose(): void {
     this.socket.removeAllListeners();
+    // Client addition (ha-eufy-cam#323): the closed socket's port is free again.
+    this.releaseLocalPort();
     this.socket = createSocket("udp4");
     this.socket.on("message", (msg, rinfo) => this.handleMsg(msg, rinfo));
     this.socket.on("error", (error) => this.onError(error));

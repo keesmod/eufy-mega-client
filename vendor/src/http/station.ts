@@ -94,6 +94,7 @@ import {
   InternalColoredLighting,
   InternalDynamicLighting,
   LookupObservation,
+  LocalPortSource,
   KeySetupObservation,
   MotionZone,
   P2PCommand,
@@ -10201,6 +10202,11 @@ export class Station extends TypedEmitter<StationEvents> {
 
   public setConnectionType(type: P2PConnectionType): void {
     this.p2pConnectionType = type;
+  }
+
+  /** Client addition (ha-eufy-cam#323): see P2PClientProtocol.setLocalPorts. */
+  public setLocalPorts(source: LocalPortSource | undefined): void {
+    this.p2pSession.setLocalPorts(source);
   }
 
   /** Client addition: see P2PClientProtocol.setKeyWithoutAnswer. */
