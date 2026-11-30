@@ -190,8 +190,11 @@ redacted report.
 
 The synthetic tests include T8140-Z in discovery, state/events and the shared
 media/lifecycle fixtures. Discovery and the media/lifecycle fixtures use the
-reported camera and owner firmware. No result with this admission is reported
-yet. See [MODEL_MATRIX.md](MODEL_MATRIX.md#reported-t8140-z-0317).
+reported camera and owner firmware. With bridge 0.8.51/client 0.31.7 the
+reporter reported discovery, snapshots, live video and audio, recording playback
+and person events working on both cameras. This is a reported result, not
+independently reproduced. See
+[MODEL_MATRIX.md](MODEL_MATRIX.md#reported-t8140-z-result-2026-11-30).
 
 [P-report]: https://github.com/keesmod/ha-eufy-cam/issues/327
 
