@@ -1,6 +1,7 @@
 import os from 'node:os';
 import { isIP } from 'node:net';
-import type { WireDevice } from './types.js';
+import type { LocalP2pPorts, WireDevice } from './types.js';
+import type { LocalPortSource } from './vendor/p2p/interfaces.js';
 /** Use only the documented LAN-IP parameter or an explicitly private device IP. */
 export function lanAddress(device: WireDevice): string | undefined {
   const local = (value: unknown): value is string =>
@@ -38,5 +39,45 @@ export function hostSubnetContains(address: string): boolean | undefined {
     return false;
   } catch {
     return undefined;
+  }
+}
+/** Whether a value is a valid local P2P port range: whole ports from 1024 to 65535, at least two. */
+export function validLocalP2pPorts(value: unknown): value is LocalP2pPorts {
+  if (typeof value !== 'object' || value === null) return false;
+  const { first, last } = value as { first?: unknown; last?: unknown };
+  return (
+    Number.isInteger(first) &&
+    Number.isInteger(last) &&
+    (first as number) >= 1024 &&
+    (last as number) <= 65535 &&
+    (first as number) < (last as number)
+  );
+}
+/**
+ * ha-eufy-cam#323: the configured local UDP ports, shared by every P2P session
+ * of one client. `take` hands out the next port after the last one it handed
+ * out that no session holds, so a session that connects again gets another
+ * port while one is free.
+ */
+export class LocalPortPool implements LocalPortSource {
+  readonly size: number;
+  private readonly held = new Set<number>();
+  private next: number;
+  constructor(private readonly range: LocalP2pPorts) {
+    this.size = range.last - range.first + 1;
+    this.next = range.first;
+  }
+  take(): number | undefined {
+    for (let offset = 0; offset < this.size; offset++) {
+      const port = this.range.first + ((this.next - this.range.first + offset) % this.size);
+      if (this.held.has(port)) continue;
+      this.held.add(port);
+      this.next = port === this.range.last ? this.range.first : port + 1;
+      return port;
+    }
+    return undefined;
+  }
+  release(port: number): void {
+    this.held.delete(port);
   }
 }

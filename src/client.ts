@@ -31,7 +31,9 @@ import {
   type SnapshotRefreshObservation,
   type AccessoryParameters,
   type AccessoryState,
+  type LocalP2pPorts,
 } from './types.js';
+import { validLocalP2pPorts } from './network.js';
 
 export class EufyMegaClient extends EventEmitter<ClientEvents> {
   private readonly cloud: MegaCloud;
@@ -48,6 +50,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
   private readonly liveLimit: number;
   private readonly liveUpperBound: number;
   private readonly experimentalStandalone: boolean;
+  private readonly localP2pPorts?: LocalP2pPorts;
   constructor(options: ClientOptions) {
     super();
     this.cloud = new MegaCloud(options);
@@ -60,6 +63,11 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
       throw new EufyError('invalid_live_bound');
     this.liveUpperBound = bound;
     this.experimentalStandalone = options.experimentalStandalone === true;
+    if (options.localP2pPorts !== undefined) {
+      if (!validLocalP2pPorts(options.localP2pPorts))
+        throw new EufyError('invalid_local_p2p_ports');
+      this.localP2pPorts = { first: options.localP2pPorts.first, last: options.localP2pPorts.last };
+    }
   }
   get connected(): boolean {
     return this.cloud.connected;
@@ -165,6 +173,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
       this.transport = new DeviceTransport({
         maxLiveStreamsPerStation: this.liveLimit,
         liveUpperBoundMs: this.liveUpperBound,
+        ...(this.localP2pPorts ? { localP2pPorts: this.localP2pPorts } : {}),
       });
       this.transport.on('detection', (d) => this.events?.device(d.id, d.type, d.name, d.stranger));
       // Camera push notifications over an open device session.

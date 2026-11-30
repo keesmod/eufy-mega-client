@@ -267,6 +267,11 @@ export interface Diagnostic {
   status?: number;
   code?: number;
 }
+/** A range of local UDP ports, both ends included. See ClientOptions.localP2pPorts. */
+export interface LocalP2pPorts {
+  first: number;
+  last: number;
+}
 export interface ClientOptions {
   credentials: Credentials;
   sessionStore: SessionStore;
@@ -292,6 +297,15 @@ export interface ClientOptions {
    * docs/API.md.
    */
   experimentalStandalone?: boolean;
+  /**
+   * Optional local UDP ports for the P2P sessions, whole ports from 1024 to
+   * 65535 with at least two in the range, for a HomeBase or camera behind a
+   * stateful firewall or NAT (ha-eufy-cam#323). Each session binds the next
+   * port of the range that no other session of this client holds, so a new
+   * connection also uses a new port. Unset, the system picks a free port for
+   * every session. See docs/API.md, local P2P ports.
+   */
+  localP2pPorts?: LocalP2pPorts;
   diagnostics?: (event: Diagnostic) => void;
   /** Injectable for deterministic protocol tests. */
   fetch?: typeof fetch;

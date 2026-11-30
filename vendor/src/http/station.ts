@@ -94,6 +94,7 @@ import {
   InternalColoredLighting,
   InternalDynamicLighting,
   LookupObservation,
+  LocalPortSource,
   KeySetupObservation,
   MotionZone,
   P2PCommand,
@@ -1617,7 +1618,12 @@ export class Station extends TypedEmitter<StationEvents> {
       rootHTTPLogger.debug(`Station schedule reconnect`, { stationSN: this.getSerial(), delay: delay });
       this.reconnectTimeout = setTimeout(() => {
         this.reconnectTimeout = undefined;
-        this.connect();
+        // Client change (ha-eufy-cam#323): connect rejects when no port of the
+        // local range is free. That counts as a failed attempt, like a timeout.
+        this.connect().catch((err) => {
+          this.emit("connection error", this, ensureError(err));
+          this.scheduleReconnect();
+        });
       }, delay);
     }
   }
@@ -10201,6 +10207,11 @@ export class Station extends TypedEmitter<StationEvents> {
 
   public setConnectionType(type: P2PConnectionType): void {
     this.p2pConnectionType = type;
+  }
+
+  /** Client addition (ha-eufy-cam#323): see P2PClientProtocol.setLocalPorts. */
+  public setLocalPorts(source: LocalPortSource | undefined): void {
+    this.p2pSession.setLocalPorts(source);
   }
 
   /** Client addition: see P2PClientProtocol.setKeyWithoutAnswer. */
