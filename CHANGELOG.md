@@ -2,7 +2,7 @@
 
 ## 0.31.7 - Unreleased
 
-- Added the `localP2pPorts` option, which binds the P2P sessions to a fixed range of local UDP ports for a HomeBase behind a firewall or NAT ([ha-eufy-cam#323](https://github.com/keesmod/ha-eufy-cam/issues/323)), not yet confirmed on hardware.
+- Added the `localP2pPorts` option, which binds the P2P sessions to a fixed range of local UDP ports for a HomeBase behind a firewall or NAT ([ha-eufy-cam#323](https://github.com/keesmod/ha-eufy-cam/issues/323)), reported working.
 
 Upgrade: no changes needed, the option is off by default. Rollback: 0.31.6.
 
