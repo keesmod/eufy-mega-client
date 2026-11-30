@@ -1452,10 +1452,25 @@ as `T8140-Z` with type 14 and firmware 4.6.9. With no other camera on the
 account, the bridge reported `camera_inventory_empty`. 0.31.7 admits exactly
 `T8140-Z`/14 as a copy of the T8140 row, as described in
 [EUFYCAM.md](EUFYCAM.md#reported-t8140-z-0317). This is a reported inventory
-tuple, not independently reproduced. No result with the admission is reported
-yet, and the type 14 rows below gain no H or P cells.
+tuple, not independently reproduced, and the type 14 rows below gain no H or P
+cells. The reporter later reported both cameras working, see
+[Reported T8140-Z result, 2026-11-30](#reported-t8140-z-result-2026-11-30).
 
 [327-report]: https://github.com/keesmod/ha-eufy-cam/issues/327
+
+## Reported T8140-Z result, 2026-11-30
+
+Later that day the [same reporter][327-result] ran integration 0.8.60 and bridge
+0.8.51 with client 0.31.7, with the same T8030 on firmware 3.8.9.4. Both
+`T8140-Z` cameras on firmware 4.6.9 were discovered under the T8030. Each
+returned a fresh snapshot in about six seconds and streamed live video muted and
+unmuted, with live audio. One recording played from each camera, and a
+walk-past test was recorded on both. A `person` event arrived from each camera.
+Standalone motion events were not tested. Recording audio and confirmed
+stop/cancel were not reported. This is a reported result, not independently
+reproduced. The type 14 feature row and its cells are unchanged.
+
+[327-result]: https://github.com/keesmod/ha-eufy-cam/issues/327#issuecomment-7292524006
 
 ## Reported T817L Wired Cam C31, 0.28.0
 
