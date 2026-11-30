@@ -799,6 +799,11 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
         this.localBinding = binding;
         try {
           await binding;
+        } catch (error) {
+          // No port was bound and no lookup started. The attempt ends here, so
+          // a later connect, also the station's own reconnect, tries again.
+          this.connecting = false;
+          throw error;
         } finally {
           if (this.localBinding === binding) this.localBinding = undefined;
         }
@@ -1062,7 +1067,14 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
               queue.p2pCommand.commandType !== CommandType.CMD_GET_DEVICE_PING
           ).length,
         });
-        this.connect();
+        // Client change (ha-eufy-cam#323): connect rejects when no port of the
+        // local range is free. The queued data then waits for a later connection.
+        this.connect().catch((err) => {
+          rootP2PLogger.debug(`Initiate station p2p connection to send queued data - Error`, {
+            stationSN: this.rawStation.station_sn,
+            error: getError(ensureError(err)),
+          });
+        });
       }
     }
     this.closeEnergySavingDevice();

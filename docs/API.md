@@ -361,17 +361,20 @@ Otherwise the constructor fails with `invalid_local_p2p_ports`.
 
 The sessions of one client share the range. Each new socket binds the next
 port after the last one handed out that no other session of the client holds.
-A session that connects again therefore moves to another port while one is
-free, as it does without the option. A port that another program holds is
+A session that connects again after its socket closed therefore moves to
+another port while one is free, as it does without the option. A port that another program holds is
 skipped. When no port of the range can be bound, the connection attempt fails
 at once with `local_port_unavailable`. It then reports the `lookup` stage and
 a lookup observation without rounds.
 
-A client holds one session per connected station or experimental standalone
-camera. With `maxLiveStreamsPerStation` above 1 it also holds one per
-concurrent live camera on a station. Give the range at least one port more
-than the sessions the client can hold at once. The lookup itself, its targets
-and its timing do not change. Broadcasts do not cross a router, so a station on
+A session keeps its port while it retries a lookup that timed out, also when
+the library reconnects a station by itself. Count one port for each station and
+experimental standalone camera in the inventory. With
+`maxLiveStreamsPerStation` above 1, add one for each concurrent live camera on
+a station. Give the range at least one port more than that. When the library
+reconnects a station by itself and finds no free port, the station emits a
+connection error and tries again later, as after a timeout. The lookup itself,
+its targets and its timing do not change. Broadcasts do not cross a router, so a station on
 another subnet needs its private LAN address in the inventory. Not yet
 confirmed on hardware.
 

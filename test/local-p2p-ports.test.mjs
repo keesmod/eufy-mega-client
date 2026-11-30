@@ -4,7 +4,7 @@ import { createSocket } from 'node:dgram';
 import { EventEmitter } from 'node:events';
 import { P2PClientProtocol } from '../dist/vendor/p2p/session.js';
 import { LocalPortUnavailableError } from '../dist/vendor/p2p/error.js';
-import { P2PConnectionType } from '../dist/vendor/p2p/types.js';
+import { CommandType, P2PConnectionType } from '../dist/vendor/p2p/types.js';
 import { Station } from '../dist/vendor/http/index.js';
 import { DeviceTransport } from '../dist/device-transport.js';
 import { discover } from '../dist/discovery.js';
@@ -226,8 +226,9 @@ test('without a free port the connection fails and the session holds no port', a
     pool.release(range.first);
     pool.release(range.last);
     // Once a port is free again, the next attempt binds it on the same socket.
+    // The failed attempt ended, so the next connect binds without a close.
+    assert.equal(protocol.isConnecting(), false);
     await releases.shift()();
-    await protocol.close();
     await protocol.connect();
     assert.equal(protocol.socket.address().port, range.first);
   } finally {
@@ -246,6 +247,63 @@ test('when every port is held by the client the connection fails without binding
     assert.equal(protocol.binded, false);
   } finally {
     await protocol.dispose();
+  }
+});
+
+test('a queued command that finds no free port is kept without an unhandled rejection', async () => {
+  const pool = new LocalPortPool({ first: 40100, last: 40101 });
+  pool.take();
+  pool.take();
+  const protocol = boundSession(pool);
+  const rejections = [];
+  const record = (reason) => rejections.push(reason);
+  process.on('unhandledRejection', record);
+  try {
+    protocol.sendQueue.push({
+      p2pCommand: { commandType: CommandType.CMD_SET_ARMING, channel: 0 },
+    });
+    protocol.sendQueuedMessage();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(rejections, []);
+    assert.equal(protocol.isConnecting(), false);
+    assert.equal(protocol.sendQueue.length, 1);
+  } finally {
+    process.off('unhandledRejection', record);
+    await protocol.dispose();
+  }
+});
+
+test('a station reconnect that finds no free port reports a connection error and tries again later', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const station = Object.create(Station.prototype);
+  EventEmitter.call(station);
+  station.currentDelay = 0;
+  station.reconnectTimeout = undefined;
+  station.getSerial = () => 'HB';
+  let connects = 0;
+  station.connect = async () => {
+    connects++;
+    throw new LocalPortUnavailableError('synthetic');
+  };
+  const errors = [];
+  station.on('connection error', (_station, error) => errors.push(error));
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  try {
+    station.scheduleReconnect();
+    t.mock.timers.tick(5000);
+    await flush();
+    assert.equal(connects, 1);
+    assert.equal(errors.length, 1);
+    assert.ok(errors[0] instanceof LocalPortUnavailableError);
+    // The next attempt follows the usual backoff.
+    assert.notEqual(station.reconnectTimeout, undefined);
+    t.mock.timers.tick(15000);
+    await flush();
+    assert.equal(connects, 2);
+    assert.equal(errors.length, 2);
+  } finally {
+    clearTimeout(station.reconnectTimeout);
+    t.mock.timers.reset();
   }
 });
 

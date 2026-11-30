@@ -1618,7 +1618,12 @@ export class Station extends TypedEmitter<StationEvents> {
       rootHTTPLogger.debug(`Station schedule reconnect`, { stationSN: this.getSerial(), delay: delay });
       this.reconnectTimeout = setTimeout(() => {
         this.reconnectTimeout = undefined;
-        this.connect();
+        // Client change (ha-eufy-cam#323): connect rejects when no port of the
+        // local range is free. That counts as a failed attempt, like a timeout.
+        this.connect().catch((err) => {
+          this.emit("connection error", this, ensureError(err));
+          this.scheduleReconnect();
+        });
       }, delay);
     }
   }
