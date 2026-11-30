@@ -375,8 +375,9 @@ a station. Give the range at least one port more than that. When the library
 reconnects a station by itself and finds no free port, the station emits a
 connection error and tries again later, as after a timeout. The lookup itself,
 its targets and its timing do not change. Broadcasts do not cross a router, so a station on
-another subnet needs its private LAN address in the inventory. Not yet
-confirmed on hardware.
+another subnet needs its private LAN address in the inventory. A reporter had
+a HomeBase 3 connect this way behind pfSense, see the
+[model matrix](MODEL_MATRIX.md#reported-homebase-3-behind-pfsense-with-local-p2p-ports-2026-11-30).
 
 ## Live media
 

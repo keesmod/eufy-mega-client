@@ -465,6 +465,38 @@ normal ([306-hw2]). A low battery is not yet confirmed.
 [T8026-camera]: https://github.com/mega-yfue/eufy-sdk/issues/371
 [Sensor-1829]: https://github.com/mega-yfue/eufy-sdk/issues/594
 
+## Reported HomeBase 3 behind pfSense with local P2P ports, 2026-11-30
+
+The [reporter of ha-eufy-cam#323][323-issue] runs Home Assistant OS under
+Proxmox, with a pfSense firewall between the Home Assistant subnet and the
+subnet of a T8030 on firmware 3.8.8.0 with two eufyCam S3 Pro `T8162`. With
+bridge 0.8.50 and client 0.31.6 the lookup ended in `device_request_timeout` at
+`stage=lookup` after 20 rounds without a received datagram
+(`inventory_address_on_subnet=false`). A packet capture showed the HomeBase
+answer from another UDP port than 32108, which pfSense dropped although
+static-port outbound NAT was on.
+
+On 2026-11-30 the [same reporter][323-result] ran integration 0.8.60-beta.1 and
+the beta bridge app 0.8.51-beta.1 with client 0.31.7-beta.1, with the bridge
+option `local_p2p_ports`, which sets `localP2pPorts`. pfSense used hybrid
+outbound NAT with static port for UDP from the Home Assistant host to the
+HomeBase, and a port forward of UDP `40100-40109` to the Home Assistant host,
+restricted to the HomeBase's address as source. No virtual IP or 1:1 NAT was
+needed. The reporter then saw one lookup round with one received datagram, a
+session after 283 ms and an acknowledged key request. The HomeBase and both
+cameras showed as connected, push connected, and a dashboard card showed images
+of both cameras with snapshot refresh buttons. Live view and connection
+stability were still being tested.
+
+The report shows that `localP2pPorts` lets the local-only H3 path open a session
+to a HomeBase 3 behind pfSense with static-port outbound NAT, when the firewall
+forwards the range from the HomeBase's address. It does not establish live media
+on this path, other firewalls or a longer run. This is a reported result, not
+independently reproduced. It changes no feature cells.
+
+[323-issue]: https://github.com/keesmod/ha-eufy-cam/issues/323
+[323-result]: https://github.com/keesmod/ha-eufy-cam/issues/323#issuecomment-7280562912
+
 ## Reported T8113-Z and T8424, 0.26.0
 
 A reporter on [ha-eufy-cam#129](https://github.com/keesmod/ha-eufy-cam/issues/129),
