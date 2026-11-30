@@ -19,6 +19,8 @@ const models = [
   ['T8113-V', 8],
   ['T8114', 9],
   ['T8140', 14],
+  // ha-eufy-cam#327: a copy of the T8140 additional-H3 row.
+  ['T8140-Z', 14],
   ['T8142', 15],
   // ha-eufy-cam#236: additional-H3 media, so it stays out of the established exception below.
   ['T8142-Z', 15],

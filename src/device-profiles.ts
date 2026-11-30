@@ -123,6 +123,8 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   'T8113-V': camera(8, 'eufycam', 'h3', h3Media),
   T8114: camera(9, 'eufycam', 'h3', h3Media),
   T8140: camera(14, 'eufycam', 'h3', h3Media),
+  // ha-eufy-cam#327: eufyCam 2 Pro cameras reported as T8140-Z/14 under a T8030. Only this exact model.
+  'T8140-Z': camera(14, 'eufycam', 'h3', h3Media),
   T8161: camera(23, 'eufycam', 'h3', h3Media),
   T8600: camera(24, 'eufycam', 'h3', h3Media),
   T8162: camera(26, 'eufycam', 'h3', h3Media),

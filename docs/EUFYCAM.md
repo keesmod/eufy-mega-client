@@ -168,6 +168,33 @@ result, not independently reproduced. See
 [R-report]: https://github.com/keesmod/ha-eufy-cam/issues/315
 [R-guide]: https://service.eufy.com/article-description/eufy-Security-Complete-HomeBase-Compatibility-Guide
 
+## Reported T8140-Z, 0.31.7
+
+The [2026-11-30 report on ha-eufy-cam#327][P-report] shows two eufyCam 2 Pro
+cameras received as `T8140-Z` with `device_type=14` and camera firmware 4.6.9
+under a T8030 on firmware 3.8.9.4. Bridge 0.8.50/client 0.31.6 rejected both
+as `unsupported_device` with parent status `present`. With no other camera on
+the account, the bridge reported `camera_inventory_empty`. The pinned catalogue
+names type 14 `CAMERA2_PRO`, the eufyCam 2 Pro `T8140` row below. 0.31.7 admits
+exactly the received pair `T8140-Z`/14 with the T8140 row: the same generic
+Camera class, H3 topology and media policy. No prefix matching or standalone
+route is added. `T8140Z` without the hyphen, other types, longer suffixes and
+lower case retain their rejection.
+
+T8140 already uses the additional-H3 media policy, so this row is an exact copy
+of its base row, like `T8113-Z`. Snapshot, live and recordings require its
+actual T8030/type 18 parent with a T8030 serial prefix and four-part owner
+firmware at or above 2.0.9.7. The reporter's owner firmware 3.8.9.4 passes the
+firmware check. The T8030 serial-prefix check cannot be confirmed from the
+redacted report.
+
+The synthetic tests include T8140-Z in discovery, state/events and the shared
+media/lifecycle fixtures. Discovery and the media/lifecycle fixtures use the
+reported camera and owner firmware. No result with this admission is reported
+yet. See [MODEL_MATRIX.md](MODEL_MATRIX.md#reported-t8140-z-0317).
+
+[P-report]: https://github.com/keesmod/ha-eufy-cam/issues/327
+
 ## Exact hardware validation
 
 [Story #55 hardware evidence](hardware/T8160_2026_09_11.md) records one T8160
@@ -296,8 +323,10 @@ whose serial follows the existing T8030 branch, and a four-part numeric owner
 firmware at or above 2.0.9.7. This is the existing payload branch threshold,
 not a firmware-support claim. Fixtures use owner firmware 3.8.6.0 and camera
 firmware 1.2.3, except the reported T8113-V, T8160-C and T8142-Z fixtures,
-which use their reported camera firmware under owner firmware 3.8.7.4, and the
-reported T8142-R fixture, with its camera firmware under owner firmware 3.8.8.0. Unknown,
+which use their reported camera firmware under owner firmware 3.8.7.4, the
+reported T8142-R fixture, with its camera firmware under owner firmware 3.8.8.0,
+and the reported T8140-Z fixture, with its camera firmware under owner firmware
+3.8.9.4. Unknown,
 malformed and earlier owner versions retain `EufyError` code `camera_media_unverified`.
 Existing baseline model behavior is preserved. Command credentials, connections
 and media stay with the actual owner.
