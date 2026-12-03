@@ -171,6 +171,8 @@ CAPTCHA, verification and lockout states pause automatic login attempts.
   `null` before device telemetry arrives. Since 0.31.0 `availableModes` lists
   the modes `setGuardMode` accepts for that owner.
 - `refreshStationState(id, signal?)` requests a fresh device observation.
+  Since 0.31.8 a read that fails, other than by cancellation, closes the
+  session, see [silent HomeBase sessions](#silent-homebase-sessions-0318).
 - `snapshot(cameraId, signal?)` returns the latest HomeBase cover JPEG with its
   receipt time. It does not wake a camera for a new live capture.
 
@@ -697,10 +699,52 @@ merge while the first is pending.
 (Off) on a HomeBase with an admitted keypad, see
 [guard mode Off](ACCESSORIES.md#guard-mode-off). Every HomeBase now reads 6. Its result requires a matching
 command acknowledgement and fresh device-reported Guard Mode. `commandSent`
-is false if a fresh read already matches. Rejection or timeout never causes an
-automatic retry. Read the device again before deciding what to do next. A
-failure after the connection was requested closes the session, except
-`connection_busy`, which leaves another caller's attempt alone.
+is false if a fresh read already matches. A rejection, or a sent command
+without confirmation, never causes an automatic retry. Read the device again
+before deciding what to do next. A failure after the connection was requested
+closes the session, except `connection_busy`, which leaves another caller's
+attempt alone. Since 0.31.8 a read that fails before anything was sent gets one
+new attempt, and a newer call replaces an older one, see
+[silent HomeBase sessions](#silent-homebase-sessions-0318).
+
+### Silent HomeBase sessions, 0.31.8
+
+A HomeBase session can stay open, with heartbeats answered, while the HomeBase
+answers no command ([ha-eufy-cam#349](https://github.com/keesmod/ha-eufy-cam/issues/349)).
+Since 0.31.8 the client handles such a session as follows:
+
+- Every new HomeBase session, also one that the vendored station reopens on its
+  own after an unexpected close, asks for the station's state. Without any
+  answer within 10 seconds the client closes the session and emits the `fault`
+  `station_unresponsive`. A standalone owner gets the request without this check.
+- `refreshStationState` closes the session when its read fails, other than by
+  cancellation, so the next caller reconnects.
+- `setGuardMode` is bounded at 45 seconds in total. Each attempt reads the mode
+  first (10 seconds) and sends a command only when the mode differs and at least
+  5 seconds are left to confirm it (at most 20 seconds). When the first read
+  times out or the session closes during it, nothing was sent. The client then
+  closes the session, reconnects and starts one new attempt with a new read.
+- A newer `setGuardMode` call for the same HomeBase replaces an older one,
+  whatever its mode. The older call stops at once and fails with
+  `guard_mode_superseded`. If it had sent its command, it closes the session
+  first, which drops every queued or repeated copy. The newer call starts after
+  the older one settled, so the older mode is never sent after the newer call
+  arrived. A call refused as invalid replaces nothing.
+
+| Code                                     | Sent | Meaning                                                                                    |
+| ---------------------------------------- | ---- | ------------------------------------------------------------------------------------------ |
+| `invalid_guard_mode`                     | No   | The HomeBase does not accept this mode.                                                    |
+| `station_busy` or `connection_busy`      | No   | Another operation holds the session, or another caller is opening it.                      |
+| `device_request_timeout`                 | No   | No answer, also after the one new attempt, or the 45-second bound left no time to confirm. |
+| Another connection error, or `cancelled` | No   | The connection failed, or the caller's signal was aborted before the send.                 |
+| `guard_mode_superseded`                  | Both | A newer call replaced this one. It may have sent its command before.                       |
+| `guard_mode_rejected`                    | Yes  | The HomeBase refused the command with the code in `remoteCode`.                            |
+| `guard_mode_unconfirmed`                 | Yes  | No acknowledgement and fresh read within the bound. The mode may still have changed.       |
+
+A repeat after a sent but unconfirmed command is left out on purpose. The
+45-second bound has no room for a reconnect, a read and a confirmed command
+after the confirmation wait, and a repeat could undo a change made meanwhile in
+the Eufy app, on a keypad or by a schedule.
 
 ### Unrouted pushes, 0.31.3
 

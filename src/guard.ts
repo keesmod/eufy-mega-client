@@ -16,7 +16,11 @@ export const observedGuardModes = new Set([...guardModes, 6]);
 export const KEYPAD_GUARD_MODE = 6;
 
 /** Repeated P2P values count as observations; cached cloud values never do. */
-export async function readGuardMode(station: Station, signal: AbortSignal): Promise<number> {
+export async function readGuardMode(
+  station: Station,
+  signal: AbortSignal,
+  timeoutMs = 10000,
+): Promise<number> {
   return awaitEvent(
     station,
     'parameter observed',
@@ -28,7 +32,7 @@ export async function readGuardMode(station: Station, signal: AbortSignal): Prom
         : undefined;
     },
     signal,
-    10000,
+    timeoutMs,
   );
 }
 

@@ -225,7 +225,10 @@ function fakeStation(serial, connected = false) {
     getSerial: () => serial,
     hasProperty: () => false,
     isConnected: () => connected,
-    getCameraInfo() {},
+    // A HomeBase answers the state request of a new session (ha-eufy-cam#349).
+    getCameraInfo() {
+      queueMicrotask(() => station.emit('camera info params', station, []));
+    },
     connect: async () => {
       connected = true;
       station.emit('encryption ready', station, 'lan-derived');
