@@ -72,7 +72,11 @@ export const h3MediaOwner = Object.freeze({
 // The original four established routes intentionally retain their model-only media
 // check. Discovery still validates their exact pairs and actual connection owner.
 export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.freeze({
-  T8400: camera(30, 'indoor', 'h3-or-standalone', h3Media),
+  // ha-eufy-cam#352: standalone T8400 behind experimentalStandalone. H3 media is unchanged.
+  T8400: Object.freeze({
+    ...camera(30, 'indoor', 'h3-or-standalone', h3Media),
+    experimentalStandalone: true,
+  }),
   // ha-eufy-cam#152: standalone T8410 behind experimentalStandalone. H3 media is unchanged.
   T8410: Object.freeze({
     ...camera(31, 'indoor', 'h3-or-standalone', h3Media),

@@ -32,8 +32,9 @@ HomeBase merely because that HomeBase can store the camera's recordings.
 An empty or self parent retains a camera descriptor and
 `standalone_transport_unverified`. It creates no station or working event/media
 route. The [experimental standalone T8410](#experimental-standalone-t8410-0291),
-since 0.30.0 the [standalone T8410C](#experimental-standalone-t8410c-0300) and
-since 0.31.6 the [standalone T8419](#indoor-cam-c210-t8419-0316) are the only
+since 0.30.0 the [standalone T8410C](#experimental-standalone-t8410c-0300),
+since 0.31.6 the [standalone T8419](#indoor-cam-c210-t8419-0316) and since
+0.31.8 the [standalone T8400](#experimental-standalone-t8400-0318) are the only
 opt-in exceptions. Other owners report `unsupported_station`. T8440, T8W11C,
 T8W11P and T8419N remain unadmitted because their exact matrix association or
 relevant topology is unresolved. C210/C220 subtypes are not inferred: only the
@@ -168,8 +169,9 @@ With the client option `experimentalStandalone`, 0.29.1 admits exactly
 T8410/type 31 with an empty or self parent as its own local owner, as described
 in [API.md](API.md#experimental-standalone-cameras). No other Indoor model or
 type-only match is admitted to this route, apart from the exact
-[T8410C](#experimental-standalone-t8410c-0300) since 0.30.0 and the exact
-[T8419](#indoor-cam-c210-t8419-0316) since 0.31.6. The camera is then the
+[T8410C](#experimental-standalone-t8410c-0300) since 0.30.0, the exact
+[T8419](#indoor-cam-c210-t8419-0316) since 0.31.6 and the exact
+[T8400](#experimental-standalone-t8400-0318) since 0.31.8. The camera is then the
 station of the reused Station operations. Its type 31 station table declares
 `downloadImage`, `databaseQueryLatestInfo`, `databaseQueryByDate` and
 `databaseCountByDate`, and its device table declares live start and stop and
@@ -604,6 +606,47 @@ recordings, the refused pushes and the detection events. No physical C210 was
 used for the change.
 
 [C210-QSG]: https://service.eufy.com/article-description/T8419-Indoor-Cam-C210-EU-QSG
+
+## Experimental standalone T8400, 0.31.8
+
+[ha-eufy-cam#352](https://github.com/keesmod/ha-eufy-cam/issues/352) asks for
+the Indoor Cam 2K `T8400` without a HomeBase. The issue gives no inventory row,
+firmware or parent, so the received pair is not confirmed. Under a HomeBase 3
+the exact pair `T8400`/30 was already admitted with the H3 media policy.
+
+With the client option `experimentalStandalone`, 0.31.8 admits exactly
+T8400/type 30 with an empty or self parent as its own local owner, as described
+in [API.md](API.md#experimental-standalone-cameras). The profile flag is the
+only runtime change, with no API, type or vendor change.
+
+- Its own station is not a HomeBase, so live skips the HomeBase-controlled
+  Indoor base/E30 branch that a T8400 under a HomeBase 3 takes in the
+  [table below](#h3-media-profile). It takes the generic Indoor branch, the same
+  envelope as a standalone T8410: `CMD_DOORBELL_SET_PAYLOAD` with
+  `commandType=1000`, `account_id`, public `encryptkey` and codec 0/1 on the
+  camera's channel. Stop is the plain `CMD_STOP_REALTIME_MEDIA`.
+- The type 30 station table declares the latest record query and image download
+  used for snapshots. Its device table declares live start and stop and
+  download start and cancel.
+- The P2P session's serial-prefix checks, which decide whether the codec and key
+  frames are read from the packet header or from the video data, read the
+  camera's own serial on this route. The vendored list includes `T8400`.
+- Recordings report `standalone_recordings_unverified`, pushes are counted but
+  refused with `events_not_enabled`, and guard mode stays off, as for the other
+  standalone Indoor cameras.
+- Without the option a standalone T8400 keeps `standalone_transport_unverified`.
+  Under a HomeBase it keeps its H3 relationship, media and live branch, also
+  with the option.
+
+Which firmware a standalone T8400 runs, and whether it accepts the LAN-derived
+key, answers the gateway information request and accepts this start, is
+unknown. The [standalone tests](../test/standalone-experimental.test.mjs) run
+the standalone Indoor cases for the T8400 with synthetic rows, a stubbed station
+and a real vendor Station and `IndoorCamera` without a socket. A focused
+[profile test](../test/device-profiles.test.mjs) covers the exact pair and
+rejected variants such as `T8400-C`, `T8400X`, `t8400`, `T8401`/30 and types 31
+and 34. The standalone T8400 is not yet confirmed on hardware. No physical T8400
+was used for the change.
 
 ## Remaining obligations
 

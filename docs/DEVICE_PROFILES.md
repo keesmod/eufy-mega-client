@@ -125,6 +125,11 @@ admission above. See [API.md](API.md#preset-moves-0303).
 T8404 detection pushes that name the camera as its own station go to its HomeBase 3.
 See [INDOOR.md](INDOOR.md#e10-events-0313).
 
+With the client option `experimentalStandalone`, a standalone T8400 becomes its own
+local owner with experimental snapshot and live, and recordings unavailable with
+`standalone_recordings_unverified`. Its H3 cells above apply only under a HomeBase.
+See [API.md](API.md#experimental-standalone-cameras).
+
 With the client option `experimentalStandalone`, a standalone T8410 becomes its own
 local owner with experimental snapshot and live, and recordings unavailable with
 `standalone_recordings_unverified`. Its H3 cells above apply only under a HomeBase.
