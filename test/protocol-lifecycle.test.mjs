@@ -188,6 +188,43 @@ test('simultaneous cleanup owners share one END send and one completed close', a
   }
 });
 
+test('ha-eufy-cam#349: a close drops a command queued while its END was on its way', async () => {
+  const protocol = new P2PClientProtocol(
+    {
+      station_sn: 'FIXTURE',
+      device_type: 18,
+      app_conn: '',
+      devices: [],
+      member: { admin_user_id: 'test' },
+    },
+    {},
+  );
+  let resume;
+  const gate = new Promise((resolve) => {
+    resume = resolve;
+  });
+  protocol.connected = true;
+  protocol.sendMessage = async () => {
+    await gate;
+  };
+  const first = protocol.close();
+  // A guard command queued behind an unacknowledged message during the END send.
+  protocol.sendQueue.push({
+    p2pCommand: { commandType: CommandType.CMD_SET_ARMING, channel: 0 },
+    timestamp: Date.now(),
+  });
+  const second = protocol.close();
+  try {
+    assert.equal(first, second);
+    resume();
+    await first;
+    assert.deepEqual(protocol.sendQueue, []);
+  } finally {
+    resume();
+    await protocol.dispose();
+  }
+});
+
 test('a recovering camera gets the startup deadline before the shorter media-stall deadline applies', async () => {
   const protocol = Object.create(P2PClientProtocol.prototype);
   protocol.currentMessageState = {};

@@ -137,6 +137,19 @@ const LATEST_QUERIES = 4;
 const LATEST_REPLY_MS = 15000;
 const MAX_LIVE_BOUND_MS = 3_600_000;
 const MIN_LIVE_BOUND_MS = 1000;
+/**
+ * ha-eufy-cam#349: the bounds of a guard mode change. `total` bounds the whole
+ * call, including one reconnect. `read` and `change` bound each read and the
+ * confirmation of a sent command. A command is sent only while `confirm` is
+ * left. `session` bounds the first answer of a new HomeBase session.
+ */
+const GUARD_BOUNDS = {
+  total: 45_000,
+  read: 10_000,
+  change: 20_000,
+  confirm: 5_000,
+  session: 10_000,
+};
 /** A push field for the unrouted-push record: an integer in -1..99999, else null. */
 const pushInteger = (value: unknown): number | null =>
   Number.isSafeInteger(value) && (value as number) >= -1 && (value as number) <= 99999
@@ -178,6 +191,10 @@ export class DeviceTransport extends EventEmitter {
   private starting = new Map<string, number>();
   private pendingStarts = new Set<Promise<LiveStream>>();
   private commands = new Set<string>();
+  /** ha-eufy-cam#349: the newest guard mode call per station, see setGuardMode. */
+  private guardRequests = new Map<string, { supersede: AbortController; settled: Promise<void> }>();
+  /** ha-eufy-cam#349: see GUARD_BOUNDS. Tests shorten them. */
+  private guardBounds = { ...GUARD_BOUNDS };
   /** Additional live sessions keyed by station and channel. See docs/API.md, live media. */
   private extraLives = new Map<string, ExtraLive>();
   private extraStarting = new Map<string, string>();
@@ -348,8 +365,9 @@ export class DeviceTransport extends EventEmitter {
     for (const [id, station] of this.stations)
       if (changed(id)) {
         station.removeAllListeners();
-        await station.dispose();
+        // Removed first, so a pending session check skips it (ha-eufy-cam#349).
         this.stations.delete(id);
+        await station.dispose();
         this.stationAddresses.delete(id);
         this.sessionAddresses.delete(id);
         this.encryption.delete(id);
@@ -445,11 +463,12 @@ export class DeviceTransport extends EventEmitter {
           station.initialize();
         } catch (error) {
           const station = this.stations.get(device.device_sn);
+          // Removed first, so a pending session check skips it (ha-eufy-cam#349).
+          this.stations.delete(device.device_sn);
           if (station) {
             station.removeAllListeners();
             await station.dispose();
           }
-          this.stations.delete(device.device_sn);
           this.stationAddresses.delete(device.device_sn);
           this.sessionAddresses.delete(device.device_sn);
           this.encryption.delete(device.device_sn);
@@ -882,7 +901,7 @@ export class DeviceTransport extends EventEmitter {
     const id = station.getSerial();
     station.on('encryption ready', (_station, mode) => {
       this.encryption.set(id, mode);
-      station.getCameraInfo();
+      this.checkSession(id, station);
       this.emit('station', this.state(id));
     });
     station.on('close', () => {
@@ -1828,6 +1847,43 @@ export class DeviceTransport extends EventEmitter {
       }
     }
   }
+  /**
+   * ha-eufy-cam#349: every new session asks for the station's state. A HomeBase
+   * session must answer within the session bound, also a session that the
+   * vendored station reopened on its own after an unexpected close. Any answer
+   * counts, with or without a guard mode. A session that stays silent is closed
+   * with the fault station_unresponsive, so the next caller reconnects instead
+   * of waiting on it. A standalone owner only gets the request.
+   */
+  private checkSession(id: string, station: Station): void {
+    if (this.standalone.has(id)) {
+      station.getCameraInfo();
+      return;
+    }
+    const clean = () => {
+      clearTimeout(timer);
+      station.off('camera info params', clean);
+      station.off('close', clean);
+      this.lifetime.signal.removeEventListener('abort', clean);
+    };
+    const timer = setTimeout(() => {
+      clean();
+      // A station that a rediscovery disposed or replaced meanwhile is no longer checked.
+      if (this.stations.get(id) !== station) return;
+      this.emit('fault', new EufyError('station_unresponsive'));
+      void station.close().catch(() => undefined);
+    }, this.guardBounds.session);
+    timer.unref();
+    station.on('camera info params', clean);
+    station.on('close', clean);
+    this.lifetime.signal.addEventListener('abort', clean, { once: true });
+    try {
+      station.getCameraInfo();
+    } catch (error) {
+      clean();
+      throw error;
+    }
+  }
   /** The experimental standalone route covers camera media only, never alarm state. */
   private homeBaseOnly(id: string): void {
     if (this.standalone.has(id)) throw new EufyError('operation_outside_hardware_scope');
@@ -1835,12 +1891,32 @@ export class DeviceTransport extends EventEmitter {
   async refreshStationState(id: string, signal?: AbortSignal): Promise<StationState> {
     this.homeBaseOnly(id);
     await this.connect(id, signal);
-    await readGuardMode(
-      this.station(id),
-      AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]),
-    );
+    const station = this.station(id),
+      abort = AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]);
+    try {
+      await readGuardMode(station, abort, this.guardBounds.read);
+    } catch (error) {
+      // ha-eufy-cam#349: a session that did not answer is closed, so the next
+      // caller reconnects. A cancelled read leaves the session alone, and so
+      // does a read while another operation holds the session.
+      const busy =
+        this.commands.has(id) ||
+        this.lives.has(id) ||
+        this.starting.has(id) ||
+        this.recordings.busy(id);
+      if (!abort.aborted && !busy) await station.close();
+      throw error;
+    }
     return this.state(id);
   }
+  /**
+   * ha-eufy-cam#349: a newer call for the same station replaces an older one.
+   * The older call stops. When it had connected it closes the session, like
+   * every failure after the connection, which drops any queued or repeated
+   * copy of a command it sent. It settles before the newer call starts, so its
+   * mode is never sent after the newer call arrived. Busy checks apply to the
+   * newer call once it starts.
+   */
   async setGuardMode(
     id: string,
     mode: number,
@@ -1849,31 +1925,103 @@ export class DeviceTransport extends EventEmitter {
     this.homeBaseOnly(id);
     if (!Number.isInteger(mode) || !this.guardModesFor(id).includes(mode))
       throw new EufyError('invalid_guard_mode');
-    // Streams on extra sessions leave the primary session free for this command.
-    if (
-      this.commands.has(id) ||
-      this.lives.has(id) ||
-      this.starting.has(id) ||
-      this.recordings.busy(id)
-    )
-      throw new EufyError('station_busy');
-    const station = this.station(id),
-      abort = AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]);
-    this.commands.add(id);
+    const station = this.station(id);
+    const previous = this.guardRequests.get(id);
+    const supersede = new AbortController();
+    let settle = () => {};
+    const request = {
+      supersede,
+      settled: new Promise<void>((resolve) => {
+        settle = resolve;
+      }),
+    };
+    this.guardRequests.set(id, request);
+    previous?.supersede.abort();
     try {
-      // connect() closes its own failed attempt. connection_busy leaves the other attempt alone.
-      await this.connect(id, abort);
+      if (previous) await previous.settled;
+      if (supersede.signal.aborted) throw new EufyError('guard_mode_superseded');
+      // Streams on extra sessions leave the primary session free for this command.
+      if (
+        this.commands.has(id) ||
+        this.lives.has(id) ||
+        this.starting.has(id) ||
+        this.recordings.busy(id)
+      )
+        throw new EufyError('station_busy');
+      this.commands.add(id);
       try {
-        const before = await readGuardMode(station, abort);
+        return await this.changeMode(id, station, mode, supersede.signal, signal);
+      } finally {
+        this.commands.delete(id);
+      }
+    } finally {
+      if (this.guardRequests.get(id) === request) this.guardRequests.delete(id);
+      settle();
+    }
+  }
+  /**
+   * ha-eufy-cam#349: one guard mode change within the total bound. Each attempt
+   * reads the mode first and sends a command only when it differs. When the
+   * first read fails before anything was sent, because the session stayed
+   * silent or closed, the session is closed and one new attempt starts with a
+   * new connection and a new read. A refusal or a sent but unconfirmed command
+   * is never repeated. Every failure after the connection closes the session,
+   * which drops any queued or repeated copy of a sent command.
+   */
+  private async changeMode(
+    id: string,
+    station: Station,
+    mode: number,
+    superseded: AbortSignal,
+    signal?: AbortSignal,
+  ): Promise<{ confirmed: true; commandSent: boolean; state: StationState }> {
+    const bounds = this.guardBounds,
+      started = performance.now(),
+      deadline = AbortSignal.timeout(bounds.total),
+      abort = AbortSignal.any([
+        this.lifetime.signal,
+        superseded,
+        deadline,
+        ...(signal ? [signal] : []),
+      ]);
+    const left = () => bounds.total - (performance.now() - started);
+    // An abort before the send says why nothing was sent.
+    const unsent = (error: unknown) =>
+      superseded.aborted
+        ? new EufyError('guard_mode_superseded')
+        : deadline.aborted
+          ? new EufyError('device_request_timeout')
+          : error;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        // connect() closes its own failed attempt. connection_busy leaves the other attempt alone.
+        await this.connect(id, abort);
+      } catch (error) {
+        throw unsent(error);
+      }
+      let read = false,
+        sent = false;
+      try {
+        const before = await readGuardMode(station, abort, bounds.read);
+        read = true;
         if (before === mode) return { confirmed: true, commandSent: false, state: this.state(id) };
-        await changeGuardMode(station, mode, abort);
+        if (abort.aborted) throw new EufyError('cancelled');
+        // A command is sent only with time left to confirm it.
+        if (left() < bounds.confirm) throw new EufyError('device_request_timeout');
+        sent = true;
+        await changeGuardMode(station, mode, abort, Math.min(bounds.change, left()));
         return { confirmed: true, commandSent: true, state: this.state(id) };
       } catch (error) {
         await station.close();
-        throw error;
+        if (sent) throw superseded.aborted ? new EufyError('guard_mode_superseded') : error;
+        // Only a failed read is a silent session. Nothing was sent, so one new attempt is safe.
+        const silent =
+          !read &&
+          error instanceof EufyError &&
+          (error.code === 'device_request_timeout' || error.code === 'device_disconnected');
+        if (attempt === 1 && silent && !abort.aborted) continue;
+        throw unsent(error);
       }
-    } finally {
-      this.commands.delete(id);
     }
   }
   /**

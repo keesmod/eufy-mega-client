@@ -80,6 +80,9 @@ configuration, sessions and entity identities are retained for rollback.
   HomeBase completion command plus drained streams can complete the transfer.
 - FCM parser reset preserves one owner subscription across reconnects.
 - Guard Mode requires fresh P2P telemetry after the command acknowledgement.
+- A HomeBase session that stays open but answers no state request is closed,
+  and a guard mode change reconnects once when its first read gets no answer
+  ([ha-eufy-cam#349](https://github.com/keesmod/ha-eufy-cam/issues/349)).
 
 Current implementation uses LAN-derived command credentials explicitly, as the
 production bridge did. Legacy product hosts were blocked in all packaged tests.
