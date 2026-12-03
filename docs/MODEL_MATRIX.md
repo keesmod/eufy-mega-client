@@ -1590,6 +1590,32 @@ are unchanged.
 
 [319-result]: https://github.com/keesmod/ha-eufy-cam/issues/319#issuecomment-7254672558
 
+## Requested standalone T8400 and experimental route, 0.31.8
+
+On 2026-12-03 [ha-eufy-cam#352][352-request] asked for a standalone Wi-Fi Indoor
+Cam 2K `T8400` without a HomeBase. The request names the model and says the
+camera is standalone, but gives no inventory row, type, parent field, firmware
+or bridge log, so whether a standalone T8400 reports exactly `T8400`/30 is not
+confirmed.
+0.31.8 admits exactly `T8400`/30 with an empty or self parent to the
+experimental standalone route, as described in
+[API.md](API.md#experimental-standalone-cameras) and
+[INDOOR.md](INDOOR.md#experimental-standalone-t8400-0318). Without the option a
+standalone T8400 keeps `standalone_transport_unverified`, and under a HomeBase
+it keeps its H3 relationship and media. For the standalone T8400 these states
+stay separate:
+
+- Recognition: the exact pair, under a HomeBase 3 and as a standalone camera
+  with `standalone_transport_unverified`, unchanged. No standalone T8400 row has
+  been received.
+- Experimental software coverage: the standalone route since 0.31.8, with
+  synthetic rows only.
+- Confirmed hardware support: none. No physical T8400 was used for the change.
+
+The type 30 feature row below covers an H3 owner only and gains no H or P cells.
+
+[352-request]: https://github.com/keesmod/ha-eufy-cam/issues/352
+
 ## SoloCam software evidence, 0.11.0
 
 [Story #21][#21] adds [exact SoloCam discovery/state/event evidence](SOLOCAM.md)

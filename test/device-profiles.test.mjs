@@ -544,6 +544,108 @@ test('T8215 admits only the reported Video Doorbell S4 pair, with media commands
   assert.deepEqual((await supported('T8223')).events, s4.events);
 });
 
+// ha-eufy-cam#352: a standalone Indoor Cam 2K T8400. The issue gives no inventory row or
+// firmware, so every row here is synthetic.
+test('T8400 keeps its H3 policy and admits only the exact pair to the standalone opt-in', () => {
+  const profile = deviceProfiles.T8400;
+  const { experimentalStandalone, ...h3 } = profile;
+  assert.equal(experimentalStandalone, true);
+  assert.equal(profile.standaloneEvents, undefined);
+  assert.equal(Object.isFrozen(profile), true);
+  assert.deepEqual(
+    { ...h3, features: { ...h3.features } },
+    {
+      type: 30,
+      kind: 'camera',
+      family: 'indoor',
+      topology: 'h3-or-standalone',
+      features: h3Policy,
+    },
+  );
+  assert.equal(exactDeviceProfile({ device_model: 'T8400', device_type: 30 }), profile);
+  for (const [device_model, device_type] of [
+    ['T8400', 31],
+    ['T8400', 34],
+    ['T8400', 29],
+    ['T8400', '30'],
+    ['T8400-C', 30],
+    ['T8400C', 30],
+    ['T8400X', 30],
+    ['t8400', 30],
+    ['T8400 ', 30],
+    [' T8400', 30],
+    ['T8401', 30],
+  ])
+    assert.equal(exactDeviceProfile({ device_model, device_type }), undefined, device_model);
+  const camera = {
+    category: 'eufy_security',
+    device_sn: 'CAM',
+    device_model: 'T8400',
+    device_type: 30,
+    parent_sn: reportedOwner.device_sn,
+  };
+  // Under a HomeBase 3 the H3 relationship and owner gates are unchanged, also with the opt-in.
+  for (const options of [{}, { experimentalStandalone: true }]) {
+    const result = discover([reportedOwner, camera], options);
+    assert.deepEqual(result.relationships.get('CAM'), {
+      kind: 'station',
+      ownerId: reportedOwner.device_sn,
+    });
+    assert.equal(result.result.devices[1].model, 'T8400');
+    assert.deepEqual(result.result.issues, []);
+  }
+  assertH3OwnerGates(camera, reportedOwner);
+  // An empty or self parent keeps the unverified descriptor without the opt-in and becomes
+  // its own experimental owner with it. Missing connection fields stay in the descriptor.
+  const descriptor = { did: false, license: false, adminUser: false, lanAddress: false };
+  for (const parent_sn of ['', 'CAM']) {
+    const standalone = discover([reportedOwner, { ...camera, parent_sn }]);
+    assert.deepEqual(standalone.relationships.get('CAM'), {
+      kind: 'standalone',
+      ownerId: 'CAM',
+      reason: 'standalone_transport_unverified',
+      descriptor,
+    });
+    assert.deepEqual(standalone.owners.get('CAM'), {
+      id: 'CAM',
+      kind: 'standalone',
+      transport: 'unsupported',
+    });
+    const optedIn = discover([reportedOwner, { ...camera, parent_sn }], {
+      experimentalStandalone: true,
+    });
+    assert.deepEqual(optedIn.relationships.get('CAM'), {
+      kind: 'standalone',
+      ownerId: 'CAM',
+      transport: 'experimental',
+      descriptor,
+    });
+    assert.deepEqual(optedIn.owners.get('CAM'), {
+      id: 'CAM',
+      kind: 'standalone',
+      transport: 'lan-experimental',
+    });
+    assert.deepEqual(optedIn.result.issues, []);
+    for (const feature of ['snapshot', 'live', 'recordings'])
+      assert.equal(hasCameraMedia({ ...camera, parent_sn }, reportedOwner, feature), false);
+  }
+  // A wrong pair stays unsupported with the opt-in, also with an empty parent.
+  for (const [device_model, device_type] of [
+    ['T8400', 31],
+    ['T8400', 34],
+    ['T8401', 30],
+  ]) {
+    const wrong = { ...camera, device_model, device_type, parent_sn: '' };
+    const optedIn = discover([reportedOwner, wrong], { experimentalStandalone: true });
+    assert.equal(optedIn.relationships.get('CAM'), undefined, `${device_model}/${device_type}`);
+    assert.equal(optedIn.result.issues[0].code, 'unsupported_device');
+  }
+  assert.equal(
+    discover([reportedOwner, { ...camera, parent_sn: 'HB\n' }]).result.issues[0].code,
+    'invalid_device_relationship',
+  );
+});
+
 test('T8410C has the T8410 H3 policy and its experimental standalone flag', () => {
   const profile = deviceProfiles.T8410C;
   const indoor = { type: 31, kind: 'camera', family: 'indoor', topology: 'h3-or-standalone' };
