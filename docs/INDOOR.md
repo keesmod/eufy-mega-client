@@ -610,8 +610,10 @@ used for the change.
 ## Experimental standalone T8400, 0.31.8
 
 [ha-eufy-cam#352](https://github.com/keesmod/ha-eufy-cam/issues/352) asks for
-the Indoor Cam 2K `T8400` without a HomeBase. The issue gives no inventory row,
-firmware or parent, so the received pair is not confirmed. Under a HomeBase 3
+the Indoor Cam 2K `T8400` without a HomeBase. The issue names the model and says
+the camera is standalone, but gives no inventory row, type, parent field or
+firmware, so whether a standalone T8400 reports exactly `T8400`/30 is not
+confirmed. Under a HomeBase 3
 the exact pair `T8400`/30 was already admitted with the H3 media policy.
 
 With the client option `experimentalStandalone`, 0.31.8 admits exactly
