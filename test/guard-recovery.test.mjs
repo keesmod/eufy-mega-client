@@ -394,3 +394,33 @@ test('a cancelled state refresh leaves the session open', async () => {
     await f.t.close();
   }
 });
+
+test('a station replaced before its session check ends gets no fault and no close', async () => {
+  const f = homeBase({ silent: [1], bounds: { session: 40 } });
+  try {
+    await f.station.close();
+    await f.t.connect('HB');
+    // A rediscovery disposes the station and drops its listeners before the check ends.
+    f.station.removeAllListeners();
+    f.t.stations.delete('HB');
+    await delay(80);
+    assert.deepEqual(f.faults, []);
+    assert.equal(f.count('close'), 1);
+  } finally {
+    await f.t.close();
+  }
+});
+
+test('a state refresh leaves a session alone that another operation holds', async () => {
+  const f = homeBase({ silent: [0] });
+  try {
+    // A preset move or guard command holds the session.
+    f.t.commands.add('HB');
+    await assert.rejects(f.t.refreshStationState('HB'), { code: 'device_request_timeout' });
+    assert.equal(f.count('close'), 0);
+    assert.equal(f.t.state('HB').connected, true);
+  } finally {
+    f.t.commands.delete('HB');
+    await f.t.close();
+  }
+});

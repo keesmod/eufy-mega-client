@@ -4682,6 +4682,10 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
         this._initialize();
       }
     }
+    // Client addition (ha-eufy-cam#349): a command queued while END was on its
+    // way is dropped too. A closed session never sends it on a later connection,
+    // also when a second close shares this one.
+    this.sendQueue = [];
     // A new connection must use a new UDP endpoint so delayed END/media packets
     // from the old device session cannot tear down or corrupt the next one.
     await this.closeSocket();

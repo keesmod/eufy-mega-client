@@ -1866,6 +1866,8 @@ export class DeviceTransport extends EventEmitter {
     };
     const timer = setTimeout(() => {
       clean();
+      // A station that a rediscovery disposed or replaced meanwhile is no longer checked.
+      if (this.stations.get(id) !== station) return;
       this.emit('fault', new EufyError('station_unresponsive'));
       void station.close().catch(() => undefined);
     }, this.guardBounds.session);
@@ -1893,17 +1895,24 @@ export class DeviceTransport extends EventEmitter {
       await readGuardMode(station, abort, this.guardBounds.read);
     } catch (error) {
       // ha-eufy-cam#349: a session that did not answer is closed, so the next
-      // caller reconnects. A cancelled read leaves the session alone.
-      if (!abort.aborted) await station.close();
+      // caller reconnects. A cancelled read leaves the session alone, and so
+      // does a read while another operation holds the session.
+      const busy =
+        this.commands.has(id) ||
+        this.lives.has(id) ||
+        this.starting.has(id) ||
+        this.recordings.busy(id);
+      if (!abort.aborted && !busy) await station.close();
       throw error;
     }
     return this.state(id);
   }
   /**
    * ha-eufy-cam#349: a newer call for the same station replaces an older one.
-   * The older call stops, closes the session when it had sent its command, and
-   * settles before the newer call starts, so its mode is never sent after the
-   * newer call arrived. Busy checks apply to the newer call once it starts.
+   * The older call stops and, like every failure after the connection, closes
+   * the session, which drops any queued or repeated copy of a command it sent.
+   * It settles before the newer call starts, so its mode is never sent after
+   * the newer call arrived. Busy checks apply to the newer call once it starts.
    */
   async setGuardMode(
     id: string,
