@@ -365,8 +365,9 @@ export class DeviceTransport extends EventEmitter {
     for (const [id, station] of this.stations)
       if (changed(id)) {
         station.removeAllListeners();
-        await station.dispose();
+        // Removed first, so a pending session check skips it (ha-eufy-cam#349).
         this.stations.delete(id);
+        await station.dispose();
         this.stationAddresses.delete(id);
         this.sessionAddresses.delete(id);
         this.encryption.delete(id);
@@ -462,11 +463,12 @@ export class DeviceTransport extends EventEmitter {
           station.initialize();
         } catch (error) {
           const station = this.stations.get(device.device_sn);
+          // Removed first, so a pending session check skips it (ha-eufy-cam#349).
+          this.stations.delete(device.device_sn);
           if (station) {
             station.removeAllListeners();
             await station.dispose();
           }
-          this.stations.delete(device.device_sn);
           this.stationAddresses.delete(device.device_sn);
           this.sessionAddresses.delete(device.device_sn);
           this.encryption.delete(device.device_sn);
@@ -1909,10 +1911,11 @@ export class DeviceTransport extends EventEmitter {
   }
   /**
    * ha-eufy-cam#349: a newer call for the same station replaces an older one.
-   * The older call stops and, like every failure after the connection, closes
-   * the session, which drops any queued or repeated copy of a command it sent.
-   * It settles before the newer call starts, so its mode is never sent after
-   * the newer call arrived. Busy checks apply to the newer call once it starts.
+   * The older call stops. When it had connected it closes the session, like
+   * every failure after the connection, which drops any queued or repeated
+   * copy of a command it sent. It settles before the newer call starts, so its
+   * mode is never sent after the newer call arrived. Busy checks apply to the
+   * newer call once it starts.
    */
   async setGuardMode(
     id: string,

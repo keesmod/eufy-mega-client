@@ -424,3 +424,27 @@ test('a state refresh leaves a session alone that another operation holds', asyn
     await f.t.close();
   }
 });
+
+test('a rediscovery that replaces the station during its session check gets no fault', async () => {
+  const f = homeBase({ silent: [1], bounds: { session: 40 } });
+  let release;
+  // The disposal of the old station is still running when the check would end.
+  f.station.dispose = () =>
+    new Promise((resolve) => {
+      release = resolve;
+    });
+  try {
+    await f.station.close();
+    await f.t.connect('HB');
+    // The HomeBase left the inventory.
+    const reload = f.t.load(new Map()).catch(() => undefined);
+    await delay(80);
+    assert.deepEqual(f.faults, []);
+    assert.equal(f.count('close'), 1);
+    release?.();
+    await reload;
+  } finally {
+    release?.();
+    await f.t.close();
+  }
+});

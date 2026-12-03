@@ -171,8 +171,9 @@ CAPTCHA, verification and lockout states pause automatic login attempts.
   `null` before device telemetry arrives. Since 0.31.0 `availableModes` lists
   the modes `setGuardMode` accepts for that owner.
 - `refreshStationState(id, signal?)` requests a fresh device observation.
-  Since 0.31.8 a read that fails, other than by cancellation, closes the
-  session, see [silent HomeBase sessions](#silent-homebase-sessions-0318).
+  Since 0.31.8 a read that fails closes the session, unless it was cancelled
+  or another operation holds the session, see
+  [silent HomeBase sessions](#silent-homebase-sessions-0318).
 - `snapshot(cameraId, signal?)` returns the latest HomeBase cover JPEG with its
   receipt time. It does not wake a camera for a new live capture.
 
@@ -717,8 +718,9 @@ Since 0.31.8 the client handles such a session as follows:
   own after an unexpected close, asks for the station's state. Without any
   answer within 10 seconds the client closes the session and emits the `fault`
   `station_unresponsive`. A standalone owner gets the request without this check.
-- `refreshStationState` closes the session when its read fails, other than by
-  cancellation, so the next caller reconnects.
+- `refreshStationState` closes the session when its read fails, so the next
+  caller reconnects. A cancelled read leaves it open, and so does a read while a
+  live view, a live start, a recording or a command holds the session.
 - `setGuardMode` is bounded at 45 seconds in total. Each attempt reads the mode
   first (10 seconds) and sends a command only when the mode differs and at least
   5 seconds are left to confirm it (at most 20 seconds). When the first read
