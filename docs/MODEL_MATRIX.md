@@ -1763,6 +1763,39 @@ unchanged, and the row no longer lists [Camera-360] as remaining work.
 
 [360-result]: https://github.com/keesmod/ha-eufy-cam/issues/360#issuecomment-7411625960
 
+## HomeBase 3 history pages, 2026-12-04
+
+[Camera-380] reports a HomeBase 3 `T8030` on firmware 3.8.8.0 whose recording
+list failed with `history_completeness_unconfirmed` on a day with more than 100
+rows across all its devices. Its 10006 answer held 100 rows at count 100 and at
+count 500, 20 of its own cameras and 80 of other devices. Client 0.31.10 then
+reads that day again page by page with 10011, see
+[recordings](API.md#recordings).
+
+On 2026-12-04 a read-only probe on the maintainer's `T8030`, firmware 3.8.9.4,
+with four cameras, read one day of 58 rows:
+
+- 10006 at count 100 and at count 500 returned the same 58 rows, newest first.
+  Every record ID has 13 digits, the date and a five-digit counter. Naming one or
+  two cameras still returned all 58 rows. A three-day range returned only the
+  first day. Count 20 returned the newest 20 rows, also with a start ID, so 10006
+  has no cursor.
+- 10011 in the field set of [alaraun-history] answered page 1 at count 30 in
+  0.46 seconds with the newest 30 rows. Page 2 from the `end_id` of page 1
+  returned 29 rows, and its first row repeated the oldest row of page 1. The two
+  pages held exactly the 58 rows of 10006. Each reply also carried six other
+  tables with 31, 26, 29, 50, 546 and 0 rows, among them 546 face feature rows,
+  which the client drops unread.
+
+That day stays under the cap, so the client completes it with 10006 alone and
+sends no 10011. A day of more than 100 rows read through 10011 is not yet
+confirmed on hardware. [alaraun-history] reports 10011 as the eufy app's history
+verb for the `T8030`, `T8025`, `T8N00` and `T9000`, with 672 rows in one week on
+a HomeBase 3. The client sends it only to a `T8030`.
+
+[Camera-380]: https://github.com/keesmod/ha-eufy-cam/issues/380
+[alaraun-history]: https://github.com/alaraun/python-eufy-home-security/tree/0fbbfcc16e95426b59ed2086a44c56840b89d884
+
 ## Integrated camera software evidence, 0.12.0
 
 [Issue #39][#39] adds [integrated camera software evidence](INTEGRATED_CAMERAS.md)
@@ -1789,9 +1822,10 @@ and [#35].
 The catalogue is `DeviceType` in [vendor/src/http/types.ts][Catalogue] at client
 commit `e69624d79cd43e810a216602cc39eff70a27d046`, plus `WIRED_CAM_C31` added in
 0.28.0, `VIDEO_DOORBELL_S4` added in 0.30.4 and `WINDOW_CAMERA_E10` added in
-0.31.2, each with its label, property map and commands. The complete file SHA-256
-including those additions is
-`32dc26cbe4e22189897df3e63331f31bce3c5715905a37b582c4ca02af18df27`.
+0.31.2, each with its label, property map and commands. Client 0.31.10 adds the
+command name `StationDatabaseQueryHistory`, which no device type lists and which
+changes no catalogue entry. The complete file SHA-256 including those additions is
+`dbd44169026c3216b53c07cbfcbaeccc5ecf0218d705f01e936d03146d120c63`.
 Its attributed upstream is bropat/eufy-security-client 4.1.1-1,
 commit `d75e7996d4cbce3839a6075bed95b752ccc3ee43`, under MIT, as recorded in
 [NOTICE.md](../NOTICE.md). Protocol types are numeric Eufy identifiers, not network

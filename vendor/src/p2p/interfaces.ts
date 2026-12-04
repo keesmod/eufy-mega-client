@@ -70,6 +70,12 @@ export interface P2PClientProtocolEvents {
   "database query latest": (returnCode: DatabaseReturnCode, data: Array<DatabaseQueryLatestInfo>) => void;
   "database query local": (returnCode: DatabaseReturnCode, data: Array<DatabaseQueryLocal>) => void;
   "database query by date": (returnCode: DatabaseReturnCode, data: Array<DatabaseQueryByDate>) => void;
+  /** Client addition, 0.31.10 (ha-eufy-cam#380): the history rows of a 10011 page. */
+  "database query history": (
+    returnCode: DatabaseReturnCode,
+    data: Array<DatabaseQueryByDate>,
+    meta: DatabaseQueryHistoryMeta
+  ) => void;
   "database count by date": (returnCode: DatabaseReturnCode, data: Array<DatabaseCountByDate>) => void;
   "database delete": (returnCode: DatabaseReturnCode, failedIds: Array<unknown>) => void;
   "database unhandled": (info: DatabaseUnhandled) => void;
@@ -441,6 +447,16 @@ export interface DatabaseUnhandled {
   innerCmd: number | null;
   resultCode: number | null;
   reason: "unknown_cmd" | "parse_error";
+}
+
+/**
+ * eufy-mega-client, 0.31.10 (ha-eufy-cam#380): the page bounds of a 10011 history
+ * reply, its top-level `start_id` and `end_id` when they are safe integers, else
+ * undefined. A HomeBase 3 sends the newest and the oldest record ID of the page.
+ */
+export interface DatabaseQueryHistoryMeta {
+  startId: number | undefined;
+  endId: number | undefined;
 }
 
 export interface DatabaseQueryByDate {

@@ -92,8 +92,32 @@ detection states, four media commands and camera push normalization, as
 described in [INDOOR.md](docs/INDOOR.md#window-camera-e10-0312). Version 0.31.3
 adds the CMD_CAMERA_INFO reply's encoded entries (`db_bypass_str`) to
 `camera info params`, decoded as the Station decodes them, after the plain ones
-and within the same bound.
+and within the same bound. Version 0.31.10 adds `databaseQueryHistory` to the
+Station, a client-written builder for one read-only
+CMD_DATABASE_QUERY_COMBINATION_WITH_AI (10011) history page of one day, and the
+command name `StationDatabaseQueryHistory`, which no device type lists. The P2P
+session emits `database query history` for a 10011 reply, with the rows of its
+`history_record_info` table in the 10006 row shape and the reply's `start_id`
+and `end_id`. It drops the reply's other tables unread, among them the person,
+face and re-identification libraries. The Station forwards the event. The
+source of the request and the reply layout is named below.
 Those changes must not be attributed to the original upstream release.
+
+## HomeBase 3 history query
+
+The field set of the 10011 history request that `databaseQueryHistory` in
+`vendor/src/http/station.ts` sends, and the reply layout that the P2P session
+reads, follow MIT-licensed alaraun/python-eufy-home-security, commit
+`0fbbfcc16e95426b59ed2086a44c56840b89d884`: `docs/protocol/commands.md` and
+`history_query_payload` in `src/eufy_home_security/p2p/messages.py`. The reply
+holds one `table_name` and `payload` wrapper per table and the page bounds in
+`start_id` and `end_id`. Copyright (c) 2026 Alar Aun. Its
+[MIT notice](docs/licenses/python-eufy-home-security-MIT.txt) is distributed
+with this package. No code of that project is included. A HomeBase 3 answered
+this request on 2026-12-04, see
+[MODEL_MATRIX.md](docs/MODEL_MATRIX.md#homebase-3-history-pages-2026-12-04).
+
+Source: https://github.com/alaraun/python-eufy-home-security/tree/0fbbfcc16e95426b59ed2086a44c56840b89d884
 
 ## Home and Tuya adapter
 

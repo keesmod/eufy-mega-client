@@ -491,8 +491,10 @@ session. An old stream handle cannot stop a newer stream.
   the HomeBase. Calendar markers are not camera-specific counts.
 - `listRecordings(stationId, 'YYYY-MM-DD', cameraIds?, signal?)` returns
   `{recordings, returned, complete: true}` only after completeness checks.
-  Dates use the process's local timezone; configure it to match the installation.
-  Camera filters do not change the underlying full-day completeness query.
+  Dates use the process's local timezone. Configure it to match the installation.
+  Camera filters do not change the underlying full-day completeness query, also
+  when a capped HomeBase 3 day is read page by page, see
+  [HomeBase 3 history pages](#homebase-3-history-pages-03110).
 - `recordingThumbnail(recordingId, signal?)` returns the referenced JPEG.
 - `downloadRecording(recordingId, signal?)` returns a `RecordingDownload` with
   metadata, raw video/audio streams, `completed` and `cancel()`.
@@ -504,9 +506,15 @@ and its connection. `downloadRecording` also accepts `onFrameTiming`, see
 
 Recording IDs are opaque, bound to this client and expire after 15 minutes.
 Refresh the list when they expire. Device paths and cipher identifiers are never
-public API inputs. Queries widen beyond 100 rows through 500, 2,000 and 10,000;
-fixed caps, duplicate IDs, changed prefixes and exact safety boundaries fail
-with unconfirmed history. An empty or partial result is not substituted.
+public API inputs. Queries widen beyond 100 rows through 500, 2,000 and 10,000.
+A fixed cap and the 10,000-row bound fail with
+`history_completeness_unconfirmed`. A day of exactly 100, 500 or 2,000 rows
+looks like a fixed cap and fails the same way. Duplicate IDs, and rows of a
+smaller answer that a larger one lacks, fail with `history_changed`. A
+HomeBase 3 (`T8030`) owner tries a capped day again page by page, which can
+still fail as described in
+[HomeBase 3 history pages](#homebase-3-history-pages-03110). An empty or
+partial result is not substituted.
 
 Consume both media streams and inspect `completed.complete`. Completion requires
 the HomeBase's finish message and drained source streams. Transfers are bounded
@@ -518,6 +526,41 @@ A recording operation that fails or is cancelled after it reached the owner's
 connection closes the owner's session, as before. So does a download whose
 transfer ends incomplete. On a HomeBase that session is shared by all its
 cameras, and the next operation connects again.
+
+### HomeBase 3 history pages, 0.31.10
+
+Some HomeBase 3 firmware answers the day query 10006 with at most 100 rows
+across all its devices
+([ha-eufy-cam#380](https://github.com/keesmod/ha-eufy-cam/issues/380)). When
+the answer for a `T8030` owner keeps the same full set of rows at a larger count,
+which ends a list with `history_completeness_unconfirmed`, the list reads the
+same day again with the history query 10011. It asks for pages of 50 rows of
+all the HomeBase's devices, newest first, within the same operation, with the
+page and operation bounds named below. Every page after the first starts at the
+oldest row of the page before and must repeat that row first. A page of fewer
+than 50 rows ends the day.
+
+The day is still only returned when it is complete. A page of more than 50 rows,
+or with record IDs that are not strictly descending safe integers, fails the
+list with `invalid_history_page`. A page that does not start with the row it was
+asked from, a reply whose `end_id` is not its oldest row, and any capped 10006
+row that the pages lack fail with `history_changed`. A non-zero
+result fails with `history_rejected`, and a day of more than 200 pages with
+`history_completeness_unconfirmed`. A page without an answer within 15 seconds
+fails with `device_request_timeout`. The 60-second operation bound covers the
+connection, the 10006 pages and all 10011 pages together. When it runs out first
+the list ends with `cancelled`, as for any operation, which on a slow HomeBase
+can come before page 200. A day that fills every 10006 count up to 10,000 rows
+is not capped and still fails with `history_completeness_unconfirmed`, without
+any 10011 page. The rows of a complete day pass the same checks as 10006 rows,
+and `returned` counts them.
+
+A day under the cap, every other owner and every other outcome of 10006 send
+exactly the 10006 pages they sent before 0.31.10. A 10011 reply also carries
+other tables, among them person, face and re-identification data. The vendored
+session drops them unread. Reading a day of more than 100 rows this way is not
+yet confirmed on hardware, see
+[MODEL_MATRIX.md](MODEL_MATRIX.md#homebase-3-history-pages-2026-12-04).
 
 ### Recording download frame timing, 0.30.5
 
@@ -579,7 +622,8 @@ attaches no listener.
 | `code`                | The `EufyError` code on failure, `unexpected_error` for any other error, `null` on success                                                                                                                                                  |
 | `remoteCode`          | The error's numeric `remoteCode`, such as the database result of `history_rejected`, else `null`                                                                                                                                            |
 | `elapsedMs`           | Milliseconds since the operation started                                                                                                                                                                                                    |
-| `pages`               | A list: one entry per query page sent, at most 4. A calendar: one entry with `limit: 0`. A probe: one entry with `limit: 20`. A thumbnail or download: empty                                                                                |
+| `pages`               | A list: one entry per query page sent, at most 4, the first two and the last two when more were sent. A calendar: one entry with `limit: 0`. A probe: one entry with `limit: 20`. A thumbnail or download: empty                            |
+| `historyPages`        | Since 0.31.10. The 10011 pages a list sent after a capped 10006 answer of a HomeBase 3, see [HomeBase 3 history pages](#homebase-3-history-pages-03110), 0 to 200. 0 when that did not happen and for every other operation                 |
 | `unhandledReplies`    | Database replies the owner's session could not dispatch during the operation, 0 to 99. A probe does not count those with inner command 10013                                                                                                |
 | `unhandledReason`     | Of the latest such reply: `unknown_cmd` when it has no inner command the session handles, `parse_error` when the session could not parse it. `null` without one                                                                             |
 | `unhandledResultCode` | The database result code (mIntRet) of the latest such reply, `null` when it has none                                                                                                                                                        |
@@ -595,14 +639,15 @@ attaches no listener.
 
 Each entry of `pages`:
 
-| Field        | Meaning                                                                                                                                                                                                                                                                                                             |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `limit`      | Rows requested: 100, 500, 2000 or 10000 for a list, 0 for a calendar and 20 for a probe                                                                                                                                                                                                                             |
-| `elapsedMs`  | From sending the page until its answer, or until the operation ended without one                                                                                                                                                                                                                                    |
-| `answered`   | Whether the answer for this page arrived                                                                                                                                                                                                                                                                            |
-| `ackCode`    | The return code of the command result for this query, matched by the query's command name and in send order. Results of commands that were still pending when the operation began are not counted. A result that arrives after the operation ended is not counted. A probe ends with its answer. `null` without one |
-| `resultCode` | The answer's database result code (mIntRet). `null` without an answer                                                                                                                                                                                                                                               |
-| `rows`       | Rows in the answer, 0 to 10000. `null` without an answer                                                                                                                                                                                                                                                            |
+| Field        | Meaning                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `command`    | Since 0.31.10. The page's inner database command: 10006 for a list, or 10011 for a list page of the HomeBase 3 history pages, 10008 for a calendar and 10017 for a probe                                                                                                                                                                                                                   |
+| `limit`      | Rows requested: 100, 500, 2000 or 10000 for a 10006 list page, 50 for a 10011 list page, 0 for a calendar and 20 for a probe                                                                                                                                                                                                                                                               |
+| `elapsedMs`  | From sending the page until its answer, or until the operation ended without one                                                                                                                                                                                                                                                                                                           |
+| `answered`   | Whether the answer for this page arrived                                                                                                                                                                                                                                                                                                                                                   |
+| `ackCode`    | The return code of the command result for this query, matched by the query's command name and in send order. A 10006 result never counts for a 10011 page, nor the other way round. Results of commands that were still pending when the operation began are not counted. A result that arrives after the operation ended is not counted. A probe ends with its answer. `null` without one |
+| `resultCode` | The answer's database result code (mIntRet). `null` without an answer                                                                                                                                                                                                                                                                                                                      |
+| `rows`       | Rows in the answer, 0 to 10000. `null` without an answer                                                                                                                                                                                                                                                                                                                                   |
 
 `rowClasses` counts the rows the way the list checks them. `own`,
 `otherDevice` and `stationMismatch` divide the rows. The other three count
@@ -641,9 +686,10 @@ it, which is longer than a page bound.
 an inner command, and `parse_error` an answer the session could not parse.
 Results of commands that were still pending when the operation began, such as
 a late result of an earlier query on the same open session, are not counted.
-Within one list, a page without a command result lets the next page's result
-count for it, because results are matched in send order. `history_rejected` at
-`validate` carries the database result in `remoteCode` and `resultCode`.
+Within one list, a page without a command result lets the next result of the
+same command count for it, because results are matched in send order.
+`history_rejected` at `validate` carries the database result in `remoteCode`
+and `resultCode`.
 `device_disconnected` at `query` is a session that closed while the query
 waited. None of these values proves a cause on its own.
 

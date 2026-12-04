@@ -637,7 +637,16 @@ export type RecordingOperation = 'list' | 'calendar' | 'thumbnail' | 'download' 
 export type RecordingOperationStage = 'admission' | 'connect' | 'query' | 'validate' | 'transfer';
 /** One database query of a recording operation. No identifiers, every number an integer. */
 export interface RecordingQueryPage {
-  /** Rows requested: 100, 500, 2000 or 10000 for a list, 0 for a calendar, 20 for a probe. */
+  /**
+   * The inner database command of the page: 10006 for a list, and since 0.31.10
+   * also 10011 for a list page of the HomeBase 3 history fallback, 10008 for a
+   * calendar and 10017 for a probe. Since 0.31.10.
+   */
+  command: number;
+  /**
+   * Rows requested: 100, 500, 2000 or 10000 for a 10006 list page, 50 for a 10011
+   * list page, 0 for a calendar, 20 for a probe.
+   */
   limit: number;
   /** Milliseconds from sending this page until its answer, or until the operation ended without one, 0 to 3600000. */
   elapsedMs: number;
@@ -693,10 +702,17 @@ export interface RecordingObservation {
   /** Milliseconds since the operation started, 0 to 3600000. */
   elapsedMs: number;
   /**
-   * A list: one entry per page sent, at most 4. A calendar: one entry with limit 0.
-   * A probe: one entry with limit 20. Otherwise empty.
+   * A list: one entry per page sent, at most 4. When more were sent, the first two
+   * and the last two. A calendar: one entry with limit 0. A probe: one entry with
+   * limit 20. Otherwise empty.
    */
   pages: RecordingQueryPage[];
+  /**
+   * 10011 history pages a list sent after its 10006 answer of a HomeBase 3 stayed
+   * capped, 0 to 200. 0 when that fallback did not run and for every other
+   * operation. Since 0.31.10.
+   */
+  historyPages: number;
   /**
    * Database replies the owner's session could not dispatch during this operation,
    * 0 to 99. A probe does not count those with inner command 10013, the
