@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.31.8 - Unreleased
+## 0.31.8 - 2026-12-04
 
 - A guard mode change recovers from a HomeBase session that stopped answering: it reconnects once and reads the mode again before it sends anything, and a newer request replaces an older one ([ha-eufy-cam#349](https://github.com/keesmod/ha-eufy-cam/issues/349)), not yet confirmed on hardware.
 - A new HomeBase session that does not answer within 10 seconds is closed with the fault `station_unresponsive`. An idle session whose state refresh fails is closed too ([ha-eufy-cam#349](https://github.com/keesmod/ha-eufy-cam/issues/349)), not yet confirmed on hardware.
