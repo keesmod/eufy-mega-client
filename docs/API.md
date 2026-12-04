@@ -966,11 +966,18 @@ light command, which waits for its own command result.
 (`CMD_CAMERA_INFO`) and `hub_notify` a parameter 1400 in a hub notify update (P2P
 1829). Each route has these counts:
 
-| Field      | Meaning                                                                                                                                                                             |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `targets`  | By the device that the report's HomeBase and channel name: `light_camera` (a camera admitted for the light switch), `other_camera` (another camera of that HomeBase) or `no_camera` |
-| `values`   | By the reported value: `on`, `off`, or `other` for a value that reads as neither                                                                                                    |
-| `channels` | By channel number. At most 16 channels per route, then `other`                                                                                                                      |
+| Field      | Meaning                                                                                                                                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `targets`  | By the device that the report's HomeBase and channel name: `light_camera` (a camera whose exact profile has the light switch, also while it is unavailable), `other_camera` (another camera of that HomeBase) or `no_camera` |
+| `values`   | By the reported value: `on`, `off`, or `other` for a value that reads as neither                                                                                                                                             |
+| `channels` | By channel number. At most 16 channels per route, then `other`                                                                                                                                                               |
+
+A parameter reads as on for 1 or true and as off for 0 or false. On the `data`
+route the session already reads the first byte as on when it is 1 and as off
+otherwise, so `other` stays 0 there. The client requests the device information
+when a session opens, when it reads the guard mode and in the accessory round.
+A `camera_info` count therefore shows that a reply carried the parameter, not
+that the light changed.
 
 Upstream noted that an E340 doorbell under a station reports its light on
 channel 0 instead of its own channel. `targets` shows whether a HomeBase 3 does

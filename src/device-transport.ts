@@ -1160,18 +1160,14 @@ export class DeviceTransport extends EventEmitter {
     value: boolean | undefined,
   ): void {
     if (!Number.isSafeInteger(channel)) return;
+    // By the exact profile, not the current admission, so a report still names
+    // the T8425 while its owner firmware or session keeps the switch unavailable.
     let target: LightReportTarget = 'no_camera';
     for (const [id, camera] of this.cameras) {
       if (camera.getStationSerial() !== stationId || camera.getChannel() !== channel) continue;
-      let light = false;
-      try {
-        this.lightCamera(id);
-        light = true;
-      } catch {
-        /* another camera */
-      }
-      target = light ? 'light_camera' : 'other_camera';
-      if (light) break;
+      const raw = this.raw.get(id);
+      target = raw && exactDeviceProfile(raw)?.light === true ? 'light_camera' : 'other_camera';
+      if (target === 'light_camera') break;
     }
     this.lightReports.record(route, target, channel as number, value);
   }

@@ -16,7 +16,10 @@ const emptyCounts = (): LightReportCounts => ({
   channels: {},
 });
 
-/** How a parameter value reads, as the vendored device reads a boolean property. */
+/**
+ * A reported value, strictly: 1 or true is on, 0 or false is off, after
+ * trimming and ignoring case. Anything else is undefined and counts as other.
+ */
 export function lightValue(value: unknown): boolean | undefined {
   if (typeof value === 'boolean') return value;
   if (typeof value !== 'string') return undefined;

@@ -88,15 +88,20 @@ export interface LightSwitchResult {
 export type LightReportRoute = 'data' | 'camera_info' | 'hub_notify';
 /**
  * Since 0.31.9: the device that a light report's HomeBase and channel name.
- * `light_camera` is a camera admitted for the light switch, `other_camera`
- * another camera of that HomeBase and `no_camera` a channel without a camera,
- * such as the HomeBase's own channel.
+ * `light_camera` is a camera whose exact profile has the light switch, also
+ * while the switch is unavailable, `other_camera` another camera of that
+ * HomeBase and `no_camera` a channel without a camera, such as the HomeBase's
+ * own channel.
  */
 export type LightReportTarget = 'light_camera' | 'other_camera' | 'no_camera';
 /** Since 0.31.9: the light reports of one route. */
 export interface LightReportCounts {
   targets: Record<LightReportTarget, number>;
-  /** By the reported value. A value that reads as neither on nor off is `other`. */
+  /**
+   * By the reported value. A value that reads as neither on nor off is
+   * `other`. The `data` route only has on and off, because the session reads
+   * its first byte as on when it is 1 and off otherwise.
+   */
   values: { on: number; off: number; other: number };
   /** By channel number. At most 16 channels, then `other`. */
   channels: Record<string, number>;

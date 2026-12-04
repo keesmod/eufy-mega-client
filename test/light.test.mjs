@@ -776,6 +776,11 @@ test('light reports are counted by route, target, value and channel and change n
     });
     assert.deepEqual(emitted, []);
     assert.deepEqual(f.t.cameraCapabilities('CAM'), before);
+    // The exact profile names the camera, also while its owner firmware keeps the switch unavailable.
+    f.t.raw.get(HB).main_sw_version = '2.0.9.6';
+    assert.equal(f.t.cameraCapabilities('CAM').light.reason, 'operation_outside_hardware_scope');
+    f.primary.emit('floodlight manual switch', f.primary, 2, false);
+    assert.equal(f.t.lightReportStatus().routes.data.targets.light_camera, 2);
     assert.deepEqual(f.primary.lights, []);
   } finally {
     await f.t.close();
