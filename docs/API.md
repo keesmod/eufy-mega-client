@@ -540,12 +540,12 @@ page and operation bounds named below. Every page after the first starts at the
 oldest row of the page before and must repeat that row first. A page of fewer
 than 50 rows ends the day.
 
-The day is still only returned when it is complete. The record IDs of each page
-must be strictly descending safe integers, or the list fails with
-`invalid_history_page`. A page that does not start with the row it was asked
-from, a reply whose `end_id` is not its oldest row, and a capped 10006 row that
-the pages lack although it is not newer than their newest row fail with
-`history_changed`. A non-zero result fails with `history_rejected`, and a day of
+The day is still only returned when it is complete. A page of more than 50
+rows, or with record IDs that are not strictly descending safe integers, fails
+the list with `invalid_history_page`. A page that does not start with the row it
+was asked from, a reply whose `end_id` is not its oldest row, and a capped 10006
+row that the pages lack although it is not newer than their newest row fail with
+`history_changed`. Pages without any row lack every capped row. A non-zero result fails with `history_rejected`, and a day of
 more than 200 pages with `history_completeness_unconfirmed`. A page without an
 answer within 15 seconds fails with `device_request_timeout`. The 60-second
 operation bound covers the connection, the 10006 pages and all 10011 pages
