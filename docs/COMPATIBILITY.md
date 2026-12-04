@@ -217,8 +217,16 @@ before the bridge admits a new viewer. Local EOF or a command-send result alone
 is not treated as device-stop or download-completion confirmation.
 
 HomeBase calendar dates describe presence across the station, not per-camera
-counts. Recording handles expire; complete history is bounded at 10,000 HomeBase
-rows and fails explicitly at that limit. Downloads are bounded to 32 MiB. Codec
+counts. Recording handles expire. Complete history is bounded at 10,000 HomeBase
+rows and fails explicitly at that limit. Some HomeBase 3 firmware, such as
+3.8.8.0 in [ha-eufy-cam#380](https://github.com/keesmod/ha-eufy-cam/issues/380),
+answers one day query with at most 100 rows across all its devices. Since 0.31.10
+the client then reads that day of a `T8030` page by page with the history query
+10011, at most 200 pages of 50 rows, and returns it only when the pages confirm
+it complete, see [HomeBase 3 history pages](API.md#homebase-3-history-pages-03110).
+A day of more than 100 rows read this way is not yet confirmed on hardware, see
+the [bench evidence](MODEL_MATRIX.md#homebase-3-history-pages-2026-12-04).
+Downloads are bounded to 32 MiB. Codec
 and audio availability depend on device settings and the existing HA player.
 JPEG playback, including the macOS app compatibility route, has no audio.
 

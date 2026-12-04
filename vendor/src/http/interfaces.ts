@@ -9,6 +9,7 @@ import type { ImageFileExtension } from "image-type" with {
 import {
   DatabaseCountByDate,
   DatabaseQueryByDate,
+  DatabaseQueryHistoryMeta,
   DatabaseQueryLatestInfo,
   DatabaseQueryLocal,
   DatabaseUnhandled,
@@ -271,6 +272,13 @@ export interface StationEvents {
     station: Station,
     returnCode: DatabaseReturnCode,
     data: Array<DatabaseQueryByDate>
+  ) => void;
+  /** Client addition, 0.31.10 (ha-eufy-cam#380): the history rows of a 10011 page. */
+  "database query history": (
+    station: Station,
+    returnCode: DatabaseReturnCode,
+    data: Array<DatabaseQueryByDate>,
+    meta: DatabaseQueryHistoryMeta
   ) => void;
   "database count by date": (
     station: Station,

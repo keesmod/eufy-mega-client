@@ -10146,6 +10146,13 @@ export enum CommandName {
   StationDatabaseQueryByDate = "stationDatabaseQueryByDate",
   StationDatabaseDelete = "stationDatabaseDelete",
   StationDatabaseCountByDate = "stationDatabaseCoundByDate",
+  /**
+   * Client addition, 0.31.10 (ha-eufy-cam#380): names the 10011 history page that
+   * Station.databaseQueryHistory sends, so that its command results are told apart
+   * from those of the 10006 query. It is listed for no device type. The method
+   * checks StationDatabaseQueryByDate instead.
+   */
+  StationDatabaseQueryHistory = "stationDatabaseQueryHistory",
 }
 
 export const DeviceCommands: Commands = {

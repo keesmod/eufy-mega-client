@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
+import { PassThrough } from 'node:stream';
 import { EufyMegaClient } from '../dist/index.js';
 import { discover } from '../dist/discovery.js';
 import { DeviceTransport } from '../dist/device-transport.js';
@@ -65,10 +66,11 @@ const secrets = [
   'T8030',
   'T8161',
 ];
-const pageKeys = ['ackCode', 'answered', 'elapsedMs', 'limit', 'resultCode', 'rows'];
+const pageKeys = ['ackCode', 'answered', 'command', 'elapsedMs', 'limit', 'resultCode', 'rows'];
 const observationKeys = [
   'code',
   'elapsedMs',
+  'historyPages',
   'operation',
   'owner',
   'pages',
@@ -82,8 +84,13 @@ const observationKeys = [
 ];
 const int = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 const code = (value) => value === null || int(value, -999999, 999999);
-/** The page sizes each operation may request. */
-const pageLimits = (operation) => (operation === 'probe' ? [20] : [0, 100, 500, 2000, 10000]);
+/** The page sizes each operation may request, by the page's inner database command. */
+const pageLimits = (operation, command) =>
+  ({
+    probe: { 10017: [20] },
+    calendar: { 10008: [0] },
+    list: { 10006: [100, 500, 2000, 10000], 10011: [50] },
+  })[operation]?.[command] ?? [];
 
 /** The single observation of an operation, checked for shape, bounds and privacy. */
 function only(observations) {
@@ -93,10 +100,11 @@ function only(observations) {
   assert.ok(int(observation.elapsedMs, 0, 3_600_000));
   assert.ok(code(observation.remoteCode) && code(observation.unhandledResultCode));
   assert.ok(int(observation.unhandledReplies, 0, 99));
+  assert.ok(int(observation.historyPages, 0, 200));
   assert.ok(observation.pages.length <= 4);
   for (const page of observation.pages) {
     assert.deepEqual(Object.keys(page).sort(), pageKeys);
-    assert.ok(pageLimits(observation.operation).includes(page.limit));
+    assert.ok(pageLimits(observation.operation, page.command).includes(page.limit));
     assert.ok(int(page.elapsedMs, 0, 3_600_000));
     assert.ok(code(page.ackCode) && code(page.resultCode));
     assert.ok(page.rows === null || int(page.rows, 0, 10000));
@@ -302,7 +310,8 @@ test('a standalone list reports its page, the ACK and the classes of its rows', 
       stage: 'validate',
       code: null,
       remoteCode: null,
-      pages: [{ limit: 100, answered: true, ackCode: 0, resultCode: 0, rows: 4 }],
+      pages: [{ command: 10006, limit: 100, answered: true, ackCode: 0, resultCode: 0, rows: 4 }],
+      historyPages: 0,
       unhandledReplies: 0,
       unhandledReason: null,
       unhandledResultCode: null,
@@ -380,7 +389,10 @@ test('history_rejected reports the answer and its result code', async () => {
       stage: 'validate',
       code: 'history_rejected',
       remoteCode: -1100,
-      pages: [{ limit: 100, answered: true, ackCode: null, resultCode: -1100, rows: 0 }],
+      pages: [
+        { command: 10006, limit: 100, answered: true, ackCode: null, resultCode: -1100, rows: 0 },
+      ],
+      historyPages: 0,
       unhandledReplies: 0,
       unhandledReason: null,
       unhandledResultCode: null,
@@ -422,7 +434,17 @@ test('a negative ACK without an answer keeps device_request_timeout and reports 
       stage: 'query',
       code: 'device_request_timeout',
       remoteCode: null,
-      pages: [{ limit: 100, answered: false, ackCode: -104, resultCode: null, rows: null }],
+      pages: [
+        {
+          command: 10006,
+          limit: 100,
+          answered: false,
+          ackCode: -104,
+          resultCode: null,
+          rows: null,
+        },
+      ],
+      historyPages: 0,
       unhandledReplies: 0,
       unhandledReason: null,
       unhandledResultCode: null,
@@ -556,6 +578,7 @@ test('admission refusals are reported before any connection or command', async (
       code: 'station_busy',
       remoteCode: null,
       pages: [],
+      historyPages: 0,
       unhandledReplies: 0,
       unhandledReason: null,
       unhandledResultCode: null,
@@ -635,6 +658,7 @@ test('a failed connect reports its stage and forwards progress and lookup', asyn
       code: 'device_request_timeout',
       remoteCode: null,
       pages: [],
+      historyPages: 0,
       unhandledReplies: 0,
       unhandledReason: null,
       unhandledResultCode: null,
@@ -696,7 +720,8 @@ test('a calendar reports its single page, and calendar_rejected its result code'
       stage: 'validate',
       code: null,
       remoteCode: null,
-      pages: [{ limit: 0, answered: true, ackCode: 0, resultCode: 0, rows: 2 }],
+      pages: [{ command: 10008, limit: 0, answered: true, ackCode: 0, resultCode: 0, rows: 2 }],
+      historyPages: 0,
       unhandledReplies: 0,
       unhandledReason: null,
       unhandledResultCode: null,
@@ -715,6 +740,7 @@ test('a calendar reports its single page, and calendar_rejected its result code'
     assert.equal(rejected.stage, 'validate');
     assert.deepEqual(rejected.pages, [
       {
+        command: 10008,
         limit: 0,
         elapsedMs: rejected.pages[0].elapsedMs,
         answered: true,
@@ -751,6 +777,7 @@ test('download and thumbnail refusals are observed at their stage', async () => 
       code: 'recording_cipher_unavailable',
       remoteCode: null,
       pages: [],
+      historyPages: 0,
       unhandledReplies: 0,
       unhandledReason: null,
       unhandledResultCode: null,
@@ -790,6 +817,7 @@ test('download and thumbnail refusals are observed at their stage', async () => 
         code: 'standalone_recordings_unverified',
         remoteCode: null,
         pages: [],
+        historyPages: 0,
         unhandledReplies: 0,
         unhandledReason: null,
         unhandledResultCode: null,
@@ -1353,7 +1381,8 @@ test('a standalone probe sends exactly one 10017 query for today and reports an 
       stage: 'validate',
       code: null,
       remoteCode: null,
-      pages: [{ limit: 20, answered: true, ackCode: 0, resultCode: 0, rows: 0 }],
+      pages: [{ command: 10017, limit: 20, answered: true, ackCode: 0, resultCode: 0, rows: 0 }],
+      historyPages: 0,
       unhandledReplies: 0,
       unhandledReason: null,
       unhandledResultCode: null,
@@ -1407,7 +1436,8 @@ test('a probe answered with rows counts them by class without identifiers or ref
       stage: 'validate',
       code: null,
       remoteCode: null,
-      pages: [{ limit: 20, answered: true, ackCode: 0, resultCode: 0, rows: 4 }],
+      pages: [{ command: 10017, limit: 20, answered: true, ackCode: 0, resultCode: 0, rows: 4 }],
+      historyPages: 0,
       unhandledReplies: 0,
       unhandledReason: null,
       unhandledResultCode: null,
@@ -1448,7 +1478,10 @@ test('a probe answer with a non-zero result reports history_rejected and keeps t
       stage: 'validate',
       code: 'history_rejected',
       remoteCode: -1100,
-      pages: [{ limit: 20, answered: true, ackCode: null, resultCode: -1100, rows: 0 }],
+      pages: [
+        { command: 10017, limit: 20, answered: true, ackCode: null, resultCode: -1100, rows: 0 },
+      ],
+      historyPages: 0,
       unhandledReplies: 0,
       unhandledReason: null,
       unhandledResultCode: null,
@@ -1496,7 +1529,10 @@ test('a silent probe with ACK 0 times out after 15 seconds and sends nothing mor
       stage: 'query',
       code: 'device_request_timeout',
       remoteCode: null,
-      pages: [{ limit: 20, answered: false, ackCode: 0, resultCode: null, rows: null }],
+      pages: [
+        { command: 10017, limit: 20, answered: false, ackCode: 0, resultCode: null, rows: null },
+      ],
+      historyPages: 0,
       unhandledReplies: 0,
       unhandledReason: null,
       unhandledResultCode: null,
@@ -1615,6 +1651,7 @@ test('a probe connects a disconnected owner with progress and lookup and reports
       code: 'device_request_timeout',
       remoteCode: null,
       pages: [],
+      historyPages: 0,
       unhandledReplies: 0,
       unhandledReason: null,
       unhandledResultCode: null,
@@ -1683,7 +1720,7 @@ test('a probe that connects its owner sends after the connect-time 10013 and doe
         sessionOpen: false,
         stage: 'validate',
         code: null,
-        pages: [{ limit: 20, answered: true, ackCode: 0, resultCode: 0, rows: 0 }],
+        pages: [{ command: 10017, limit: 20, answered: true, ackCode: 0, resultCode: 0, rows: 0 }],
         unhandledReplies: 0,
       },
     );
@@ -1709,6 +1746,7 @@ test('a probe on a busy owner reports station_busy at admission without a reques
       code: 'station_busy',
       remoteCode: null,
       pages: [],
+      historyPages: 0,
       unhandledReplies: 0,
       unhandledReason: null,
       unhandledResultCode: null,
@@ -1865,4 +1903,647 @@ test('a list and a calendar count unhandled replies with any inner command', asy
   } finally {
     t.mock.timers.reset();
   }
+});
+
+// ha-eufy-cam#380: a HomeBase 3 caps one 10006 answer at 100 rows on some firmware.
+// Only then, and only for a T8030 owner, the list reads the same day again page by
+// page with the 10011 history verb. Synthetic rows. The other tables of a 10011
+// page carry synthetic markers that must never leave the session's parser.
+const FACE = 'FACE-FEATURE-MARKER';
+const PERSON = 'PERSON-NAME-MARKER';
+const otherTables = (id) => [
+  { table_name: 'record_crop_picture_info', payload: [{ record_id: id, crop_path: '/crop.jpg' }] },
+  { table_name: 'cross_mirror_relation_info', payload: [{ record_id: id }] },
+  { table_name: 'record_heat_map_info', payload: [{ record_id: id }] },
+  { table_name: 'person_basic_info', payload: [{ person_id: 1, person_name: PERSON }] },
+  { table_name: 'face_feature_info', payload: [{ person_id: 1, record_id: id, feature: FACE }] },
+  { table_name: 'reid_feature_info', payload: [] },
+];
+/** A 10011 reply as a HomeBase 3 sends it: one wrapper per table, page bounds on top. */
+const historyReply = (rows, { mIntRet = 0, ...bounds } = {}) => ({
+  cmd: CommandType.CMD_DATABASE_QUERY_COMBINATION_WITH_AI,
+  mIntRet,
+  msg: 'SUCCESSFUL',
+  table: 'history_record_info',
+  transaction: '1',
+  version: '1.1.0.1',
+  start_id: rows[0]?.record_id ?? 0,
+  end_id: rows.at(-1)?.record_id ?? 1,
+  ...bounds,
+  data: [
+    { table_name: 'history_record_info', payload: rows },
+    ...otherTables(rows[0]?.record_id ?? 1),
+  ],
+});
+/** The 10006 query exactly as before 0.31.10. */
+const byDatePayload = (count, now) => ({
+  account_id: 'synthetic-admin',
+  cmd: 1306,
+  mChannel: 0,
+  mValue3: 0,
+  payload: {
+    cmd: 10006,
+    payload: {
+      count,
+      detection_type: 0,
+      device_info: [],
+      end_date: '20261016',
+      event_type: 0,
+      flag: 0,
+      res_unzip: 1,
+      start_date: '20261015',
+      start_time: '20261015000000',
+      storage_cloud: -1,
+      ai_type: 0,
+    },
+    table: 'history_record_info',
+    transaction: `${now}`,
+  },
+});
+/** The 10011 history page in the field set of alaraun/python-eufy-home-security. */
+const historyPayload = (startId, now) => ({
+  account_id: 'synthetic-admin',
+  cmd: 1306,
+  mChannel: 255,
+  mValue3: 0,
+  payload: {
+    cmd: 10011,
+    payload: {
+      count: 50,
+      start_date: '20261015',
+      end_date: '20261016',
+      start_id: startId,
+      end_id: 1,
+      flag: 0,
+      need_ai: 1,
+      res_unzip: 1,
+      update_time: '0',
+      start_time: '0',
+      alarm_id: '',
+    },
+    table: 'history_record_info',
+    transaction: `${now}`,
+  },
+});
+const isHistory = (entry) => entry.json.payload.cmd === 10011;
+/**
+ * Answers a list on a rig for a day of `rows`, newest first. 10006 answers at most
+ * `cap` rows at any count. 10011 pages from the cursor as a HomeBase 3 does. `page`
+ * may replace a 10011 page, `ack` acknowledges a sent command.
+ */
+function station380(r, rows, { cap = 100, page, ack } = {}) {
+  const pages = [];
+  r.respond((entry) => {
+    ack?.(entry);
+    const inner = entry.json.payload;
+    if (inner.cmd === 10006) {
+      r.reply(byDate(rows.slice(0, Math.min(cap, inner.payload.count))));
+      return;
+    }
+    const { start_id: startId, count } = inner.payload;
+    const from = startId === 0 ? 0 : rows.findIndex((row) => row.record_id === startId);
+    const reply = historyReply(rows.slice(from, from + count));
+    pages.push(startId);
+    const replaced = page?.(pages.length, reply, startId);
+    if (replaced !== null) r.reply(replaced ?? reply);
+  });
+  return pages;
+}
+/** The day's rows of the station rig's camera, newest first, record IDs `count` down to 1. */
+const day380 = (r, count, extra = () => ({})) =>
+  Array.from({ length: count }, (_, i) => record(r.owner, r.camera, count - i, extra(count - i)));
+const listed = (r, observations, cameraIds) =>
+  settled(
+    r.transport.recordings.list(r.owner, DAY, cameraIds, {
+      onObservation: (o) => observations.push(o),
+    }),
+  );
+
+test('a HomeBase 3 day under the 10006 cap sends exactly the 10006 pages it sent before', async () => {
+  for (const [count, limits] of [
+    [58, [100]],
+    [371, [100, 500]],
+  ]) {
+    const r = await rig('station');
+    const observations = [];
+    try {
+      station380(r, day380(r, count), { cap: 10000 });
+      const { value } = await listed(r, observations);
+      assert.equal(value.returned, count);
+      assert.deepEqual(
+        r.sent.map((entry) => entry.json.payload.payload.count),
+        limits,
+      );
+      assert.equal(r.sent.some(isHistory), false);
+      const observation = only(observations);
+      assert.equal(observation.historyPages, 0);
+      assert.deepEqual(
+        observation.pages.map((page) => page.command),
+        limits.map(() => 10006),
+      );
+      r.released();
+    } finally {
+      await r.done();
+    }
+  }
+});
+
+test('a capped HomeBase 3 day pages through 10011 to a complete list with older rows', async (t) => {
+  const now = 1792000000000;
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const r = await rig('station');
+  const observations = [];
+  try {
+    const rows = day380(r, 130);
+    // A row of another device counts as before and is skipped.
+    rows.splice(10, 1, record(r.owner, 'T8161_OTHER', 120));
+    const pages = station380(r, rows, {
+      ack: (entry) => {
+        // The second 10006 page gets no command result. Each 10011 page gets one.
+        if (isHistory(entry)) r.ack(entry, 0);
+        else if (entry.json.payload.payload.count === 100) r.ack(entry, 0);
+      },
+    });
+    const { value } = await listed(r, observations);
+    assert.equal(value.complete, true);
+    assert.equal(value.returned, 130);
+    assert.equal(value.recordings.length, 129);
+    // The oldest rows lie outside the capped 10006 window of record IDs 130 to 31.
+    assert.deepEqual(value.recordings.at(-1).start, `${DAY}T10:00:01`);
+    assert.equal(new Set(value.recordings.map((recording) => recording.id)).size, 129);
+    assert.deepEqual(pages, [0, 81, 32]);
+    assert.deepEqual(
+      r.sent.map(({ command, customData }) => [
+        command.commandType,
+        command.channel,
+        customData.command.name,
+      ]),
+      [
+        [1350, 0, 'stationDatabaseQueryByDate'],
+        [1350, 0, 'stationDatabaseQueryByDate'],
+        [1350, 0, 'stationDatabaseQueryHistory'],
+        [1350, 0, 'stationDatabaseQueryHistory'],
+        [1350, 0, 'stationDatabaseQueryHistory'],
+      ],
+    );
+    // The 10006 pages are unchanged, the 10011 pages exactly as the eufy app sends them.
+    assert.deepEqual(
+      r.sent.map((entry) => entry.command.value),
+      [
+        JSON.stringify(byDatePayload(100, now)),
+        JSON.stringify(byDatePayload(500, now)),
+        JSON.stringify(historyPayload(0, now)),
+        JSON.stringify(historyPayload(81, now)),
+        JSON.stringify(historyPayload(32, now)),
+      ],
+    );
+    const observation = only(observations);
+    assert.deepEqual(timeless(observation), {
+      operation: 'list',
+      owner: 'station',
+      sessionOpen: true,
+      stage: 'validate',
+      code: null,
+      remoteCode: null,
+      // The first two and the last two of five pages. Results match by command name,
+      // so the missing result of the second 10006 page takes none of the 10011 pages.
+      pages: [
+        { command: 10006, limit: 100, answered: true, ackCode: 0, resultCode: 0, rows: 100 },
+        { command: 10006, limit: 500, answered: true, ackCode: null, resultCode: 0, rows: 100 },
+        { command: 10011, limit: 50, answered: true, ackCode: 0, resultCode: 0, rows: 50 },
+        { command: 10011, limit: 50, answered: true, ackCode: 0, resultCode: 0, rows: 32 },
+      ],
+      historyPages: 3,
+      unhandledReplies: 0,
+      unhandledReason: null,
+      unhandledResultCode: null,
+      // The rows of the last page, record IDs 32 down to 1.
+      rowClasses: {
+        own: 32,
+        otherDevice: 0,
+        stationMismatch: 0,
+        invalidTime: 0,
+        otherDay: 0,
+        cipherId: 32,
+      },
+    });
+    const text = JSON.stringify([value, observation]);
+    for (const marker of [FACE, PERSON, '/crop.jpg']) assert.equal(text.includes(marker), false);
+    assert.equal(r.closes(), 0);
+    r.released();
+  } finally {
+    t.mock.timers.reset();
+    await r.done();
+  }
+});
+
+test('a capped 10011 list keeps the camera filter and every check of the 10006 rows', async () => {
+  // Each case on its own rig, because a failed list closes the owner's session.
+  const cases = [
+    // A camera filter does not change the full-day query.
+    [{}, [(r) => r.camera], { returned: 130, recordings: 130 }],
+    // A row of an own camera without a storage path fails the list as for 10006.
+    [{ storage_path: '' }, [], { code: 'invalid_recording' }],
+    // A 10011 time that does not parse fails it with invalid_recording_date.
+    [{ start_time: '20261015100005' }, [], { code: 'invalid_recording_date' }],
+    // A row of another day is skipped as before.
+    [
+      { start_time: '2026-10-14 23:59:00', end_time: `${DAY} 00:00:30` },
+      [],
+      { returned: 130, recordings: 129 },
+    ],
+  ];
+  for (const [extra, filter, expected] of cases) {
+    const r = await rig('station');
+    try {
+      station380(
+        r,
+        day380(r, 130, (id) => (id === 5 ? extra : {})),
+      );
+      const cameraIds = filter.length ? filter.map((id) => id(r)) : undefined;
+      const outcome = await settled(r.transport.recordings.list(r.owner, DAY, cameraIds));
+      assert.equal(r.sent.filter(isHistory).length, 3);
+      if (expected.code) {
+        assert.deepEqual(outcome, { code: expected.code, remoteCode: undefined });
+        assert.equal(r.closes(), 1);
+      } else {
+        assert.equal(outcome.value.returned, expected.returned);
+        assert.equal(outcome.value.recordings.length, expected.recordings);
+        assert.equal(r.closes(), 0);
+      }
+    } finally {
+      await r.done();
+    }
+  }
+});
+
+test('a 10011 page that breaks the cursor chain, the order or the capped rows fails the list', async () => {
+  const cases = {
+    // Page 2 does not start with the cursor row 81.
+    cursor: [
+      {
+        page: (n, reply) =>
+          n === 2
+            ? {
+                ...reply,
+                data: [
+                  { table_name: 'history_record_info', payload: reply.data[0].payload.slice(1) },
+                ],
+                start_id: 80,
+              }
+            : undefined,
+      },
+      'history_changed',
+    ],
+    // Page 1 names another oldest row than it holds.
+    endId: [
+      { page: (n, reply) => (n === 1 ? { ...reply, end_id: 82 } : undefined) },
+      'history_changed',
+    ],
+    // Page 1 is oldest first.
+    order: [
+      {
+        page: (n, reply) =>
+          n === 1
+            ? {
+                ...reply,
+                data: [
+                  {
+                    table_name: 'history_record_info',
+                    payload: [...reply.data[0].payload].reverse(),
+                  },
+                ],
+              }
+            : undefined,
+      },
+      'invalid_history_page',
+    ],
+    // Page 1 repeats a row.
+    duplicate: [
+      {
+        page: (n, reply) =>
+          n === 1
+            ? {
+                ...reply,
+                data: [
+                  {
+                    table_name: 'history_record_info',
+                    payload: [reply.data[0].payload[0], ...reply.data[0].payload.slice(0, 49)],
+                  },
+                ],
+              }
+            : undefined,
+      },
+      'invalid_history_page',
+    ],
+    // The history lacks record 50, which the capped 10006 answer holds.
+    capped: [{ drop: 50 }, 'history_changed'],
+  };
+  for (const [name, [options, code]] of Object.entries(cases)) {
+    const r = await rig('station');
+    const observations = [];
+    try {
+      const rows = day380(r, 130);
+      if (options.drop) {
+        const capped = rows.slice(0, 100);
+        r.respond((entry) => {
+          const inner = entry.json.payload;
+          if (inner.cmd === 10006) return r.reply(byDate(capped));
+          const all = rows.filter((row) => row.record_id !== options.drop);
+          const { start_id: startId, count } = inner.payload;
+          const from = startId === 0 ? 0 : all.findIndex((row) => row.record_id === startId);
+          r.reply(historyReply(all.slice(from, from + count)));
+        });
+      } else station380(r, rows, options);
+      assert.deepEqual(await listed(r, observations), { code, remoteCode: undefined }, name);
+      const observation = only(observations);
+      assert.equal(observation.code, code, name);
+      assert.equal(observation.stage, 'validate', name);
+      assert.ok(observation.historyPages >= 1, name);
+      assert.equal(r.closes(), 1, name);
+      assert.equal(r.transport.recordings.references.size, 0, name);
+      r.released();
+    } finally {
+      await r.done();
+    }
+  }
+});
+
+test('a non-zero 10011 result is history_rejected with its code', async () => {
+  const r = await rig('station');
+  const observations = [];
+  try {
+    station380(r, day380(r, 130), {
+      page: (n) => (n === 2 ? historyReply([], { mIntRet: -1100 }) : undefined),
+    });
+    assert.deepEqual(await listed(r, observations), {
+      code: 'history_rejected',
+      remoteCode: -1100,
+    });
+    const observation = only(observations);
+    assert.deepEqual(
+      [observation.remoteCode, observation.historyPages, observation.pages.at(-1)],
+      [
+        -1100,
+        2,
+        {
+          command: 10011,
+          limit: 50,
+          answered: true,
+          ackCode: null,
+          resultCode: -1100,
+          rows: 0,
+          elapsedMs: observation.pages.at(-1).elapsedMs,
+        },
+      ],
+    );
+    assert.equal(r.closes(), 1);
+    assert.equal(r.transport.recordings.references.size, 0);
+  } finally {
+    await r.done();
+  }
+});
+
+test('a silent 10011 page times out once, closes the session once and keeps no reference', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const r = await rig('station');
+  const observations = [];
+  try {
+    station380(r, day380(r, 130), { page: (n) => (n === 2 ? null : undefined) });
+    const outcome = listed(r, observations);
+    await turns(40);
+    assert.equal(r.sent.filter(isHistory).length, 2);
+    t.mock.timers.tick(15000);
+    assert.deepEqual(await outcome, { code: 'device_request_timeout', remoteCode: undefined });
+    const observation = only(observations);
+    assert.equal(observation.stage, 'query');
+    assert.deepEqual(
+      observation.pages.map(({ command, answered }) => [command, answered]),
+      [
+        [10006, true],
+        [10006, true],
+        [10011, true],
+        [10011, false],
+      ],
+    );
+    assert.equal(r.sent.length, 4);
+    assert.equal(r.closes(), 1);
+    assert.equal(r.transport.recordings.references.size, 0);
+    r.released();
+  } finally {
+    t.mock.timers.reset();
+    await r.done();
+  }
+});
+
+test('only a capped HomeBase 3 answer starts 10011, no other owner or outcome does', async () => {
+  // A standalone owner keeps failing with unconfirmed history.
+  const standalone = await rig('standalone');
+  try {
+    station380(standalone, day380(standalone, 130));
+    const observations = [];
+    assert.deepEqual(await listed(standalone, observations), {
+      code: 'history_completeness_unconfirmed',
+      remoteCode: undefined,
+    });
+    assert.deepEqual(
+      standalone.sent.map((entry) => entry.json.payload.payload.count),
+      [100, 500],
+    );
+    assert.equal(only(observations).historyPages, 0);
+    assert.equal(standalone.closes(), 1);
+  } finally {
+    await standalone.done();
+  }
+  // A changed or invalid 10006 answer of a HomeBase 3 fails as before.
+  for (const [code, answer] of [
+    [
+      'history_changed',
+      (r, count) => day380(r, 130).slice(count === 100 ? 0 : 1, count === 100 ? 100 : 121),
+    ],
+    ['invalid_history_page', (r) => [record(r.owner, r.camera, '7')]],
+  ]) {
+    const r = await rig('station');
+    try {
+      r.respond((entry) => r.reply(byDate(answer(r, entry.json.payload.payload.count))));
+      assert.deepEqual(await settled(r.transport.recordings.list(r.owner, DAY)), {
+        code,
+        remoteCode: undefined,
+      });
+      assert.equal(r.sent.some(isHistory), false, code);
+      assert.equal(r.closes(), 1, code);
+    } finally {
+      await r.done();
+    }
+  }
+});
+
+test('a recording read through 10011 serves its thumbnail and its download', async () => {
+  const r = await rig('station');
+  try {
+    station380(r, day380(r, 130));
+    const { recordings } = await r.transport.recordings.list(r.owner, DAY);
+    const oldest = recordings.at(-1);
+    assert.equal(oldest.start, `${DAY}T10:00:01`);
+    const images = [];
+    r.station.downloadImage = (path) => {
+      images.push(path);
+      setImmediate(() =>
+        r.station.emit('image download', r.station, path, Buffer.from([255, 216, 255, 0])),
+      );
+    };
+    const thumbnail = await r.transport.recordings.thumbnail(oldest.id);
+    assert.deepEqual([...thumbnail], [255, 216, 255, 0]);
+    assert.deepEqual(images, ['/media/mmcblk0p1/Camera00/1.jpg']);
+    const downloads = [];
+    r.station.startDownload = async (camera, path, cipher) => {
+      downloads.push([camera.getSerial(), path, cipher]);
+      const video = new PassThrough(),
+        audio = new PassThrough();
+      setImmediate(() => {
+        r.station.emit(
+          'download start',
+          r.station,
+          camera.getChannel(),
+          { videoCodec: 1, audioCodec: 3, videoFPS: 15, videoWidth: 1920, videoHeight: 1080 },
+          video,
+          audio,
+        );
+        video.end(Buffer.from('v'));
+        audio.end();
+        r.station.emit('download finish', r.station, camera.getChannel());
+        r.station.emit('download complete', r.station, camera.getChannel());
+      });
+    };
+    const download = await r.transport.recordings.download(oldest.id);
+    download.video.resume();
+    download.audio.resume();
+    assert.deepEqual(await download.completed, { complete: true, bytes: 1 });
+    assert.deepEqual(downloads, [[r.camera, '/media/mmcblk0p1/Camera00/1.dat', 0]]);
+  } finally {
+    await r.done();
+  }
+});
+
+test('the session passes on only the history rows of a 10011 reply and its page bounds', async () => {
+  const r = await rig('station');
+  const events = [];
+  r.station.on('database query history', (...args) => events.push(args.slice(1)));
+  try {
+    const own = record(r.owner, r.camera, 2026101500002, {
+      start_time: `${DAY} 10:00:02`,
+      end_time: `${DAY} 11:00:02`,
+    });
+    // Wrappers: only the history_record_info rows, every other table is dropped.
+    r.reply(historyReply([own]));
+    // A reply without rows, with data the string "[]" or without data.
+    r.reply({ ...historyReply([]), data: '[]', start_id: 0, end_id: 1 });
+    const { data: _data, ...bare } = historyReply([]);
+    r.reply({ ...bare, start_id: '5', end_id: 2 ** 53 });
+    // Bare rows without a wrapper, a row that is no object and a time that does not parse.
+    r.reply({
+      ...historyReply([]),
+      data: [record(r.owner, r.camera, 3, { start_time: '20261015100003' }), ...otherTables(3)],
+      start_id: 1.5,
+      end_id: 3,
+    });
+    r.reply({
+      ...historyReply([]),
+      data: [{ table_name: 'history_record_info', payload: [own, 'row'] }, ...otherTables(1)],
+    });
+    assert.equal(events.length, 5);
+    const [first, empty, missing, bareRows, malformed] = events;
+    assert.deepEqual(first[0], 0);
+    assert.deepEqual(first[1], [
+      {
+        device_sn: r.camera,
+        device_type: 31,
+        start_time: new Date(`${DAY}T10:00:02`),
+        end_time: new Date(`${DAY}T11:00:02`),
+        storage_path: own.storage_path,
+        thumb_path: own.thumb_path,
+        cipher_id: 0,
+        folder_size: 1000,
+        frame_num: 450,
+        trigger_type: 1,
+        video_type: 0,
+        record_id: 2026101500002,
+        station_sn: r.owner,
+        storage_type: 1,
+        storage_cloud: 0,
+      },
+    ]);
+    assert.deepEqual(first[2], { startId: 2026101500002, endId: 2026101500002 });
+    assert.deepEqual(empty, [0, [], { startId: 0, endId: 1 }]);
+    assert.deepEqual(missing, [0, [], { startId: undefined, endId: undefined }]);
+    assert.equal(bareRows[1].length, 1);
+    assert.equal(bareRows[1][0].record_id, 3);
+    assert.equal(Number.isNaN(bareRows[1][0].start_time.valueOf()), true);
+    assert.deepEqual(bareRows[2], { startId: undefined, endId: 3 });
+    // A row that is no object stays a row without a record ID, so the page is refused.
+    assert.equal(malformed[1].length, 2);
+    assert.equal(malformed[1][1].record_id, undefined);
+    // No face, person, crop, relation or heat map data reaches any event.
+    const text = JSON.stringify(events);
+    for (const marker of [FACE, PERSON, '/crop.jpg', 'person_id', 'feature'])
+      assert.equal(text.includes(marker), false, marker);
+    // A history wrapper or data that holds no row list cannot be read.
+    r.reply({
+      ...historyReply([]),
+      data: [{ table_name: 'history_record_info', payload: { x: 1 } }],
+    });
+    r.reply({ ...historyReply([]), data: { x: 1 }, mIntRet: -3 });
+    assert.equal(events.length, 5);
+    assert.deepEqual(r.unhandled, [
+      { innerCmd: 10011, resultCode: 0, reason: 'parse_error' },
+      { innerCmd: 10011, resultCode: -3, reason: 'parse_error' },
+    ]);
+  } finally {
+    await r.done();
+  }
+});
+
+test('the vendored Station sends a 10011 page only with a valid count and start', () => {
+  const sent = [];
+  const station = Object.create(Station.prototype);
+  station.rawStation = {
+    station_sn: 'T8030_OWNER',
+    device_type: 18,
+    member: { admin_user_id: 'synthetic-admin' },
+  };
+  station.p2pSession = {
+    sendCommandWithStringPayload: (command, data) => sent.push([command, data]),
+  };
+  const start = new Date(2026, 9, 15, 12),
+    end = new Date(2026, 9, 16, 12);
+  for (const [startId, count] of [
+    [0, 0],
+    [0, 101],
+    [0, 1.5],
+    [-1, 50],
+    [0.5, 50],
+    [2 ** 53, 50],
+  ])
+    assert.throws(() => station.databaseQueryHistory(start, end, startId, count));
+  assert.equal(sent.length, 0);
+  station.databaseQueryHistory(start, end, 2026101500081, 100);
+  station.databaseQueryHistory(start, end, 0, 1);
+  assert.deepEqual(
+    sent.map(([command, data]) => [
+      command.commandType,
+      command.channel,
+      JSON.parse(command.value).mChannel,
+      JSON.parse(command.value).payload.payload.start_id,
+      JSON.parse(command.value).payload.payload.count,
+      data.command.name,
+    ]),
+    [
+      [1350, 0, 255, 2026101500081, 100, CommandName.StationDatabaseQueryHistory],
+      [1350, 0, 255, 0, 1, CommandName.StationDatabaseQueryHistory],
+    ],
+  );
+  // A station without the by-date database command gets no 10011 page.
+  station.rawStation = { ...station.rawStation, device_type: 2 };
+  assert.throws(() => station.databaseQueryHistory(start, end, 0, 50));
+  assert.equal(sent.length, 2);
 });

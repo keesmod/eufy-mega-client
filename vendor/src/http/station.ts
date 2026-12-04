@@ -292,6 +292,10 @@ export class Station extends TypedEmitter<StationEvents> {
     this.p2pSession.on("database query latest", (returnCode, data) => this.onDatabaseQueryLatest(returnCode, data));
     this.p2pSession.on("database query local", (returnCode, data) => this.onDatabaseQueryLocal(returnCode, data));
     this.p2pSession.on("database query by date", (returnCode, data) => this.onDatabaseQueryByDate(returnCode, data));
+    // Client addition, 0.31.10 (ha-eufy-cam#380).
+    this.p2pSession.on("database query history", (returnCode, data, meta) =>
+      this.emit("database query history", this, returnCode, data, meta)
+    );
     this.p2pSession.on("database count by date", (returnCode, data) => this.onDatabaseCountByDate(returnCode, data));
     this.p2pSession.on("database delete", (returnCode, failedIds) => this.onDatabaseDelete(returnCode, failedIds));
     this.p2pSession.on("database unhandled", (info) => this.emit("database unhandled", this, info));
@@ -15645,6 +15649,68 @@ export class Station extends TypedEmitter<StationEvents> {
       }
     );
   }
+
+  /**
+   * Client addition, not upstream behaviour (ha-eufy-cam#380): one read-only
+   * CMD_DATABASE_QUERY_COMBINATION_WITH_AI (10011) history page of at most `count`
+   * rows of all the station's devices for the calendar day `startDate`, newest
+   * first. `endDate` is the next day. `startId` 0 asks for the newest rows. A later
+   * page passes the oldest record ID of the previous page, which that page repeats
+   * as its first row. The request names no device, uses mChannel 255 and keeps the
+   * string sentinels of the eufy app. Its field set follows the history query of
+   * alaraun/python-eufy-home-security (MIT, Copyright (c) 2026 Alar Aun),
+   * docs/protocol/commands.md and messages.py `history_query_payload`, see
+   * NOTICE.md. It is sent where the station has StationDatabaseQueryByDate. The
+   * answer arrives as the "database query history" event, which carries only the
+   * history_record_info rows of the reply.
+   */
+  public databaseQueryHistory(startDate: Date, endDate: Date, startId: number, count: number): void {
+    if (!Number.isSafeInteger(count) || count < 1 || count > 100) throw new Error("Unsupported query count");
+    if (!Number.isSafeInteger(startId) || startId < 0) throw new Error("Unsupported query start");
+    const commandData: CommandData = {
+      name: CommandName.StationDatabaseQueryHistory,
+    };
+    if (!this.hasCommand(CommandName.StationDatabaseQueryByDate)) {
+      throw new NotSupportedError("This functionality is not implemented or supported", {
+        context: { commandName: commandData.name, station: this.getSerial() },
+      });
+    }
+
+    this.p2pSession.sendCommandWithStringPayload(
+      {
+        commandType: CommandType.CMD_SET_PAYLOAD,
+        value: JSON.stringify({
+          account_id: this.rawStation.member.admin_user_id,
+          cmd: CommandType.CMD_DATABASE,
+          mChannel: 255,
+          mValue3: 0,
+          payload: {
+            cmd: CommandType.CMD_DATABASE_QUERY_COMBINATION_WITH_AI,
+            payload: {
+              count,
+              start_date: format(startDate, "YYYYMMDD"),
+              end_date: format(endDate, "YYYYMMDD"),
+              start_id: startId,
+              end_id: 1,
+              flag: 0,
+              need_ai: 1,
+              res_unzip: 1,
+              update_time: "0",
+              start_time: "0",
+              alarm_id: "",
+            },
+            table: "history_record_info",
+            transaction: `${new Date().getTime()}`,
+          },
+        }),
+        channel: 0,
+      },
+      {
+        command: commandData,
+      }
+    );
+  }
+
   public databaseDelete(ids: Array<number>): void {
     const commandData: CommandData = {
       name: CommandName.StationDatabaseDelete,

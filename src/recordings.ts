@@ -4,6 +4,7 @@ import type { Device } from './vendor/http/device.js';
 import type {
   DatabaseQueryByDate,
   DatabaseCountByDate,
+  DatabaseQueryHistoryMeta,
   DatabaseQueryLocal,
   DatabaseUnhandled,
 } from './vendor/p2p/interfaces.js';
@@ -85,6 +86,73 @@ export async function completeHistory(
   throw new EufyError('history_completeness_unconfirmed');
 }
 
+/** ha-eufy-cam#380: the rows of one 10011 history page and the reply's oldest record ID. */
+export interface HistoryPage {
+  rows: DatabaseQueryByDate[];
+  endId?: number;
+}
+/** Rows asked for per 10011 page, and the most pages one day may take. */
+export const HISTORY_COUNT = 50;
+export const HISTORY_PAGES = 200;
+/** The only owner model whose capped 10006 day is read again with 10011. */
+const HISTORY_OWNER_MODEL = 'T8030';
+/**
+ * ha-eufy-cam#380: reads one day whose 10006 answer stayed capped page by page with
+ * the 10011 history verb, newest first, and returns it only when it is complete.
+ * Page 1 starts at record ID 0. Every later page starts at the oldest record ID of
+ * the page before, which it must repeat as its first row. Each page has at most
+ * HISTORY_COUNT safe-integer record IDs in strictly descending order, so every row
+ * after the repeated one is older than it and was not seen before. A reply's
+ * `end_id` must name its oldest row. A page shorter than HISTORY_COUNT is the last.
+ * Every row of the capped 10006 answer that is not newer than the newest history
+ * row must be in the result, and without any history row every capped row is
+ * missing. More than HISTORY_PAGES pages are never called complete.
+ */
+export async function pagedHistory(
+  read: (startId: number) => Promise<HistoryPage>,
+  capped: readonly DatabaseQueryByDate[],
+): Promise<DatabaseQueryByDate[]> {
+  const result: DatabaseQueryByDate[] = [];
+  let cursor: number | undefined;
+  for (let page = 0; page < HISTORY_PAGES; page++) {
+    const { rows, endId } = await read(cursor ?? 0);
+    if (
+      !Array.isArray(rows) ||
+      rows.length > HISTORY_COUNT ||
+      rows.some(
+        (row, i) =>
+          !Number.isSafeInteger(row?.record_id) ||
+          (i > 0 && row.record_id >= rows[i - 1]!.record_id),
+      )
+    )
+      throw new EufyError('invalid_history_page');
+    const oldest = rows.at(-1)?.record_id;
+    if (endId !== undefined && oldest !== undefined && endId !== oldest)
+      throw new EufyError('history_changed');
+    if (cursor !== undefined && rows[0]?.record_id !== cursor)
+      throw new EufyError('history_changed');
+    result.push(...(cursor === undefined ? rows : rows.slice(1)));
+    if (rows.length < HISTORY_COUNT) {
+      const ids = new Set(result.map((row) => row.record_id));
+      const newest = result[0]?.record_id ?? Number.POSITIVE_INFINITY;
+      if (capped.some((row) => row.record_id <= newest && !ids.has(row.record_id)))
+        throw new EufyError('history_changed');
+      return result;
+    }
+    cursor = oldest;
+  }
+  throw new EufyError('history_completeness_unconfirmed');
+}
+
+/** Whether a capped day of this owner is read again with 10011, see pagedHistory. */
+const historyOwner = (station: Station): boolean => {
+  try {
+    return station.getModel() === HISTORY_OWNER_MODEL;
+  } catch {
+    return false;
+  }
+};
+
 const operationOptions = (
   options: AbortSignal | RecordingOperationOptions | undefined,
 ): RecordingOperationOptions =>
@@ -98,6 +166,10 @@ const bounded = (value: unknown): number | null =>
 const validPath = (value: unknown) =>
   typeof value === 'string' && value.length > 0 && value.length <= 2048;
 interface Page {
+  /** The inner database command, such as 10006 or 10011. */
+  command: number;
+  /** The vendor command name its command result carries. */
+  name: CommandName;
   limit: number;
   sent: number;
   ended?: number;
@@ -182,6 +254,7 @@ class Observation {
   private owner: RecordingObservation['owner'] = 'station';
   private sessionOpen = false;
   private readonly pages: Page[] = [];
+  private historyPages = 0;
   private unhandled = 0;
   private unhandledReason: RecordingObservation['unhandledReason'] = null;
   private unhandledResultCode: number | null = null;
@@ -191,8 +264,8 @@ class Observation {
   constructor(
     private readonly operation: RecordingOperation,
     private readonly callback: RecordingOperationOptions['onObservation'],
-    /** The vendor command whose session results belong to this operation's pages. */
-    private readonly command?: CommandName,
+    /** The vendor commands whose session results belong to this operation's pages. */
+    private readonly commands: readonly CommandName[] = [],
     /**
      * An inner command whose unhandled database replies belong to something else
      * and are not counted. Every other unhandled reply is.
@@ -214,20 +287,23 @@ class Observation {
   /** Listens on the owner's session until the operation ends. */
   watch(station: Station): void {
     if (!this.enabled) return;
-    // Commands with the query's name that were still waiting for their result when
+    // Commands with a query's name that were still waiting for their result when
     // this operation began belong to an earlier one. The session reports each with
     // the same custom data object it was sent with, so their results are skipped.
-    // Other results with the query's name are matched to pages in send order.
-    let earlier: Set<unknown> = new Set();
+    // Other results are matched in send order to the pages sent with their name, so
+    // a 10006 result never counts for a 10011 page and the other way round.
+    const earlier: Set<unknown> = new Set();
     try {
-      if (this.command !== undefined) earlier = new Set(station.pendingCommandData(this.command));
+      for (const name of this.commands)
+        for (const data of station.pendingCommandData(name)) earlier.add(data);
     } catch {
       // Observation only.
     }
     const result = (_station: Station, command: CommandResult) => {
-      if (this.command === undefined || command?.customData?.command?.name !== this.command) return;
+      const name = command?.customData?.command?.name;
+      if (name === undefined || !this.commands.includes(name)) return;
       if (earlier.has(command.customData)) return;
-      const page = this.pages.find((p) => !p.acked);
+      const page = this.pages.find((p) => !p.acked && p.name === name);
       if (!page) return;
       page.acked = true;
       page.ackCode = bounded(command.return_code);
@@ -248,10 +324,12 @@ class Observation {
     };
   }
   /** Sends one query page. Pages are sequential. A send that throws leaves no page. */
-  send(limit: number, issue: () => void): void {
+  send(command: number, name: CommandName, limit: number, issue: () => void): void {
     this.stage = 'query';
     const page: Page | undefined = this.enabled
       ? {
+          command,
+          name,
           limit,
           sent: performance.now(),
           answered: false,
@@ -268,6 +346,8 @@ class Observation {
       if (page) this.pages.splice(this.pages.indexOf(page), 1);
       throw error;
     }
+    if (page && command === CommandType.CMD_DATABASE_QUERY_COMBINATION_WITH_AI)
+      this.historyPages = Math.min(HISTORY_PAGES, this.historyPages + 1);
   }
   /** The answer to the latest page arrived. */
   answer(resultCode: unknown, rows: unknown): void {
@@ -309,7 +389,12 @@ class Observation {
       code: failure ? code : null,
       remoteCode: error instanceof EufyError ? bounded(error.remoteCode) : null,
       elapsedMs: elapsed(this.started, now),
-      pages: this.pages.slice(0, 4).map((page) => ({
+      // The first two and the last two pages when more were sent.
+      pages: (this.pages.length > 4
+        ? [...this.pages.slice(0, 2), ...this.pages.slice(-2)]
+        : this.pages
+      ).map((page) => ({
+        command: page.command,
         limit: page.limit,
         elapsedMs: elapsed(page.sent, page.ended ?? now),
         answered: page.answered,
@@ -317,6 +402,7 @@ class Observation {
         resultCode: page.resultCode,
         rows: page.rows,
       })),
+      historyPages: this.historyPages,
       unhandledReplies: this.unhandled,
       unhandledReason: this.unhandledReason,
       unhandledResultCode: this.unhandledResultCode,
@@ -396,12 +482,46 @@ export class RecordingAccess {
       station,
       'database query by date',
       () =>
-        observation.send(limit, () => station.databaseQueryByDate([], start, end, 0, 0, 0, limit)),
+        observation.send(
+          CommandType.CMD_DATABASE_QUERY_BY_DATE,
+          CommandName.StationDatabaseQueryByDate,
+          limit,
+          () => station.databaseQueryByDate([], start, end, 0, 0, 0, limit),
+        ),
       (_s, code, rows) => {
         observation.answer(code, rows);
         classify(rows);
         if (code !== 0 || !Array.isArray(rows)) throw new EufyError('history_rejected', code);
         return rows;
+      },
+      abort,
+    );
+  }
+  /** ha-eufy-cam#380: one 10011 history page of the day, with the usual page bound. */
+  private historyPage(
+    station: Station,
+    start: Date,
+    end: Date,
+    startId: number,
+    abort: AbortSignal,
+    observation: Observation,
+    classify: (rows: unknown) => void,
+  ): Promise<HistoryPage> {
+    return awaitEvent(
+      station,
+      'database query history',
+      () =>
+        observation.send(
+          CommandType.CMD_DATABASE_QUERY_COMBINATION_WITH_AI,
+          CommandName.StationDatabaseQueryHistory,
+          HISTORY_COUNT,
+          () => station.databaseQueryHistory(start, end, startId, HISTORY_COUNT),
+        ),
+      (_s, code, rows, meta: DatabaseQueryHistoryMeta | undefined) => {
+        observation.answer(code, rows);
+        classify(rows);
+        if (code !== 0 || !Array.isArray(rows)) throw new EufyError('history_rejected', code);
+        return { rows, endId: meta?.endId };
       },
       abort,
     );
@@ -413,11 +533,10 @@ export class RecordingAccess {
     options?: AbortSignal | RecordingOperationOptions,
   ): Promise<{ recordings: Recording[]; complete: true; returned: number }> {
     const settings = operationOptions(options);
-    const observation = new Observation(
-      'list',
-      settings.onObservation,
+    const observation = new Observation('list', settings.onObservation, [
       CommandName.StationDatabaseQueryByDate,
-    );
+      CommandName.StationDatabaseQueryHistory,
+    ]);
     observation.bind(this.connection, stationId);
     return this.observed(observation, () =>
       this.queryList(stationId, day, cameraIds, settings, observation),
@@ -443,9 +562,26 @@ export class RecordingAccess {
         day,
       );
     return this.run(stationId, settings, observation, async (station, abort) => {
-      const rows = await completeHistory((limit) =>
-        this.page(station, start, end, limit, abort, observation, classify),
-      );
+      let capped: DatabaseQueryByDate[] = [];
+      let rows: DatabaseQueryByDate[];
+      try {
+        rows = await completeHistory(
+          async (limit) =>
+            (capped = await this.page(station, start, end, limit, abort, observation, classify)),
+        );
+      } catch (error) {
+        // ha-eufy-cam#380: a HomeBase 3 caps one 10006 answer at 100 rows on some
+        // firmware. Only that outcome reads the same day again with 10011.
+        if (
+          !(error instanceof EufyError && error.code === 'history_completeness_unconfirmed') ||
+          !historyOwner(station)
+        )
+          throw error;
+        rows = await pagedHistory(
+          (startId) => this.historyPage(station, start, end, startId, abort, observation, classify),
+          capped,
+        );
+      }
       const recordings: Recording[] = [];
       const references = new Map<string, Reference>();
       for (const row of rows) {
@@ -494,11 +630,9 @@ export class RecordingAccess {
     options?: AbortSignal | RecordingOperationOptions,
   ): Promise<string[]> {
     const settings = operationOptions(options);
-    const observation = new Observation(
-      'calendar',
-      settings.onObservation,
+    const observation = new Observation('calendar', settings.onObservation, [
       CommandName.StationDatabaseCountByDate,
-    );
+    ]);
     observation.bind(this.connection, stationId);
     return this.observed(observation, () =>
       this.queryCalendar(stationId, month, settings, observation),
@@ -518,7 +652,13 @@ export class RecordingAccess {
       const rows = await awaitEvent<DatabaseCountByDate[]>(
         station,
         'database count by date',
-        () => observation.send(0, () => station.databaseCountByDate(start, end)),
+        () =>
+          observation.send(
+            CommandType.CMD_DATABASE_COUNT_BY_DATE,
+            CommandName.StationDatabaseCountByDate,
+            0,
+            () => station.databaseCountByDate(start, end),
+          ),
         (_s, code, rows) => {
           observation.answer(code, rows);
           if (code !== 0 || !Array.isArray(rows)) throw new EufyError('calendar_rejected', code);
@@ -557,7 +697,7 @@ export class RecordingAccess {
     const observation = new Observation(
       'probe',
       (reported) => (result = reported),
-      CommandName.StationDatabaseQueryLocal,
+      [CommandName.StationDatabaseQueryLocal],
       // The vendored Station sends the latest-info query 10013 at every connect.
       CommandType.CMD_DATABASE_QUERY_LATEST_INFO,
     );
@@ -571,7 +711,13 @@ export class RecordingAccess {
         awaitEvent(
           station,
           'database query local',
-          () => observation.send(20, () => station.databaseQueryLocalNewest(start, end)),
+          () =>
+            observation.send(
+              CommandType.CMD_DATABASE_QUERY_LOCAL,
+              CommandName.StationDatabaseQueryLocal,
+              20,
+              () => station.databaseQueryLocalNewest(start, end),
+            ),
           (_s, code: unknown, records: unknown) => {
             observation.answer(code, records);
             observation.classify(

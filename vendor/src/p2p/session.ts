@@ -4509,6 +4509,61 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                 this.emit("database query by date", databaseResponse.mIntRet, result);
                 break;
               }
+              case CommandType.CMD_DATABASE_QUERY_COMBINATION_WITH_AI: {
+                // eufy-mega-client, 0.31.10 (ha-eufy-cam#380): a 10011 history page.
+                // `data` lists one wrapper {table_name, payload} per table. Only the
+                // history_record_info rows are read, in the row shape of 10006. The
+                // other wrappers, such as the person, face and re-identification
+                // libraries, are dropped unread and never emitted or kept. The raw
+                // reply reaches only the disabled vendored logger, see logging.ts.
+                // An entry without a table name is taken as a bare history row. A row
+                // is kept even when it is malformed, so that the caller rejects the
+                // page instead of missing a row. A time that does not parse stays an
+                // invalid date. A history wrapper without a row list cannot be read.
+                const time = (value: unknown): Date =>
+                  typeof value === "string" ? parse(value, "YYYY-MM-DD HH:mm:ss") : new Date(Number.NaN);
+                const result: Array<DatabaseQueryByDate> = [];
+                const take = (value: unknown): void => {
+                  const record = (typeof value === "object" && value !== null ? value : {}) as Partial<
+                    Record<keyof P2PDatabaseQueryByDateRecord, unknown>
+                  >;
+                  result.push({
+                    device_sn: record.device_sn,
+                    device_type: record.device_type,
+                    start_time: time(record.start_time),
+                    end_time: time(record.end_time),
+                    storage_path: record.storage_path,
+                    thumb_path: record.thumb_path,
+                    cipher_id: record.cipher_id,
+                    folder_size: record.folder_size,
+                    frame_num: record.frame_num,
+                    trigger_type: record.trigger_type,
+                    video_type: record.video_type,
+                    record_id: record.record_id,
+                    station_sn: record.station_sn,
+                    storage_type: record.storage_type,
+                    storage_cloud: record.storage_cloud,
+                  } as DatabaseQueryByDate);
+                };
+                const data: unknown = databaseResponse.data;
+                if (Array.isArray(data)) {
+                  for (const entry of data) {
+                    const item = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+                    if (item.table_name === "history_record_info") {
+                      if (Array.isArray(item.payload)) for (const row of item.payload) take(row);
+                      else if (item.payload !== undefined && item.payload !== "[]")
+                        throw new Error("Unreadable history_record_info payload");
+                    } else if (item.table_name === undefined) take(entry);
+                  }
+                } else if (data !== undefined && data !== "[]") throw new Error("Unreadable history data");
+                const id = (value: unknown): number | undefined =>
+                  typeof value === "number" && Number.isSafeInteger(value) ? value : undefined;
+                this.emit("database query history", databaseResponse.mIntRet, result, {
+                  startId: id(databaseResponse.start_id),
+                  endId: id(databaseResponse.end_id),
+                });
+                break;
+              }
               case CommandType.CMD_DATABASE_DELETE: {
                 const data = databaseResponse.data as P2PDatabaseDeleteResponse;
                 let failed_delete: Array<unknown> = [];

@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
-import { completeHistory, calendarDate } from '../dist/recordings.js';
+import {
+  completeHistory,
+  calendarDate,
+  pagedHistory,
+  HISTORY_COUNT,
+  HISTORY_PAGES,
+} from '../dist/recordings.js';
 import { downloadRecording } from '../dist/download.js';
 import { listenFrameTiming, recordFrameTiming } from '../dist/vendor/p2p/frame-timing.js';
 
@@ -28,6 +34,81 @@ test('server caps, changing history, duplicate IDs and maximum size are never ca
     (limit) => Array.from({ length: limit }, (_, record_id) => ({ record_id })),
   ])
     await assert.rejects(completeHistory(async (limit) => read(limit)));
+});
+// ha-eufy-cam#380: a HomeBase 3 day read page by page with 10011 after a capped 10006.
+const ids = (from, to) =>
+  Array.from({ length: from - to + 1 }, (_, i) => ({ record_id: from - i }));
+/** 10011 pages of `count` rows over the record IDs `newest` down to 1, as a HomeBase 3 pages. */
+const historyStation = (newest, count = HISTORY_COUNT) => {
+  const starts = [];
+  return {
+    starts,
+    read: async (startId) => {
+      starts.push(startId);
+      const top = startId === 0 ? newest : startId;
+      const rows = ids(top, Math.max(1, top - count + 1));
+      return { rows, endId: rows.at(-1)?.record_id };
+    },
+  };
+};
+test('a capped day is read page by page from the newest row, each page from the last cursor', async () => {
+  const station = historyStation(130);
+  const rows = await pagedHistory(station.read, ids(130, 31));
+  assert.deepEqual(
+    rows.map((r) => r.record_id),
+    ids(130, 1).map((r) => r.record_id),
+  );
+  // Page 1 asks from 0, every later page from the oldest row of the one before.
+  assert.deepEqual(station.starts, [0, 81, 32]);
+  // A last page that holds only the cursor row ends the day too.
+  const exact = historyStation(99);
+  assert.equal((await pagedHistory(exact.read, ids(99, 50))).length, 99);
+  assert.deepEqual(exact.starts, [0, 50, 1]);
+});
+test('a history page that breaks the cursor chain or the order is never called complete', async () => {
+  const cases = [
+    // The second page does not start with the cursor row.
+    ['history_changed', (start) => (start === 0 ? ids(130, 81) : ids(80, 40))],
+    // The reply's end_id names another row than its oldest.
+    ['history_changed', () => ids(130, 81), { endId: 82 }],
+    // A row repeats, or the rows are not newest first.
+    ['invalid_history_page', () => [...ids(130, 82), { record_id: 82 }]],
+    ['invalid_history_page', () => [{ record_id: 1 }, { record_id: 2 }]],
+    // A record ID that is no safe integer, and more rows than asked for.
+    ['invalid_history_page', () => [{ record_id: '130' }]],
+    ['invalid_history_page', () => [{ record_id: 2 ** 53 }]],
+    ['invalid_history_page', () => ids(200, 150)],
+    ['invalid_history_page', () => 'rows'],
+  ];
+  for (const [code, rows, extra = {}] of cases)
+    await assert.rejects(
+      pagedHistory(async (start) => ({ rows: rows(start), ...extra }), []),
+      (error) => error.code === code,
+    );
+});
+test('more than 200 full history pages are never called complete', async () => {
+  const station = historyStation(20000);
+  await assert.rejects(
+    pagedHistory(station.read, []),
+    (error) => error.code === 'history_completeness_unconfirmed',
+  );
+  assert.equal(station.starts.length, HISTORY_PAGES);
+  assert.equal(HISTORY_PAGES, 200);
+});
+test('every capped 10006 row up to the newest history row must be in the history', async () => {
+  // A capped row older than the newest history row that the history lacks.
+  await assert.rejects(
+    pagedHistory(async () => ({ rows: [...ids(130, 101), ...ids(99, 82)] }), ids(130, 82)),
+    (error) => error.code === 'history_changed',
+  );
+  // A capped row newer than the newest history row is not compared.
+  assert.equal((await pagedHistory(historyStation(130).read, ids(131, 32))).length, 130);
+  // An empty history cannot confirm a capped answer that has rows.
+  await assert.rejects(
+    pagedHistory(async () => ({ rows: [] }), ids(100, 1)),
+    (error) => error.code === 'history_changed',
+  );
+  assert.deepEqual(await pagedHistory(async () => ({ rows: [] }), []), []);
 });
 test('calendar rejects dates that JavaScript would silently normalize', () => {
   for (const day of ['2026-02-30', '2026-13-01', '2026-00-01', '2026-2-01'])
