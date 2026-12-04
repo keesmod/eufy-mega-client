@@ -18,6 +18,8 @@ const models = [
   ['T8113', 8],
   ['T8113-V', 8],
   ['T8114', 9],
+  // ha-eufy-cam#352: a copy of the T8114 additional-H3 row.
+  ['T8114-Z', 9],
   ['T8140', 14],
   // ha-eufy-cam#327: a copy of the T8140 additional-H3 row.
   ['T8140-Z', 14],

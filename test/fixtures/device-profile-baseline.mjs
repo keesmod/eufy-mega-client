@@ -79,4 +79,6 @@ export const profileBaseline = [
   ['T8419', 10009, 'camera', 'indoor', true, true, 'h3'],
   // Reported in ha-eufy-cam#327 on 2026-11-30. A copy of the T8140 policy.
   ['T8140-Z', 14, 'camera', '', false, true, 'h3'],
+  // Reported in ha-eufy-cam#352 on 2026-12-04. A copy of the T8114 policy.
+  ['T8114-Z', 9, 'camera', '', false, true, 'h3'],
 ];

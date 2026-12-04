@@ -1472,6 +1472,20 @@ reproduced. The type 14 feature row and its cells are unchanged.
 
 [327-result]: https://github.com/keesmod/ha-eufy-cam/issues/327#issuecomment-7292524006
 
+## Reported T8114-Z, 0.31.8
+
+On 2026-12-04 the [reporter of ha-eufy-cam#352][352-report] logged a camera that
+the issue names `T8114` on a HomeBase 3. The bridge rejected it as
+`unsupported_device` with `device_model=T8114-Z device_type=9`, and it did not
+appear in Home Assistant. The report gives no HA, integration or bridge version,
+no camera or HomeBase firmware and no parent status. 0.31.8 admits exactly
+`T8114-Z`/9 as a copy of the T8114 row, as described in
+[EUFYCAM.md](EUFYCAM.md#reported-t8114-z-0318). This is a reported inventory
+tuple, not independently reproduced. No result with the admission is reported
+yet, and the type 9 rows below gain no H or P cells.
+
+[352-report]: https://github.com/keesmod/ha-eufy-cam/issues/352#issuecomment-7401950253
+
 ## Reported T817L Wired Cam C31, 0.28.0
 
 A reporter on [ha-eufy-cam#136][C31-report], on 2026-10-04 with bridge 0.8.29 and
@@ -1791,7 +1805,7 @@ evidence section. Every row also has a separate feature row below.
 | 5             | `DOORBELL`                             | T8200 / T8201 / T8202                        | Video Doorbell 2K / 1080p / 2K Pro, wired                                     | wired      | W. H3 excluded                              | [HB3]                                                                 | R           |
 | 7             | `BATTERY_DOORBELL`                     | T8210 / T8210C admitted. T8212 candidate     | Video Doorbell 2K / S220 / S210                                               | battery    | H3, H1/E/2, chime variant unresolved        | [HB3], [HB-old], [HB-guide], [T8210-legacy], [T8210C-107]             | R           |
 | 8             | `CAMERA2C`                             | T8113                                        | eufyCam 2C                                                                    | cam        | H3, H1/E/2, HM candidate                    | [Cam], [HB-old], [HB-guide]                                           | R           |
-| 9             | `CAMERA2`                              | T8114                                        | eufyCam 2                                                                     | cam        | H3, H1/E/2                                  | [Cam], [HB-old]                                                       | R           |
+| 9             | `CAMERA2`                              | T8114. T8114-Z in 0.31.8                     | eufyCam 2                                                                     | cam        | H3, H1/E/2                                  | [Cam], [HB-old], [352-report]                                         | R           |
 | 14            | `CAMERA2_PRO`                          | T8140. T8140-Z in 0.31.7                     | eufyCam 2 Pro                                                                 | cam        | H3, H1/E/2, HM candidate                    | [Cam], [HB-old], [HB-guide], [327-report]                             | R           |
 | 15            | `CAMERA2C_PRO`                         | T8142. T8142-Z in 0.30.3. T8142-R in 0.31.5  | eufyCam 2C Pro / eufyCam S220                                                 | cam        | H3, H1/E/2. HM for R candidate              | [Cam], [S220-Cam], [HB-guide], [236-report], [315-report]             | R           |
 | 16            | `BATTERY_DOORBELL_2`                   | T8220 / T8221 / T8222 candidates             | Video Doorbell Slim / 2E / C210, 1080p                                        | battery    | H3, H1/E/2, chime variant unresolved        | [HB3], [HB-old], [HB-guide]                                           | C           |
@@ -1899,7 +1913,7 @@ battery lifetime claim is made.
 | 5     | T8200 / T8201 / T8202 / standalone inventory only    | X         | X inventory         | N/A       | B2/U            | B2/U       | B2/U       | B2/U            | B2/U          | [Wired-software], [Catalogue]                       | [#27], [#28], [#36], [#59]                      |
 | 7     | T8210 / T8210C / actual H3 owner only. T8212 B1/U    | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [T8210-legacy], [T8210C-107]    | [198-report], [#108], [#109]                    |
 | 8     | T8113 / T8113-Z / T8113-V / H3 only                  | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                     | [#98]                                           |
-| 9     | T8114 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                     | [#99]                                           |
+| 9     | T8114 / T8114-Z / H3 only                            | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                     | [#99], [352-report]                             |
 | 14    | T8140 / T8140-Z / H3 only                            | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                     | [#100], [327-report]                            |
 | 15    | T8142, T8142-Z and T8142-R / H3 only                 | X         | X                   | X         | X               | X          | X          | X               | X             | [S1], [C0]                                          | [#101], [236-report], [315-report]              |
 | 16    | T8220 / T8221 / T8222 candidates / listed topologies | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                   | [#110], [#111], [#112]                          |

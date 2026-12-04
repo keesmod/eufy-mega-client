@@ -5,6 +5,7 @@
 - A guard mode change recovers from a HomeBase session that stopped answering: it reconnects once and reads the mode again before it sends anything, and a newer request replaces an older one ([ha-eufy-cam#349](https://github.com/keesmod/ha-eufy-cam/issues/349)), not yet confirmed on hardware.
 - A new HomeBase session that does not answer within 10 seconds is closed with the fault `station_unresponsive`. An idle session whose state refresh fails is closed too ([ha-eufy-cam#349](https://github.com/keesmod/ha-eufy-cam/issues/349)), not yet confirmed on hardware.
 - A standalone Indoor Cam 2K `T8400` can use the experimental standalone option ([ha-eufy-cam#352](https://github.com/keesmod/ha-eufy-cam/issues/352)), not yet confirmed on hardware.
+- Added the eufyCam 2 `T8114-Z` on a HomeBase 3 ([ha-eufy-cam#352](https://github.com/keesmod/ha-eufy-cam/issues/352)), not yet confirmed on hardware.
 
 Upgrade: no changes needed. A second `setGuardMode` call for the same HomeBase now replaces the first instead of failing with `station_busy`. Rollback: 0.31.7.
 

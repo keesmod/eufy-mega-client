@@ -126,6 +126,8 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   // ha-eufy-cam#66: T8113-V/type 8 under a T8030, reported on 2026-10-09.
   'T8113-V': camera(8, 'eufycam', 'h3', h3Media),
   T8114: camera(9, 'eufycam', 'h3', h3Media),
+  // ha-eufy-cam#352: an eufyCam 2 reported as T8114-Z/9 under a HomeBase 3. Only this exact model.
+  'T8114-Z': camera(9, 'eufycam', 'h3', h3Media),
   T8140: camera(14, 'eufycam', 'h3', h3Media),
   // ha-eufy-cam#327: eufyCam 2 Pro cameras reported as T8140-Z/14 under a T8030. Only this exact model.
   'T8140-Z': camera(14, 'eufycam', 'h3', h3Media),
