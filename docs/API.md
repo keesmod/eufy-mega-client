@@ -508,9 +508,11 @@ Recording IDs are opaque, bound to this client and expire after 15 minutes.
 Refresh the list when they expire. Device paths and cipher identifiers are never
 public API inputs. Queries widen beyond 100 rows through 500, 2,000 and 10,000.
 A fixed cap and the 10,000-row bound fail with
-`history_completeness_unconfirmed`, duplicate IDs and changed prefixes with
-`history_changed`. A HomeBase 3 (`T8030`) owner tries a capped day again page
-by page, which can still fail as described in
+`history_completeness_unconfirmed`. A day of exactly 100, 500 or 2,000 rows
+looks like a fixed cap and fails the same way. Duplicate IDs, and rows of a
+smaller answer that a larger one lacks, fail with `history_changed`. A
+HomeBase 3 (`T8030`) owner tries a capped day again page by page, which can
+still fail as described in
 [HomeBase 3 history pages](#homebase-3-history-pages-03110). An empty or
 partial result is not substituted.
 

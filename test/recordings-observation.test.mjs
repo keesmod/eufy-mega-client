@@ -2012,8 +2012,9 @@ function station380(r, rows, { cap = 100, page, ack } = {}) {
 /** The day's rows of the station rig's camera, newest first, record IDs `count` down to 1. */
 const day380 = (r, count, extra = () => ({})) =>
   Array.from({ length: count }, (_, i) => record(r.owner, r.camera, count - i, extra(count - i)));
-/** The start of the recording of record ID `id` in the rows of `record`, newest first. */
+/** The starts of the recordings of the record IDs `ids`, in their order, as `record()` builds them. */
 const starts380 = (ids) => ids.map((id) => `${DAY}T10:${clock(Math.floor(id / 60), id % 60)}`);
+/** The record IDs `from` down to 1. */
 const descending = (from) => Array.from({ length: from }, (_, i) => from - i);
 const listed = (r, observations, cameraIds) =>
   settled(
@@ -2369,6 +2370,7 @@ test('only a capped HomeBase 3 answer starts 10011, no other owner or outcome do
     const observations = [];
     const outcome = await listed(capped500, observations);
     assert.equal(outcome.code, undefined);
+    assert.equal(outcome.value.complete, true);
     assert.equal(outcome.value.returned, 520);
     // Every row of the day exactly once, repeated cursor rows included only once.
     assert.deepEqual(
