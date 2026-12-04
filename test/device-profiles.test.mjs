@@ -380,6 +380,60 @@ test('T8140-Z carries the exact T8140 policy and actual H3 owner', () => {
   );
 });
 
+// ha-eufy-cam#352: an eufyCam 2 reported as T8114-Z/9 under a HomeBase 3. T8114 already uses
+// the additional-H3 policy, so this row is an exact copy. No firmware was reported, so the
+// test uses the synthetic camera and owner firmware of the shared media fixtures.
+test('T8114-Z carries the exact T8114 policy and actual H3 owner', () => {
+  const profile = deviceProfiles['T8114-Z'];
+  assert.deepEqual({ ...profile }, { ...deviceProfiles.T8114 });
+  assert.deepEqual(
+    { ...profile, features: { ...profile?.features } },
+    { type: 9, kind: 'camera', family: 'eufycam', topology: 'h3', features: h3Policy },
+  );
+  assert.equal(exactDeviceProfile({ device_model: 'T8114-Z', device_type: 9 }), profile);
+  for (const [device_model, device_type] of [
+    ['T8114-Z', 8],
+    ['T8114-Z', 14],
+    ['T8114-Z', '9'],
+    ['T8114Z', 9],
+    ['T8114-ZZ', 9],
+    ['T8114-Z1', 9],
+    ['T8114-V', 9],
+    ['T8114-R', 9],
+    ['t8114-z', 9],
+    ['T8114-z', 9],
+    ['T8114-Z ', 9],
+    [' T8114-Z', 9],
+  ])
+    assert.equal(exactDeviceProfile({ device_model, device_type }), undefined, device_model);
+  const owner = { ...reportedOwner, main_sw_version: '3.8.6.0' };
+  const camera = {
+    category: 'eufy_security',
+    device_sn: 'CAM',
+    device_model: 'T8114-Z',
+    device_type: 9,
+    parent_sn: owner.device_sn,
+    main_sw_version: '1.2.3',
+  };
+  const result = discover([owner, camera]);
+  assert.deepEqual(result.relationships.get('CAM'), { kind: 'station', ownerId: owner.device_sn });
+  assert.deepEqual(
+    result.result.devices.slice(1).map(({ model, firmware }) => [model, firmware]),
+    [['T8114-Z', '1.2.3']],
+  );
+  assert.deepEqual(result.result.issues, []);
+  assertH3OwnerGates(camera, owner);
+  for (const parent_sn of ['', 'CAM'])
+    assert.deepEqual(discover([owner, { ...camera, parent_sn }]).relationships.get('CAM'), {
+      kind: 'unsupported',
+      reason: 'invalid_device_relationship',
+    });
+  assert.equal(
+    discover([owner, { ...camera, parent_sn: 'HB\n' }]).result.issues[0].code,
+    'invalid_device_relationship',
+  );
+});
+
 // ha-eufy-cam#198: T8210/7 and T8210C/7 rest on public evidence, not on the reporter's row.
 test('T8210 and T8210C are admitted only as type 7 with the additional-H3 doorbell policy', () => {
   // Separate profiles with the same policy, not a prefix match.

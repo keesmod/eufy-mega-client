@@ -198,6 +198,30 @@ independently reproduced. See
 
 [P-report]: https://github.com/keesmod/ha-eufy-cam/issues/327
 
+## Reported T8114-Z, 0.31.8
+
+The [2026-12-04 report on ha-eufy-cam#352][E2-report] shows a camera that the
+issue names `T8114` on a HomeBase 3, received as `T8114-Z` with `device_type=9`.
+The bridge rejected it as `unsupported_device`, and it did not appear in Home
+Assistant. The pinned catalogue names type 9 `CAMERA2`, the eufyCam 2 `T8114`
+row below. 0.31.8 admits exactly the received pair `T8114-Z`/9 with the T8114
+row: the same generic Camera class, H3 topology and media policy. No prefix
+matching or standalone route is added. `T8114Z` without the hyphen, other types,
+longer suffixes, other suffixes and lower case retain their rejection.
+
+T8114 already uses the additional-H3 media policy, so this row is an exact copy
+of its base row, like `T8113-Z` and `T8140-Z`. Snapshot, live and recordings
+require its actual T8030/type 18 parent with a T8030 serial prefix and four-part
+owner firmware at or above 2.0.9.7. The report gives no camera or owner firmware
+and no parent status, so neither check can be confirmed from it.
+
+The synthetic tests include T8114-Z in discovery, state/events and the shared
+media/lifecycle fixtures. They use the synthetic camera firmware 1.2.3 and owner
+firmware 3.8.6.0. No result with this admission is reported yet. See
+[MODEL_MATRIX.md](MODEL_MATRIX.md#reported-t8114-z-0318).
+
+[E2-report]: https://github.com/keesmod/ha-eufy-cam/issues/352#issuecomment-7401950253
+
 ## Exact hardware validation
 
 [Story #55 hardware evidence](hardware/T8160_2026_09_11.md) records one T8160

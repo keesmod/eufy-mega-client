@@ -311,6 +311,8 @@ test('unsupported discovery includes only bounded model and numeric type diagnos
   assert.equal(issue('T8142-R', 15).devices.length, 3);
   // ha-eufy-cam#327: only the reported T8140-Z/14 pair.
   assert.equal(issue('T8140-Z', 14).devices.length, 3);
+  // ha-eufy-cam#352: only the reported T8114-Z/9 pair.
+  assert.equal(issue('T8114-Z', 9).devices.length, 3);
   assert.equal(issue('T8410C', 31).devices.length, 3);
   assert.equal(issue('T8410', 31).devices.length, 3);
   assert.equal(issue('T8210', 7).devices.length, 3);
@@ -332,6 +334,10 @@ test('unsupported discovery includes only bounded model and numeric type diagnos
     ['T8140-Z', 8],
     ['T8140Z', 14],
     ['T8140-ZZ', 14],
+    ['T8114-Z', 8],
+    ['T8114-Z', 14],
+    ['T8114Z', 9],
+    ['T8114-ZZ', 9],
     ['T8410C', 30],
     ['T8210', 16],
     ['T8210C', 16],
