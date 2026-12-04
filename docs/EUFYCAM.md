@@ -213,14 +213,19 @@ T8114 already uses the additional-H3 media policy, so this row is an exact copy
 of its base row, like `T8113-Z` and `T8140-Z`. Snapshot, live and recordings
 require its actual T8030/type 18 parent with a T8030 serial prefix and four-part
 owner firmware at or above 2.0.9.7. The report gives no camera or owner firmware
-and no parent status, so neither check can be confirmed from it.
+and no parent status, so neither check can be confirmed from it. The later
+reported result implies that both passed, because media needs them.
 
 The synthetic tests include T8114-Z in discovery, state/events and the shared
 media/lifecycle fixtures. They use the synthetic camera firmware 1.2.3 and owner
-firmware 3.8.6.0. No result with this admission is reported yet. See
-[MODEL_MATRIX.md](MODEL_MATRIX.md#reported-t8114-z-0318).
+firmware 3.8.6.0. With client 0.31.8 the reporter [wrote][E2-result] "working
+perfect". That is recorded as discovery, snapshots, live view, recordings and
+events reported working. Camera and HomeBase firmware were not given. This is a
+reported result, not independently reproduced. See
+[MODEL_MATRIX.md](MODEL_MATRIX.md#reported-t8114-z-result-2026-12-04).
 
 [E2-report]: https://github.com/keesmod/ha-eufy-cam/issues/352#issuecomment-7401950253
+[E2-result]: https://github.com/keesmod/ha-eufy-cam/issues/352#issuecomment-7410122127
 
 ## Exact hardware validation
 

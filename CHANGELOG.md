@@ -2,7 +2,7 @@
 
 ## 0.31.9 - Unreleased
 
-- Added `setLight` and the `light` capability, which switch the light of a Floodlight Cam E340 `T8425` on a HomeBase 3 on or off ([ha-eufy-cam#360](https://github.com/keesmod/ha-eufy-cam/issues/360)), experimental, not yet confirmed on hardware.
+- Added `setLight` and the `light` capability, which switch the light of a Floodlight Cam E340 `T8425` on a HomeBase 3 on or off ([ha-eufy-cam#360](https://github.com/keesmod/ha-eufy-cam/issues/360)), experimental, reported working.
 - Added `lightReportStatus`, which counts the light reports a HomeBase sends without changing any state ([ha-eufy-cam#360](https://github.com/keesmod/ha-eufy-cam/issues/360)), not yet confirmed on hardware.
 
 Upgrade: no changes needed. Rollback: 0.31.8.
