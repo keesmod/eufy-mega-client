@@ -1481,10 +1481,27 @@ appear in Home Assistant. The report gives no HA, integration or bridge version,
 no camera or HomeBase firmware and no parent status. 0.31.8 admits exactly
 `T8114-Z`/9 as a copy of the T8114 row, as described in
 [EUFYCAM.md](EUFYCAM.md#reported-t8114-z-0318). This is a reported inventory
-tuple, not independently reproduced. No result with the admission is reported
-yet, and the type 9 rows below gain no H or P cells.
+tuple, not independently reproduced, and the type 9 rows below gain no H or P
+cells. The reporter later reported the camera working, see
+[Reported T8114-Z result, 2026-12-04](#reported-t8114-z-result-2026-12-04).
 
 [352-report]: https://github.com/keesmod/ha-eufy-cam/issues/352#issuecomment-7401950253
+
+## Reported T8114-Z result, 2026-12-04
+
+Later that day the [same reporter][352-result] wrote "working perfect" about the
+`T8114-Z` under the same HomeBase 3. Client 0.31.8 was published before the
+reply. The reply names no build. It was either integration 0.8.62-beta.3 with
+bridge 0.8.53-beta.3 or integration 0.8.62 with bridge 0.8.53. Both use client
+0.31.8 with the same runtime. The reply names no features, so it is recorded as
+a report that every feature of the admission works: discovery under the
+HomeBase 3, snapshots, live view, recordings and events. Media needs the owner
+checks of the T8114 row, so the report implies that they passed. Camera and
+HomeBase firmware, event types and confirmed stop/cancel were not given. This
+is a reported result, not independently reproduced. The type 9 feature row and
+its cells are unchanged.
+
+[352-result]: https://github.com/keesmod/ha-eufy-cam/issues/352#issuecomment-7410122127
 
 ## Reported T817L Wired Cam C31, 0.28.0
 
@@ -1620,15 +1637,39 @@ it keeps its H3 relationship and media. For the standalone T8400 these states
 stay separate:
 
 - Recognition: the exact pair, under a HomeBase 3 and as a standalone camera
-  with `standalone_transport_unverified`, unchanged. No standalone T8400 row has
-  been received.
+  with `standalone_transport_unverified`, unchanged. At the change no
+  standalone T8400 row had been received.
 - Experimental software coverage: the standalone route since 0.31.8, with
   synthetic rows only.
 - Confirmed hardware support: none. No physical T8400 was used for the change.
+  The reporter later reported the camera working on the route, see
+  [Reported standalone T8400 result, 2026-12-04](#reported-standalone-t8400-result-2026-12-04).
 
 The type 30 feature row below covers an H3 owner only and gains no H or P cells.
 
 [352-request]: https://github.com/keesmod/ha-eufy-cam/issues/352
+
+## Reported standalone T8400 result, 2026-12-04
+
+On 2026-12-04 the [reporter of ha-eufy-cam#352][352-report] wrote that the
+`T8400` and the `T8410` are working now. The reply names no versions.
+Integration 0.8.62-beta.2 with bridge 0.8.53-beta.2 and client 0.31.8-beta.2
+was published on 2026-12-03 before the reply. It was the only build with the
+standalone T8400 at that time, so that build is inferred. A standalone T8410
+needs `experimental_standalone` too, so the option was on. The route admits only the
+exact pair `T8400`/30 with an empty or self parent, so a working camera on it
+implies that pair. A standalone camera on this route has snapshot and live view
+only, so both are recorded as reported working. Recordings and events are not
+available on this route. Firmware was not given.
+
+The same reply reports the reporter's standalone T8410 working. The route has
+admitted the T8410 since 0.29.1. It is recorded the same way, as snapshot and
+live view working. It comes from another household than the ha-eufy-cam#152
+reports [above](#reported-standalone-t8410-result-2026-10-13). Its firmware was
+not given either.
+
+These are reported results, not independently reproduced. The type 30 and type
+31 feature rows and their cells are unchanged.
 
 ## SoloCam software evidence, 0.11.0
 
@@ -1696,12 +1737,29 @@ type 48 feature row and its cells are unchanged.
 [Camera-360] adds switching the light on and off for the exact T8425/type 47
 under an admitted HomeBase 3, see
 [floodlight light](API.md#floodlight-light-0319). It reuses the unchanged
-vendored light command. This is a software path only. No hardware has shown
-that a HomeBase 3 forwards the command to a T8425, which code it returns, that
-the light switches, or whether the HomeBase reports the light's state. The
-feature table has no light column, so the type 47 row lists [Camera-360] as
-remaining work until a reporter result is recorded. The T8426, other floodlight
-and spotlight models and the standalone route have no light switch.
+vendored light command. At 0.31.9-beta.1 this was a software path only. No
+hardware had shown that a HomeBase 3 forwards the command to a T8425, which code
+it returns, that the light switches, or whether the HomeBase reports the light's
+state. The feature table has no light column, so the type 47 row listed
+[Camera-360] as remaining work until the
+[reported result](#reported-t8425-light-switch-2026-12-04) below. The T8426,
+other floodlight and spotlight models and the standalone route have no light
+switch.
+
+## Reported T8425 light switch, 2026-12-04
+
+On 2026-12-04 the [reporter of ha-eufy-cam#360][360-result] wrote "working
+perfect" about the light switch, after integration 0.8.63-beta.1 with bridge
+0.8.54-beta.1 and client 0.31.9-beta.1 was published. The reply names no
+versions, but only that beta had the light switch. The reporter has several
+`T8425` cameras on one HomeBase 3, the same household as ha-eufy-cam#352. The
+reply names no features, so switching the light on and off is recorded as
+reported working. Whether the light stays on, and whether the HomeBase reports
+the light's state back, are still unknown. Firmware was not given. This is a
+reported result, not independently reproduced. The type 47 feature cells are
+unchanged, and the row no longer lists [Camera-360] as remaining work.
+
+[360-result]: https://github.com/keesmod/ha-eufy-cam/issues/360#issuecomment-7411625960
 
 ## Integrated camera software evidence, 0.12.0
 
@@ -1945,7 +2003,7 @@ battery lifetime claim is made.
 | 44    | T8440 candidate / listed topologies                  | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                   | [#23], [#24], [#57]                             |
 | 45    | T8441 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                      | [#23], [#24], [#35], [#36], [#57]               |
 | 46    | T8442 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                      | [#23], [#24], [#35], [#36], [#57]               |
-| 47    | T8425 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X               | X             | [Floodlight-software], [Catalogue]                  | [#29], [#30], [#60], [Camera-360]               |
+| 47    | T8425 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X               | X             | [Floodlight-software], [Catalogue]                  | [#29], [#30], [#60]                             |
 | 48    | T8170 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                        | [#35], [#36], [#56]                             |
 | 49    | T8144 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                     | [#105]                                          |
 | 55    | T8530 / exact H3 profile                             | X         | X                   | X         | X               | X          | X          | X               | X             | [Integrated-software]                               | [#39], [#35], [#36], [E2], [E6]                 |

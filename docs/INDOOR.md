@@ -222,7 +222,10 @@ in the
 [model matrix](MODEL_MATRIX.md#reported-standalone-t8410-result-2026-10-13).
 The physical result belongs
 to [ha-eufy-cam#152](https://github.com/keesmod/ha-eufy-cam/issues/152) and
-[#142](https://github.com/keesmod/eufy-mega-client/issues/142).
+[#142](https://github.com/keesmod/eufy-mega-client/issues/142). On 2026-12-04
+the reporter of ha-eufy-cam#352 reported a standalone T8410 in another
+household working, firmware not given, as recorded in the
+[model matrix](MODEL_MATRIX.md#reported-standalone-t8400-result-2026-12-04).
 
 On 2026-10-15 the same reporter's recording list failed for the standalone
 T8410 on firmware 2.3.2.4, which streams live video, with bridge
@@ -640,15 +643,18 @@ only runtime change, with no API, type or vendor change.
   Under a HomeBase it keeps its H3 relationship, media and live branch, also
   with the option.
 
-Which firmware a standalone T8400 runs, and whether it accepts the LAN-derived
-key, answers the gateway information request and accepts this start, is
-unknown. The [standalone tests](../test/standalone-experimental.test.mjs) run
+At the change it was unknown whether a standalone T8400 accepts the LAN-derived
+key, answers the gateway information request and accepts this start. On
+2026-12-04 the reporter of ha-eufy-cam#352 reported the camera working with the
+option. The [model matrix](MODEL_MATRIX.md#reported-standalone-t8400-result-2026-12-04)
+records that as snapshot and live view working.
+That implies that its firmware does all three. Which firmware it runs was not
+given. The [standalone tests](../test/standalone-experimental.test.mjs) run
 the standalone Indoor cases for the T8400 with synthetic rows, a stubbed station
 and a real vendor Station and `IndoorCamera` without a socket. A focused
 [profile test](../test/device-profiles.test.mjs) covers the exact pair and
 rejected variants such as `T8400-C`, `T8400X`, `t8400`, `T8401`/30 and types 31
-and 34. The standalone T8400 is not yet confirmed on hardware. No physical T8400
-was used for the change.
+and 34. No physical T8400 was used for the change.
 
 ## Remaining obligations
 

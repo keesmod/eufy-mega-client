@@ -109,8 +109,12 @@ parameter 1400, are only counted per route and channel in
 state, because no hardware has shown which reports a HomeBase 3 sends for a
 T8425 or on which channel.
 
-This is a software path only. No hardware has shown that a HomeBase 3 forwards
-the command to a T8425, which code it returns, or that the light switches. The
+At 0.31.9-beta.1 this was a software path only. On 2026-12-04 the reporter of
+ha-eufy-cam#360 reported switching on and off working, with several T8425
+cameras on one HomeBase 3 and firmware not given, see the
+[model matrix](MODEL_MATRIX.md#reported-t8425-light-switch-2026-12-04). Which
+code the HomeBase returns, whether the light stays on, and whether the HomeBase
+reports the light's state back are still unknown. The
 [light tests](../test/light.test.mjs) check the exact envelope through the
 vendored camera and session, the nested result, admission, the busy rule and
 that reports stay separate from acceptance.
