@@ -41,6 +41,13 @@ export async function renderDeviceProfiles(text) {
         'admission above. See [API.md](API.md#preset-moves-0303).',
       ]),
     ...Object.entries(deviceProfiles)
+      .filter(([, profile]) => profile.light)
+      .flatMap(([model]) => [
+        '',
+        `${model} also offers an experimental light switch, on and off, only with the H3 media`,
+        'owner admission above. See [API.md](API.md#floodlight-light-0319).',
+      ]),
+    ...Object.entries(deviceProfiles)
       .filter(([, profile]) => profile.selfNamedPushes)
       .flatMap(([model]) => [
         '',

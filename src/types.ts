@@ -52,6 +52,12 @@ export interface CameraCapabilities {
    * sets it. Available only for an admitted T8170 under a HomeBase 3.
    */
   readonly presets?: CameraMediaCapability;
+  /**
+   * Since 0.31.9, ha-eufy-cam#360: switches the floodlight light on or off.
+   * This client always sets it. Available only for an admitted T8425 under a
+   * HomeBase 3.
+   */
+  readonly light?: CameraMediaCapability;
 }
 /**
  * A preset move the HomeBase accepted. Acceptance is not proof that the camera
@@ -62,6 +68,45 @@ export interface PresetMoveResult {
   readonly preset: number;
   /** Time from the send to the HomeBase result. */
   readonly elapsedMs: number;
+}
+/**
+ * A light switch command the HomeBase accepted. Acceptance is not proof that
+ * the light is on or off. See docs/API.md, floodlight light.
+ */
+export interface LightSwitchResult {
+  /** The requested state that the HomeBase accepted. */
+  readonly on: boolean;
+  /** Time from the send to the HomeBase result. */
+  readonly elapsedMs: number;
+}
+/**
+ * Since 0.31.9, ha-eufy-cam#360: the P2P route of a light report. `data` is
+ * the light message (P2P 1400), `camera_info` a parameter 1400 in the
+ * HomeBase's device information (CMD_CAMERA_INFO) and `hub_notify` a parameter
+ * 1400 in a hub notify update (P2P 1829).
+ */
+export type LightReportRoute = 'data' | 'camera_info' | 'hub_notify';
+/**
+ * Since 0.31.9: the device that a light report's HomeBase and channel name.
+ * `light_camera` is a camera admitted for the light switch, `other_camera`
+ * another camera of that HomeBase and `no_camera` a channel without a camera,
+ * such as the HomeBase's own channel.
+ */
+export type LightReportTarget = 'light_camera' | 'other_camera' | 'no_camera';
+/** Since 0.31.9: the light reports of one route. */
+export interface LightReportCounts {
+  targets: Record<LightReportTarget, number>;
+  /** By the reported value. A value that reads as neither on nor off is `other`. */
+  values: { on: number; off: number; other: number };
+  /** By channel number. At most 16 channels, then `other`. */
+  channels: Record<string, number>;
+}
+/**
+ * Since 0.31.9, ha-eufy-cam#360: numbers-only counts of the light reports
+ * that the primary sessions received. They never change device state.
+ */
+export interface LightReportObservation {
+  routes: Record<LightReportRoute, LightReportCounts>;
 }
 export interface Device {
   id: string;

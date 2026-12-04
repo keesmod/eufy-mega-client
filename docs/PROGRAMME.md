@@ -25,7 +25,12 @@ records decisions and working rules, not a second backlog.
   set of app settings are outside this first expansion. On 2026-10-31 the owner
   selected preset moves for the exact `T8170` behind a HomeBase 3 through
   [ha-eufy-cam#229](https://github.com/keesmod/ha-eufy-cam/issues/229). Other
-  PTZ remains outside.
+  PTZ remains outside. On 2026-12-04 the owner selected switching the
+  floodlight light on and off for the exact `T8425` behind an admitted
+  HomeBase 3 through
+  [ha-eufy-cam#360](https://github.com/keesmod/ha-eufy-cam/issues/360), as an
+  experimental feature. Brightness, motion-activated light, the light enable
+  setting and the lights of other models remain outside.
 - On 2026-11-19 the owner accepted the HomeBase 3 accessories of
   [ha-eufy-cam#275](https://github.com/keesmod/ha-eufy-cam/issues/275) in
   their own categories, never as camera or station: the Entry Sensor T8900 and

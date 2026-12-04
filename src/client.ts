@@ -5,6 +5,7 @@ import { DeviceTransport } from './device-transport.js';
 import { StandalonePushCounter } from './standalone-events.js';
 import { AccessoryStore } from './accessories.js';
 import { SnapshotRefreshCounter } from './snapshot-refresh.js';
+import { LightReportCounter } from './light-reports.js';
 import { MegaCloud, responseObject } from './cloud.js';
 import {
   EufyError,
@@ -26,6 +27,8 @@ import {
   type StreamStop,
   type StandalonePushObservation,
   type PresetMoveResult,
+  type LightSwitchResult,
+  type LightReportObservation,
   type Accessory,
   type AccessoryObservation,
   type SnapshotRefreshObservation,
@@ -101,6 +104,15 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
    */
   get snapshotRefreshStatus(): SnapshotRefreshObservation {
     return this.transport?.snapshotRefreshStatus() ?? new SnapshotRefreshCounter().snapshot();
+  }
+  /**
+   * ha-eufy-cam#360: numbers-only counts of the light reports that primary
+   * sessions received, by route, target, value and channel. They never change
+   * device state. Synchronous, no I/O, zero before the device transport
+   * exists. See docs/API.md, floodlight light. Since 0.31.9.
+   */
+  get lightReportStatus(): LightReportObservation {
+    return this.transport?.lightReportStatus() ?? new LightReportCounter().snapshot();
   }
   /**
    * ha-eufy-cam#286, #306: which parameters an admitted keypad or entry sensor
@@ -281,6 +293,15 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     signal?: AbortSignal,
   ): Promise<PresetMoveResult> {
     return (await this.deviceTransport()).moveToPreset(cameraId, preset, signal);
+  }
+  /**
+   * ha-eufy-cam#360: switches the floodlight light of an admitted T8425 under
+   * a HomeBase 3 on (`true`) or off (`false`). Resolves when the HomeBase
+   * accepts the command, which is not proof of the light's state. Never
+   * retried. See docs/API.md, floodlight light. Since 0.31.9.
+   */
+  async setLight(cameraId: string, on: boolean, signal?: AbortSignal): Promise<LightSwitchResult> {
+    return (await this.deviceTransport()).setLight(cameraId, on, signal);
   }
   /**
    * `options` is an abort signal or {@link RecordingOperationOptions}, which can

@@ -73,13 +73,47 @@ The independently authored [Floodlight tests](../test/floodlight.test.mjs) use
 synthetic inventory and events with the real adapter. They check exact adapter
 selection, preserved ownership, unknown state, standalone blocking, family
 isolation and event correlation. Synthetic events do not prove physical delivery.
-No lights, PTZ, talkback or settings are enabled.
+PTZ, talkback and settings are not enabled. Since 0.31.9 only the T8425 under an
+admitted HomeBase 3 can switch its light on and off, see
+[T8425 light switch](#t8425-light-switch-0319).
 
 No physical test, consumer upgrade or publication is performed. The
 [community process](COMMUNITY_VALIDATION.md) records voluntary results per model,
 firmware, topology and feature. Missing hardware feedback alone does not block
 ordinary upgrades. There is no session-store migration. Keep the preceding
 package, lockfile and private store for rollback.
+
+## T8425 light switch, 0.31.9
+
+[ha-eufy-cam#360](https://github.com/keesmod/ha-eufy-cam/issues/360) adds
+`setLight` for the exact T8425/type 47 under an admitted HomeBase 3, with the
+same owner admission as its media. It switches the light on or off and nothing
+else. See [floodlight light](API.md#floodlight-light-0319) for the API, errors
+and busy rules.
+
+The client calls the unchanged vendored `Station.switchLight`. For a T8425 it
+sends `CMD_DOORBELL_SET_PAYLOAD` (1700) with the nested command 1400
+(`CMD_SET_FLOODLIGHT_MANUAL_SWITCH`) and `{"time":0,"type":2,"value":1}` or
+`"value":0` on the camera's channel. That is the same 1700 wrapper as its live
+start. The T8426 takes another vendored branch, an integer-string command 1400
+with the account's admin user ID, which does not match its own 1700 live
+envelope. It has no light switch, and neither do the other floodlight models,
+the standalone route or a T8425 under another owner. Brightness,
+motion-activated light, schedules and the light enable setting are not
+provided.
+
+A result is acceptance by the HomeBase, never the light's state. The client
+exposes no light state. P2P light reports, the light message 1400 and a
+parameter 1400, are only counted per route and channel in
+[`lightReportStatus`](API.md#light-report-observation-0319). They never change
+state, because no hardware has shown which reports a HomeBase 3 sends for a
+T8425 or on which channel.
+
+This is a software path only. No hardware has shown that a HomeBase 3 forwards
+the command to a T8425, which code it returns, or that the light switches. The
+[light tests](../test/light.test.mjs) check the exact envelope through the
+vendored camera and session, the nested result, admission, the busy rule and
+that reports stay separate from acceptance.
 
 ## H3 media profile
 

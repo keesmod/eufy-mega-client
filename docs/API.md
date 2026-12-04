@@ -878,6 +878,104 @@ camera finished moving or reached the position. There is no position read and
 no completion signal. A move creates no guarantee about motion events or
 recordings.
 
+## Floodlight light, 0.31.9
+
+`setLight(cameraId, on, signal?)` switches the floodlight light of a camera on
+(`true`) or off (`false`), for
+[ha-eufy-cam#360](https://github.com/keesmod/ha-eufy-cam/issues/360). The result
+is a `LightSwitchResult` with `on`, the state the HomeBase accepted, and
+`elapsedMs`, the time from the send to the HomeBase result.
+
+Only the exact Floodlight Cam E340 `T8425`, type 47, under a HomeBase 3 has this
+operation. It needs the same owner admission as camera media: the actual `T8030`
+parent, the `T8030` serial prefix and owner firmware at or above 2.0.9.7. The
+`light` field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
+Other floodlight and spotlight models, the standalone route, brightness,
+motion-activated light, light schedules, the light enable setting and a read of
+the light's state are not provided. No hardware result exists yet.
+
+The command is the unchanged vendored `Station.switchLight` from
+bropat/eufy-security-client 4.1.1-1, commit
+`d75e7996d4cbce3839a6075bed95b752ccc3ee43`, under the MIT license in
+[NOTICE.md](../NOTICE.md). For a T8425 it sends one `CMD_DOORBELL_SET_PAYLOAD`
+(1700) on the camera's channel with this payload, with `value` 1 for on and 0
+for off:
+
+```text
+{"commandType":1400,"data":{"time":0,"type":2,"value":1}}
+```
+
+1400 is
+`CMD_SET_FLOODLIGHT_MANUAL_SWITCH`. The session records the nested type, so the
+HomeBase result arrives as command 1400 on the camera's channel. Upstream code
+is the only source for `time` 0 and `type` 2. Whether the light stays on or
+turns itself off after a while is unknown.
+
+The client sends the command once on the HomeBase's primary session, under the
+same rules as a [preset move](#preset-moves-0303). It fails with
+`station_busy` and is never queued while a station command, a recording
+operation, or a live start or stream on the primary session holds that session.
+Another light command for the same HomeBase is such a station command, so a
+newer command never waits behind an older one. With the default
+`maxLiveStreamsPerStation` of 1, live view runs on the primary session, so a
+light command during live view fails with `station_busy`. Above 1, every live
+stream runs on its own extra session and the primary session stays free.
+
+| Code                                                    | Phase           | Meaning                                                                   |
+| ------------------------------------------------------- | --------------- | ------------------------------------------------------------------------- |
+| `operation_outside_hardware_scope`                      | Before the send | The camera is not admitted for the light switch.                          |
+| `unknown_camera`, `unknown_station` or a stored failure | Before the send | As for other camera operations.                                           |
+| `invalid_light_value`                                   | Before the send | `on` is not a boolean.                                                    |
+| `station_busy`                                          | Before the send | Another operation holds the primary session.                              |
+| `connection_busy` or another connection error           | Before the send | Another caller is opening the session, or the connection failed.          |
+| `cancelled`                                             | Before the send | The signal was aborted before the send.                                   |
+| `light_switch_failed`                                   | Before the send | The protocol layer refused the command. Nothing was sent.                 |
+| `light_switch_rejected`                                 | After the send  | The HomeBase answered with the non-zero code in `remoteCode`.             |
+| `light_switch_unconfirmed`                              | After the send  | No acceptance arrived. The light may still have switched or switch later. |
+
+`light_switch_unconfirmed` carries `remoteCode` -133 or -134 when the session
+itself gave up on the command, as described for preset moves. The session has
+then already dropped the command. Without `remoteCode`, the client's own
+40-second bound ran out, the session closed or failed, or the signal was
+aborted after the send. The client then closes the session, so no queued or
+repeated copy can be sent later. A failure before the send switched nothing.
+
+The client sends a command once and never replays it. The vendored session
+can still send it again, with the same re-sends as a preset move, up to
+10 more copies of one call. On and off are absolute values, so a copy sets the
+same state. A light command holds the station until it settles, and an
+unconfirmed command closes the session. A copy of an older command can
+therefore never arrive after a newer one.
+
+A result means that the HomeBase accepted the command. It never means that the
+light is on or off. The client exposes no light state, and `Device` has no
+light field. A consumer that shows a state shows the last accepted command as an
+assumed state.
+
+### Light report observation, 0.31.9
+
+`client.lightReportStatus` counts the light reports that arrive on the primary
+sessions, as a `LightReportObservation`. Extra live sessions are not counted. It
+is synchronous, does no I/O, counts since the device transport was created and
+is zero before that. It stores no serial. The counts only show whether and where
+a HomeBase reports the light. They never change device state and never settle a
+light command, which waits for its own command result.
+
+`routes` has one entry per route. `data` is the light message (P2P 1400),
+`camera_info` a parameter 1400 in the HomeBase's device information
+(`CMD_CAMERA_INFO`) and `hub_notify` a parameter 1400 in a hub notify update (P2P
+1829). Each route has these counts:
+
+| Field      | Meaning                                                                                                                                                                             |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `targets`  | By the device that the report's HomeBase and channel name: `light_camera` (a camera admitted for the light switch), `other_camera` (another camera of that HomeBase) or `no_camera` |
+| `values`   | By the reported value: `on`, `off`, or `other` for a value that reads as neither                                                                                                    |
+| `channels` | By channel number. At most 16 channels per route, then `other`                                                                                                                      |
+
+Upstream noted that an E340 doorbell under a station reports its light on
+channel 0 instead of its own channel. `targets` shows whether a HomeBase 3 does
+the same for a T8425.
+
 ## Errors and shutdown
 
 Catch `EufyError` and use its stable `code`; `remoteCode` is an optional numeric

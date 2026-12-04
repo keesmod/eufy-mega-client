@@ -27,6 +27,15 @@ export function hasCameraPresets(camera: WireDevice | undefined, owner?: WireDev
   );
 }
 
+/** ha-eufy-cam#360: an exact light profile under the same HomeBase 3 owner admission. */
+export function hasCameraLight(camera: WireDevice | undefined, owner?: WireDevice): boolean {
+  return (
+    camera !== undefined &&
+    exactDeviceProfile(camera)?.light === true &&
+    admittedH3Owner(camera, owner)
+  );
+}
+
 /** The exact camera under its actual T8030 parent with admitted owner firmware. */
 function admittedH3Owner(camera: WireDevice, owner?: WireDevice): boolean {
   if (

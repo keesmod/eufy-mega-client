@@ -1691,6 +1691,18 @@ type 48 feature row and its cells are unchanged.
 
 [229-report]: https://github.com/keesmod/ha-eufy-cam/issues/229#issuecomment-6703738436
 
+## Floodlight Cam E340 light switch, 0.31.9
+
+[Camera-360] adds switching the light on and off for the exact T8425/type 47
+under an admitted HomeBase 3, see
+[floodlight light](API.md#floodlight-light-0319). It reuses the unchanged
+vendored light command. This is a software path only. No hardware has shown
+that a HomeBase 3 forwards the command to a T8425, which code it returns, that
+the light switches, or whether the HomeBase reports the light's state. The
+feature table has no light column, so the type 47 row lists [Camera-360] as
+remaining work until a reporter result is recorded. The T8426, other floodlight
+and spotlight models and the standalone route have no light switch.
+
 ## Integrated camera software evidence, 0.12.0
 
 [Issue #39][#39] adds [integrated camera software evidence](INTEGRATED_CAMERAS.md)
@@ -1933,7 +1945,7 @@ battery lifetime claim is made.
 | 44    | T8440 candidate / listed topologies                  | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                   | [#23], [#24], [#57]                             |
 | 45    | T8441 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                      | [#23], [#24], [#35], [#36], [#57]               |
 | 46    | T8442 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                      | [#23], [#24], [#35], [#36], [#57]               |
-| 47    | T8425 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X               | X             | [Floodlight-software], [Catalogue]                  | [#29], [#30], [#60]                             |
+| 47    | T8425 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X               | X             | [Floodlight-software], [Catalogue]                  | [#29], [#30], [#60], [Camera-360]               |
 | 48    | T8170 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                        | [#35], [#36], [#56]                             |
 | 49    | T8144 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                     | [#105]                                          |
 | 55    | T8530 / exact H3 profile                             | X         | X                   | X         | X               | X          | X          | X               | X             | [Integrated-software]                               | [#39], [#35], [#36], [E2], [E6]                 |
@@ -2221,6 +2233,7 @@ S1 alone is not the discovery test. Review both files for the exact assertion.
 [R2]: https://github.com/keesmod/ha-eufy-cam/issues/10#issuecomment-5619797793
 [Camera-10]: https://github.com/keesmod/ha-eufy-cam/issues/10
 [Camera-229]: https://github.com/keesmod/ha-eufy-cam/issues/229
+[Camera-360]: https://github.com/keesmod/ha-eufy-cam/issues/360
 [Live-tests]: https://github.com/keesmod/eufy-mega-client/blob/e69624d79cd43e810a216602cc39eff70a27d046/test/live.test.mjs
 [Recording-tests]: https://github.com/keesmod/eufy-mega-client/blob/e69624d79cd43e810a216602cc39eff70a27d046/test/recordings.test.mjs
 [Event-tests]: https://github.com/keesmod/eufy-mega-client/blob/e69624d79cd43e810a216602cc39eff70a27d046/test/events.test.mjs

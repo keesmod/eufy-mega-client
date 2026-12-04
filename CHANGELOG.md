@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.9 - Unreleased
+
+- Added `setLight` and the `light` capability, which switch the light of a Floodlight Cam E340 `T8425` on a HomeBase 3 on or off ([ha-eufy-cam#360](https://github.com/keesmod/ha-eufy-cam/issues/360)), experimental, not yet confirmed on hardware.
+- Added `lightReportStatus`, which counts the light reports a HomeBase sends without changing any state ([ha-eufy-cam#360](https://github.com/keesmod/ha-eufy-cam/issues/360)), not yet confirmed on hardware.
+
+Upgrade: no changes needed. Rollback: 0.31.8.
+
 ## 0.31.8 - 2026-12-04
 
 - A guard mode change recovers from a HomeBase session that stopped answering: it reconnects once and reads the mode again before it sends anything, and a newer request replaces an older one ([ha-eufy-cam#349](https://github.com/keesmod/ha-eufy-cam/issues/349)), not yet confirmed on hardware.

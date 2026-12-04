@@ -42,6 +42,12 @@ test('ha-eufy-cam#229: only T8170 offers preset moves', () => {
   assert.equal(Object.isFrozen(deviceProfiles.T8170), true);
 });
 
+test('ha-eufy-cam#360: only T8425 offers the light switch', () => {
+  for (const [model, profile] of Object.entries(deviceProfiles))
+    assert.equal(profile.light, model === 'T8425' ? true : undefined, model);
+  assert.equal(Object.isFrozen(deviceProfiles.T8425), true);
+});
+
 test('only T8224 admits a reported type, and only for that exact pair', () => {
   for (const [model, profile] of Object.entries(deviceProfiles))
     if (model !== 'T8224') assert.equal(profile.reportedTypes, undefined, model);
@@ -1165,6 +1171,11 @@ test('capabilities preserve individual feature failures and operation policy sel
         status: 'unsupported',
         reason: 'operation_outside_hardware_scope',
       },
+      light: {
+        available: false,
+        status: 'unsupported',
+        reason: 'operation_outside_hardware_scope',
+      },
     });
     await assert.rejects(f.transport.startLive(f.camera.device_sn), {
       code: 'camera_media_unverified',
@@ -1194,6 +1205,7 @@ test('capabilities preserve individual feature failures and operation policy sel
         'invalid_connection_credentials',
         'invalid_connection_credentials',
         'camera_media_unverified',
+        'operation_outside_hardware_scope',
         'operation_outside_hardware_scope',
       ],
     );
