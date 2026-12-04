@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.10 - Unreleased
+
+- Updated date-and-time to 4.7.2, object-inspect to 1.14.0 and strtok3 to 10.8.0, and the development tools ([#329](https://github.com/keesmod/eufy-mega-client/pull/329)).
+
+Upgrade: no changes needed. Rollback: 0.31.9.
+
 ## 0.31.9 - 2026-12-04
 
 - Added `setLight` and the `light` capability, which switch the light of a Floodlight Cam E340 `T8425` on a HomeBase 3 on or off ([ha-eufy-cam#360](https://github.com/keesmod/ha-eufy-cam/issues/360)), experimental, reported working.
