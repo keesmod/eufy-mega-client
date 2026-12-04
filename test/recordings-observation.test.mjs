@@ -2362,7 +2362,9 @@ test('only a capped HomeBase 3 answer starts 10011, no other owner or outcome do
     const observations = [];
     const outcome = await listed(capped500, observations);
     assert.equal(outcome.code, undefined);
+    assert.equal(outcome.value.complete, true);
     assert.equal(outcome.value.returned, 520);
+    assert.equal(new Set(outcome.value.recordings.map((recording) => recording.id)).size, 520);
     assert.deepEqual(
       capped500.sent.filter((entry) => !isHistory(entry)).map((e) => e.json.payload.payload.count),
       [100, 500, 2000],
@@ -2380,6 +2382,7 @@ test('only a capped HomeBase 3 answer starts 10011, no other owner or outcome do
         [10011, 50, 30],
       ],
     );
+    assert.equal(capped500.closes(), 0);
     capped500.released();
   } finally {
     await capped500.done();

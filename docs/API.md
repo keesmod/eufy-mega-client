@@ -508,7 +508,9 @@ Recording IDs are opaque, bound to this client and expire after 15 minutes.
 Refresh the list when they expire. Device paths and cipher identifiers are never
 public API inputs. Queries widen beyond 100 rows through 500, 2,000 and 10,000.
 Fixed caps, duplicate IDs, changed prefixes and exact safety boundaries fail
-with unconfirmed history. An empty or partial result is not substituted.
+with unconfirmed history. A HomeBase 3 reads a capped day again page by page
+instead, see [HomeBase 3 history pages](#homebase-3-history-pages-03110). An
+empty or partial result is not substituted.
 
 Consume both media streams and inspect `completed.complete`. Completion requires
 the HomeBase's finish message and drained source streams. Transfers are bounded
@@ -529,10 +531,10 @@ across all its devices
 the answer for a `T8030` owner keeps the same full set of rows at a larger count,
 which ends a list with `history_completeness_unconfirmed`, the list reads the
 same day again with the history query 10011. It asks for pages of 50 rows of
-all the HomeBase's devices, newest first, within the same operation, with the
-bounds named below. Every page after the first starts at the oldest
-row of the page before and must repeat that row first. A page of fewer than 50
-rows ends the day.
+all the HomeBase's devices, newest first, within the same operation and its
+bounds named below. Every page after the first starts at the oldest row of the
+page before and must repeat that row first. A page of fewer than 50 rows ends
+the day.
 
 The day is still only returned when it is complete. The record IDs of each page
 must be strictly descending safe integers, or the list fails with
