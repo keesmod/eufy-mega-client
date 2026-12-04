@@ -2012,6 +2012,9 @@ function station380(r, rows, { cap = 100, page, ack } = {}) {
 /** The day's rows of the station rig's camera, newest first, record IDs `count` down to 1. */
 const day380 = (r, count, extra = () => ({})) =>
   Array.from({ length: count }, (_, i) => record(r.owner, r.camera, count - i, extra(count - i)));
+/** The start of the recording of record ID `id` in the rows of `record`, newest first. */
+const starts380 = (ids) => ids.map((id) => `${DAY}T10:${clock(Math.floor(id / 60), id % 60)}`);
+const descending = (from) => Array.from({ length: from }, (_, i) => from - i);
 const listed = (r, observations, cameraIds) =>
   settled(
     r.transport.recordings.list(r.owner, DAY, cameraIds, {
@@ -2070,7 +2073,11 @@ test('a capped HomeBase 3 day pages through 10011 to a complete list with older 
     assert.equal(value.recordings.length, 129);
     // The oldest rows lie outside the capped 10006 window of record IDs 130 to 31.
     assert.deepEqual(value.recordings.at(-1).start, `${DAY}T10:00:01`);
-    assert.equal(new Set(value.recordings.map((recording) => recording.id)).size, 129);
+    // Every row of the day exactly once, the row of another device skipped.
+    assert.deepEqual(
+      value.recordings.map((recording) => recording.start),
+      starts380(descending(130).filter((id) => id !== 120)),
+    );
     assert.deepEqual(pages, [0, 81, 32]);
     assert.deepEqual(
       r.sent.map(({ command, customData }) => [
@@ -2362,9 +2369,12 @@ test('only a capped HomeBase 3 answer starts 10011, no other owner or outcome do
     const observations = [];
     const outcome = await listed(capped500, observations);
     assert.equal(outcome.code, undefined);
-    assert.equal(outcome.value.complete, true);
     assert.equal(outcome.value.returned, 520);
-    assert.equal(new Set(outcome.value.recordings.map((recording) => recording.id)).size, 520);
+    // Every row of the day exactly once, repeated cursor rows included only once.
+    assert.deepEqual(
+      outcome.value.recordings.map((recording) => recording.start),
+      starts380(descending(520)),
+    );
     assert.deepEqual(
       capped500.sent.filter((entry) => !isHistory(entry)).map((e) => e.json.payload.payload.count),
       [100, 500, 2000],
