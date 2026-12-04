@@ -563,17 +563,29 @@ export class RecordingAccess {
       );
     return this.run(stationId, settings, observation, async (station, abort) => {
       let capped: DatabaseQueryByDate[] = [];
+      let cappedLimit = 0;
       let rows: DatabaseQueryByDate[];
       try {
-        rows = await completeHistory(
-          async (limit) =>
-            (capped = await this.page(station, start, end, limit, abort, observation, classify)),
-        );
+        rows = await completeHistory(async (limit) => {
+          cappedLimit = limit;
+          return (capped = await this.page(
+            station,
+            start,
+            end,
+            limit,
+            abort,
+            observation,
+            classify,
+          ));
+        });
       } catch (error) {
         // ha-eufy-cam#380: a HomeBase 3 caps one 10006 answer at 100 rows on some
-        // firmware. Only that outcome reads the same day again with 10011.
+        // firmware, so a larger count returns the same rows, fewer than it asked
+        // for. Only that outcome reads the same day again with 10011. A day that
+        // fills every count still fails at the 10,000-row bound.
         if (
           !(error instanceof EufyError && error.code === 'history_completeness_unconfirmed') ||
+          capped.length >= cappedLimit ||
           !historyOwner(station)
         )
           throw error;

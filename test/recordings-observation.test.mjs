@@ -2355,6 +2355,25 @@ test('only a capped HomeBase 3 answer starts 10011, no other owner or outcome do
   } finally {
     await standalone.done();
   }
+  // A HomeBase 3 day that fills every 10006 count still fails at the 10,000-row bound.
+  const full = await rig('station');
+  try {
+    const rows = day380(full, 10001);
+    full.respond((entry) => full.reply(byDate(rows.slice(0, entry.json.payload.payload.count))));
+    const observations = [];
+    assert.deepEqual(await listed(full, observations), {
+      code: 'history_completeness_unconfirmed',
+      remoteCode: undefined,
+    });
+    assert.deepEqual(
+      full.sent.map((entry) => entry.json.payload.payload.count),
+      [100, 500, 2000, 10000],
+    );
+    assert.equal(only(observations).historyPages, 0);
+    assert.equal(full.closes(), 1);
+  } finally {
+    await full.done();
+  }
   // A changed or invalid 10006 answer of a HomeBase 3 fails as before.
   for (const [code, answer] of [
     [

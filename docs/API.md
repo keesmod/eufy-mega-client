@@ -540,8 +540,12 @@ must be strictly descending safe integers, or the list fails with
 from, a reply whose `end_id` is not its oldest row, and a capped 10006 row that
 the pages lack although it is not newer than their newest row fail with
 `history_changed`. A non-zero result fails with `history_rejected`, and a day of
-more than 200 pages with `history_completeness_unconfirmed`. The rows then pass
-the same checks as 10006 rows, and `returned` counts the rows of the day.
+more than 200 pages with `history_completeness_unconfirmed`. Pages that do not
+finish within the 60-second operation bound end the list with `cancelled`, as
+for any operation, which on a slow HomeBase can come before page 200. The rows
+then pass the same checks as 10006 rows, and `returned` counts the rows of the
+day. A day that fills every 10006 count up to 10,000 rows is not capped and
+still fails with `history_completeness_unconfirmed` without 10011.
 
 A day under the cap, every other owner and every other outcome of 10006 send
 exactly the 10006 pages they sent before 0.31.10. A 10011 reply also carries
