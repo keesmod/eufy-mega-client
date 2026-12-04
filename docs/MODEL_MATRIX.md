@@ -360,6 +360,24 @@ independently reproduced. It changes no feature cells.
 
 [261-report]: https://github.com/keesmod/ha-eufy-cam/issues/261#issuecomment-6992087875
 
+## Reported E340 long live view, 2026-12-04
+
+On 2026-12-04 the [reporter of ha-eufy-cam#381][381-result] reported two
+hardwired Video Doorbell E340 behind a HomeBase 3, each with its own live
+limit from the camera bridge option `live_max_seconds_cameras`. Both streamed
+for 300 seconds with video and audio throughout, without restarts or
+interruptions. The reporter named the product, not the model code. `T8214` is
+the only Video Doorbell E340 in this catalogue. The reply names no versions.
+Both betas with the option have the same live path: integration 0.8.64-beta.1
+with bridge 0.8.55-beta.1 and client 0.31.9, and 0.8.64-beta.2 with bridge
+0.8.55-beta.2 and client 0.31.10-beta.1. The bridge sets `liveUpperBoundMs`
+to the highest of its mains limit and the listed limits, and passes each
+camera's own limit as `maxDurationMs`. Firmware was not given. This is a
+reported result, not independently reproduced. The type 94 feature cells are
+unchanged.
+
+[381-result]: https://github.com/keesmod/ha-eufy-cam/issues/381#issuecomment-7425943621
+
 ## Reported HomeBase 3 accessories, 0.31.0
 
 The same diagnostics of [ha-eufy-cam#261][261-report] listed seven rows under
@@ -2054,7 +2072,7 @@ battery lifetime claim is made.
 | 90    | T8790 / exact H3 profile                             | X         | U                   | X         | X               | X          | X          | X               | X             | [Integrated-software]                               | [#39], [#35], [#36], [E2], [E6]                 |
 | 91    | T8213 / H3 only                                      | H         | H                   | H         | H               | H          | H          | H ring          | H             | [H58], [H0], [C0]                                   | [#25], [#26], [#58]                             |
 | 93    | T8203 / standalone inventory only                    | X         | X inventory         | N/A       | B2/U            | B2/U       | B2/U       | B2/U            | B2/U          | [Wired-software], [Catalogue]                       | [#27], [#28], [#36], [#59]                      |
-| 94    | T8214 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [261-report]                    | [#113]                                          |
+| 94    | T8214 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [261-report], [381-result]      | [#113]                                          |
 | 95    | T8224 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [Catalogue]                     | [#114]                                          |
 | 96    | T8223 / T8224 / actual H3 owner only                 | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [Catalogue]                     | [#115]                                          |
 | 97    | T8215 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [252-report]                    | [252-report], [#143]                            |
