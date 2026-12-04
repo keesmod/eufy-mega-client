@@ -360,24 +360,6 @@ independently reproduced. It changes no feature cells.
 
 [261-report]: https://github.com/keesmod/ha-eufy-cam/issues/261#issuecomment-6992087875
 
-## Reported E340 long live view, 2026-12-04
-
-On 2026-12-04 the [reporter of ha-eufy-cam#381][381-result] reported two
-hardwired Video Doorbell E340 behind a HomeBase 3, each with its own live
-limit from the camera bridge option `live_max_seconds_cameras`. Both streamed
-for 300 seconds with video and audio throughout, without restarts or
-interruptions. The reporter named the product, not the model code. `T8214` is
-the only Video Doorbell E340 in this catalogue. The reply names no versions.
-Both betas with the option have the same live path: integration 0.8.64-beta.1
-with bridge 0.8.55-beta.1 and client 0.31.9, and 0.8.64-beta.2 with bridge
-0.8.55-beta.2 and client 0.31.10-beta.1. The bridge sets `liveUpperBoundMs`
-to the highest of its mains limit and the listed limits, and passes each
-camera's own limit as `maxDurationMs`. Firmware was not given. This is a
-reported result, not independently reproduced. The type 94 feature cells are
-unchanged.
-
-[381-result]: https://github.com/keesmod/ha-eufy-cam/issues/381#issuecomment-7425943621
-
 ## Reported HomeBase 3 accessories, 0.31.0
 
 The same diagnostics of [ha-eufy-cam#261][261-report] listed seven rows under
@@ -482,6 +464,24 @@ normal ([306-hw2]). A low battery is not yet confirmed.
 [T8026-EU]: https://service.eufy.com/article-description/T8026-Doorbell-Chime-EU-Declaration
 [T8026-camera]: https://github.com/mega-yfue/eufy-sdk/issues/371
 [Sensor-1829]: https://github.com/mega-yfue/eufy-sdk/issues/594
+
+## Reported E340 long live view, 2026-12-04
+
+On 2026-12-04 the [reporter of ha-eufy-cam#381][381-result] reported two
+hardwired Video Doorbell E340 behind a HomeBase 3, each with its own live
+limit from the camera bridge option `live_max_seconds_cameras`. Both streamed
+for 300 seconds with video and audio throughout, without restarts or
+interruptions. The reporter named the product, not the model code. `T8214` is
+the only Video Doorbell E340 in this catalogue. The reply names no versions.
+Both betas with the option have the same live path: integration 0.8.64-beta.1
+with bridge 0.8.55-beta.1 and client 0.31.9, and 0.8.64-beta.2 with bridge
+0.8.55-beta.2 and client 0.31.10-beta.1. The bridge sets `liveUpperBoundMs`
+to the highest of its mains limit and the listed limits, and passes each
+camera's own limit as `maxDurationMs`. Firmware was not given. This is a
+reported result, not independently reproduced. The type 94 feature cells are
+unchanged.
+
+[381-result]: https://github.com/keesmod/ha-eufy-cam/issues/381#issuecomment-7425943621
 
 ## Reported HomeBase 3 behind pfSense with local P2P ports, 2026-11-30
 
