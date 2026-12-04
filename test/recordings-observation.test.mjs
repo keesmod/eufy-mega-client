@@ -2358,14 +2358,29 @@ test('only a capped HomeBase 3 answer starts 10011, no other owner or outcome do
   // A HomeBase 3 that caps 10006 at 500 rows instead of 100 still pages with 10011.
   const capped500 = await rig('station');
   try {
-    station380(capped500, day380(capped500, 520), { cap: 500 });
-    const { value } = await settled(capped500.transport.recordings.list(capped500.owner, DAY));
-    assert.equal(value.returned, 520);
+    const starts = station380(capped500, day380(capped500, 520), { cap: 500 });
+    const observations = [];
+    const outcome = await listed(capped500, observations);
+    assert.equal(outcome.code, undefined);
+    assert.equal(outcome.value.returned, 520);
     assert.deepEqual(
       capped500.sent.filter((entry) => !isHistory(entry)).map((e) => e.json.payload.payload.count),
       [100, 500, 2000],
     );
-    assert.equal(capped500.sent.filter(isHistory).length, 11);
+    // Page 1 from 0, then each page from the oldest row of the one before.
+    assert.deepEqual(starts, [0, 471, 422, 373, 324, 275, 226, 177, 128, 79, 30]);
+    const observation = only(observations);
+    assert.equal(observation.historyPages, 11);
+    assert.deepEqual(
+      observation.pages.map(({ command, limit, rows }) => [command, limit, rows]),
+      [
+        [10006, 100, 100],
+        [10006, 500, 500],
+        [10011, 50, 50],
+        [10011, 50, 30],
+      ],
+    );
+    capped500.released();
   } finally {
     await capped500.done();
   }

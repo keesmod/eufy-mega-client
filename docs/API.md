@@ -529,8 +529,8 @@ across all its devices
 the answer for a `T8030` owner keeps the same full set of rows at a larger count,
 which ends a list with `history_completeness_unconfirmed`, the list reads the
 same day again with the history query 10011. It asks for pages of 50 rows of
-all the HomeBase's devices, newest first, within the same 60-second operation
-bound and 15 seconds per page. Every page after the first starts at the oldest
+all the HomeBase's devices, newest first, within the same operation, with the
+bounds named below. Every page after the first starts at the oldest
 row of the page before and must repeat that row first. A page of fewer than 50
 rows ends the day.
 
