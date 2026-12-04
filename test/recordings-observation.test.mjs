@@ -2355,6 +2355,20 @@ test('only a capped HomeBase 3 answer starts 10011, no other owner or outcome do
   } finally {
     await standalone.done();
   }
+  // A HomeBase 3 that caps 10006 at 500 rows instead of 100 still pages with 10011.
+  const capped500 = await rig('station');
+  try {
+    station380(capped500, day380(capped500, 520), { cap: 500 });
+    const { value } = await settled(capped500.transport.recordings.list(capped500.owner, DAY));
+    assert.equal(value.returned, 520);
+    assert.deepEqual(
+      capped500.sent.filter((entry) => !isHistory(entry)).map((e) => e.json.payload.payload.count),
+      [100, 500, 2000],
+    );
+    assert.equal(capped500.sent.filter(isHistory).length, 11);
+  } finally {
+    await capped500.done();
+  }
   // A HomeBase 3 day that fills every 10006 count still fails at the 10,000-row bound.
   const full = await rig('station');
   try {
