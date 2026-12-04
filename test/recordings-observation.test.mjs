@@ -2246,6 +2246,8 @@ test('a 10011 page that breaks the cursor chain, the order or the capped rows fa
     ],
     // The history lacks record 50, which the capped 10006 answer holds.
     capped: [{ drop: 50 }, 'history_changed'],
+    // The history lacks record 130, the newest capped row and newer than all its rows.
+    newest: [{ drop: 130 }, 'history_changed'],
   };
   for (const [name, [options, code]] of Object.entries(cases)) {
     const r = await rig('station');

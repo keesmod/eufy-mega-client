@@ -104,9 +104,10 @@ const HISTORY_OWNER_MODEL = 'T8030';
  * HISTORY_COUNT safe-integer record IDs in strictly descending order, so every row
  * after the repeated one is older than it and was not seen before. A reply's
  * `end_id` must name its oldest row. A page shorter than HISTORY_COUNT is the last.
- * Every row of the capped 10006 answer that is not newer than the newest history
- * row must be in the result, and without any history row every capped row is
- * missing. More than HISTORY_PAGES pages are never called complete.
+ * Every row of the capped 10006 answer must be in the result. The pages are read
+ * after it for the same day, so a missing row, even one newer than the newest
+ * history row, means the day changed or a reply answered another window. More
+ * than HISTORY_PAGES pages are never called complete.
  */
 export async function pagedHistory(
   read: (startId: number) => Promise<HistoryPage>,
@@ -134,9 +135,7 @@ export async function pagedHistory(
     result.push(...(cursor === undefined ? rows : rows.slice(1)));
     if (rows.length < HISTORY_COUNT) {
       const ids = new Set(result.map((row) => row.record_id));
-      const newest = result[0]?.record_id ?? Number.POSITIVE_INFINITY;
-      if (capped.some((row) => row.record_id <= newest && !ids.has(row.record_id)))
-        throw new EufyError('history_changed');
+      if (capped.some((row) => !ids.has(row.record_id))) throw new EufyError('history_changed');
       return result;
     }
     cursor = oldest;

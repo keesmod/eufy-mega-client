@@ -95,19 +95,22 @@ test('more than 200 full history pages are never called complete', async () => {
   assert.equal(station.starts.length, HISTORY_PAGES);
   assert.equal(HISTORY_PAGES, 200);
 });
-test('every capped 10006 row up to the newest history row must be in the history', async () => {
-  // A capped row older than the newest history row that the history lacks.
-  await assert.rejects(
-    pagedHistory(async () => ({ rows: [...ids(130, 101), ...ids(99, 82)] }), ids(130, 82)),
-    (error) => error.code === 'history_changed',
-  );
-  // A capped row newer than the newest history row is not compared.
-  assert.equal((await pagedHistory(historyStation(130).read, ids(131, 32))).length, 130);
-  // An empty history cannot confirm a capped answer that has rows.
-  await assert.rejects(
-    pagedHistory(async () => ({ rows: [] }), ids(100, 1)),
-    (error) => error.code === 'history_changed',
-  );
+test('every capped 10006 row must be in the history', async () => {
+  const lacks = [
+    // A capped row older than the newest history row that the history lacks.
+    [async () => ({ rows: [...ids(130, 101), ...ids(99, 82)] }), ids(130, 82)],
+    // A capped row newer than the newest history row.
+    [historyStation(130).read, ids(131, 32)],
+    // History pages of an older window than every capped row.
+    [async () => ({ rows: [{ record_id: 1 }] }), ids(130, 31)],
+    [historyStation(100).read, ids(130, 31)],
+    // An empty history cannot confirm a capped answer that has rows.
+    [async () => ({ rows: [] }), ids(100, 1)],
+  ];
+  for (const [read, capped] of lacks)
+    await assert.rejects(pagedHistory(read, capped), (error) => error.code === 'history_changed');
+  // Rows newer than the capped answer are recordings made since, and complete the day.
+  assert.equal((await pagedHistory(historyStation(131).read, ids(130, 31))).length, 131);
   assert.deepEqual(await pagedHistory(async () => ({ rows: [] }), []), []);
 });
 test('calendar rejects dates that JavaScript would silently normalize', () => {
