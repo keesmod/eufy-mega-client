@@ -2557,12 +2557,16 @@ test('the session passes on only the history rows of a 10011 reply and its page 
       ...historyReply([]),
       data: [{ table_name: 'history_record_info', payload: { x: 1 } }],
     });
-    r.reply({ ...historyReply([]), data: { x: 1 }, mIntRet: -3 });
     assert.equal(events.length, 5);
-    assert.deepEqual(r.unhandled, [
-      { innerCmd: 10011, resultCode: 0, reason: 'parse_error' },
-      { innerCmd: 10011, resultCode: -3, reason: 'parse_error' },
-    ]);
+    assert.deepEqual(r.unhandled, [{ innerCmd: 10011, resultCode: 0, reason: 'parse_error' }]);
+    // A refused page is passed on without rows, whatever its data holds.
+    r.reply({ ...historyReply([]), data: { x: 1 }, mIntRet: -3 });
+    r.reply({ ...historyReply([own]), mIntRet: -3 });
+    assert.equal(events.length, 7);
+    assert.deepEqual(events[5], [-3, [], { startId: 0, endId: 1 }]);
+    assert.deepEqual(events[6][0], -3);
+    assert.deepEqual(events[6][1], []);
+    assert.equal(r.unhandled.length, 1);
   } finally {
     await r.done();
   }

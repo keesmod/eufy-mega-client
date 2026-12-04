@@ -4520,6 +4520,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                 // is kept even when it is malformed, so that the caller rejects the
                 // page instead of missing a row. A time that does not parse stays an
                 // invalid date. A history wrapper without a row list cannot be read.
+                // A refused page (a non-zero mIntRet) is passed on without rows,
+                // whatever its data holds, so the caller refuses it at once.
                 const time = (value: unknown): Date =>
                   typeof value === "string" ? parse(value, "YYYY-MM-DD HH:mm:ss") : new Date(Number.NaN);
                 const result: Array<DatabaseQueryByDate> = [];
@@ -4545,7 +4547,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                     storage_cloud: record.storage_cloud,
                   } as DatabaseQueryByDate);
                 };
-                const data: unknown = databaseResponse.data;
+                const data: unknown = databaseResponse.mIntRet === 0 ? databaseResponse.data : undefined;
                 if (Array.isArray(data)) {
                   for (const entry of data) {
                     const item = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
