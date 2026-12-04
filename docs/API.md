@@ -1589,10 +1589,12 @@ unavailable on this route. On 2026-10-17 a standalone T84A1 on firmware 1.1.0.4
 was [reported](https://github.com/keesmod/eufy-mega-client/issues/142#issuecomment-6236984885)
 with a working snapshot and live video with audio, as recorded in the
 [model matrix](MODEL_MATRIX.md#reported-standalone-t84a1-result-2026-10-17).
-On 2026-12-04 a standalone T8400 and a standalone T8410 in another household
-were reported working, firmware not given. The
+On 2026-12-04 the
+[reporter of ha-eufy-cam#352](https://github.com/keesmod/ha-eufy-cam/issues/352#issuecomment-7401950253)
+reported a standalone T8400 and a standalone T8410 working, firmware not given.
+That T8410 belongs to another reporter than the T8410 results above. The
 [model matrix](MODEL_MATRIX.md#reported-standalone-t8400-result-2026-12-04)
-records that as snapshot and live view working.
+records both as snapshot and live view working.
 A failure is still useful evidence for the next step, not a regression. The
 stage a failed connection reached says whether the camera answered the lookup
 with its own DID, completed the session handshake, or opened the session without

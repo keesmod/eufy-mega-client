@@ -1489,8 +1489,9 @@ cells. The reporter later reported the camera working, see
 
 ## Reported T8114-Z result, 2026-12-04
 
-Later that day the [same reporter][352-result] wrote "working perfect" about the
-`T8114-Z` under the same HomeBase 3. Client 0.31.8 was published before the
+Later that day the [same reporter][352-result] wrote "working perfect" and closed
+the issue, whose remaining camera was the `T8114-Z` under the same HomeBase 3.
+Client 0.31.8 was published before the
 reply. The reply names no build. It was either integration 0.8.62-beta.3 with
 bridge 0.8.53-beta.3 or integration 0.8.62 with bridge 0.8.53. Both use client
 0.31.8 with the same runtime. The reply names no features, so it is recorded as
@@ -1656,11 +1657,12 @@ On 2026-12-04 the [reporter of ha-eufy-cam#352][352-report] wrote that the
 Integration 0.8.62-beta.2 with bridge 0.8.53-beta.2 and client 0.31.8-beta.2
 was published on 2026-12-03 before the reply. It was the only build with the
 standalone T8400 at that time, so that build is inferred. A standalone T8410
-needs `experimental_standalone` too, so the option was on. The route admits only the
-exact pair `T8400`/30 with an empty or self parent, so a working camera on it
-implies that pair. A standalone camera on this route has snapshot and live view
-only, so both are recorded as reported working. Recordings and events are not
-available on this route. Firmware was not given.
+needs `experimental_standalone` too, so the option was on. For the T8400 the
+route admits only the exact pair `T8400`/30 with an empty or self parent, so a
+working camera on it implies that pair. A standalone T8400 on this route has
+snapshot and live view only, so both are recorded as reported working. Its
+recordings are unavailable and its pushes are counted but refused. Firmware was
+not given.
 
 The same reply reports the reporter's standalone T8410 working. The route has
 admitted the T8410 since 0.29.1. It is recorded the same way, as snapshot and
