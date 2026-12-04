@@ -741,7 +741,7 @@ test('light reports are counted by route, target, value and channel and change n
     f.t.on('device', (device) => emitted.push(device));
     f.primary.emit('floodlight manual switch', f.primary, 2, true);
     f.primary.emit('floodlight manual switch', f.primary, 3, false);
-    // Upstream saw light events of a camera under a station on channel 0.
+    // A report on a channel without a camera.
     f.primary.emit('floodlight manual switch', f.primary, 0, true);
     f.primary.emit('camera info params', f.primary, [
       { channel: 2, type: LIGHT, value: '0' },
@@ -1155,7 +1155,7 @@ test('light reports from the real session are counted and never settle the comma
     // The light message and the device information parameter for the exact channel.
     r.lightMessage(2, true);
     r.cameraInfo([{ dev_type: 2, param_type: LIGHT, param_value: '1' }]);
-    // A report for the HomeBase's own channel.
+    // A report on a channel without a camera.
     r.lightMessage(0, false);
     assert.equal(await pending(switching), 'pending');
     assert.deepEqual(r.t.lightReportStatus().routes.data, {

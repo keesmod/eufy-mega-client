@@ -979,9 +979,8 @@ when a session opens, when it reads the guard mode and in the accessory round.
 A `camera_info` count therefore shows that a reply carried the parameter, not
 that the light changed.
 
-Upstream noted that an E340 doorbell under a station reports its light on
-channel 0 instead of its own channel. `targets` shows whether a HomeBase 3 does
-the same for a T8425.
+Whether a HomeBase 3 reports a T8425's light on the camera's channel or on
+another channel is unknown. `targets` and `channels` show it.
 
 ## Errors and shutdown
 
