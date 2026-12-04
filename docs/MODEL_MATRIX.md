@@ -468,18 +468,18 @@ normal ([306-hw2]). A low battery is not yet confirmed.
 ## Reported E340 long live view, 2026-12-04
 
 On 2026-12-04 the [reporter of ha-eufy-cam#381][381-result] reported two
-hardwired Video Doorbell E340 behind a HomeBase 3, each with its own live
-limit from the camera bridge option `live_max_seconds_cameras`. Both streamed
-for 300 seconds with video and audio throughout, without restarts or
-interruptions. The reporter named the product, not the model code. `T8214` is
-the only Video Doorbell E340 in this catalogue. The reply names no versions.
+hardwired Video Doorbell E340 behind a HomeBase 3, each with its own live limit
+from the camera bridge option `live_max_seconds_cameras`. Both streamed for 300
+seconds with video and audio throughout, without restarts or interruptions. The
+reporter named the product, not the model code. `T8214` is the only Video
+Doorbell E340 in this catalogue. The reply names no versions. The issue, opened
+earlier that day, names Home Assistant 2026.12.0 on Home Assistant OS 18.4.
 Both betas with the option have the same live path: integration 0.8.64-beta.1
 with bridge 0.8.55-beta.1 and client 0.31.9, and 0.8.64-beta.2 with bridge
-0.8.55-beta.2 and client 0.31.10-beta.1. The bridge sets `liveUpperBoundMs`
-to the highest of its mains limit and the listed limits, and passes each
-camera's own limit as `maxDurationMs`. Firmware was not given. This is a
-reported result, not independently reproduced. The type 94 feature cells are
-unchanged.
+0.8.55-beta.2 and client 0.31.10-beta.1. The bridge sets `liveUpperBoundMs` to
+the highest of its mains limit and the listed limits, and passes each camera's
+own limit as `maxDurationMs`. Firmware was not given. This is a reported
+result, not independently reproduced. The type 94 feature cells are unchanged.
 
 [381-result]: https://github.com/keesmod/ha-eufy-cam/issues/381#issuecomment-7425943621
 
