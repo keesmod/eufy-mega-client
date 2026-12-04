@@ -123,6 +123,9 @@ See [MODEL_MATRIX.md](MODEL_MATRIX.md) for the report.
 T8170 also offers experimental moves to a saved preset, only with the H3 media owner
 admission above. See [API.md](API.md#preset-moves-0303).
 
+T8425 also offers an experimental light switch, on and off, only with the H3 media
+owner admission above. See [API.md](API.md#floodlight-light-0319).
+
 T8404 detection pushes that name the camera as its own station go to its HomeBase 3.
 See [INDOOR.md](INDOOR.md#e10-events-0313).
 

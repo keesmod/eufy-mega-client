@@ -1,6 +1,6 @@
 import type { AccessoryCategory, WireDevice } from './types.js';
 
-// Explicit, so an optional capability such as presets never enters MediaPolicy.
+// Explicit, so an optional capability such as presets or the light never enters MediaPolicy.
 export type CameraMediaFeature = 'snapshot' | 'live' | 'recordings';
 export type MediaAdmission = 'established' | 'h3' | 'blocked';
 export type MediaPolicy = Readonly<Record<CameraMediaFeature, MediaAdmission>>;
@@ -30,6 +30,8 @@ export interface DeviceProfile {
   readonly standaloneEvents?: true;
   // ha-eufy-cam#229: moves to a saved preset, only under an admitted HomeBase 3.
   readonly presets?: true;
+  // ha-eufy-cam#360: switches the floodlight light on or off, only under an admitted HomeBase 3.
+  readonly light?: true;
   // ha-eufy-cam#283: a push that names the camera as its own station belongs to its HomeBase 3.
   readonly selfNamedPushes?: true;
 }
@@ -178,7 +180,8 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
     standaloneEvents: true,
   }),
   T81A0: camera(10005, 'walllight', 'h3-or-standalone', h3Media),
-  T8425: camera(47, 'floodlight', 'h3-or-standalone', h3Media),
+  // ha-eufy-cam#360: the light switch for the exact T8425 under an admitted HomeBase 3.
+  T8425: Object.freeze({ ...camera(47, 'floodlight', 'h3-or-standalone', h3Media), light: true }),
   T8426: camera(87, 'floodlight', 'h3-or-standalone', h3Media),
   // ha-eufy-cam#129: a T8424 stays its own station when HomeBase 3 stores its video.
   // keesmod/eufy-mega-client#142: standalone T8424 behind experimentalStandalone.

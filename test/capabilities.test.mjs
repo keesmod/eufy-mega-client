@@ -35,6 +35,13 @@ for (const profile of [
           ? { available: true, status: 'experimental', reason: null }
           : { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },
       );
+      // ha-eufy-cam#360: the light switch only for the exact T8425 under an admitted HomeBase 3.
+      assert.deepEqual(
+        result.light,
+        profile.model === 'T8425'
+          ? { available: true, status: 'experimental', reason: null }
+          : { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },
+      );
       result.live.available = false;
       assert.equal(f.transport.cameraCapabilities(f.camera.device_sn).live.available, true);
       assert.equal(f.counts.starts, 0);
@@ -49,6 +56,11 @@ for (const profile of [
           f.transport.cameraCapabilities(f.camera.device_sn).presets.reason,
           'invalid_connection_credentials',
         );
+      if (profile.model === 'T8425')
+        assert.equal(
+          f.transport.cameraCapabilities(f.camera.device_sn).light.reason,
+          'invalid_connection_credentials',
+        );
       f.transport.failures.clear();
       if (!['T8142', 'T8160', 'T8213', 'T8134'].includes(profile.model)) {
         f.transport.raw.get(f.camera.parent_sn).main_sw_version = '2.0.9.6';
@@ -58,6 +70,10 @@ for (const profile of [
         );
         assert.equal(
           f.transport.cameraCapabilities(f.camera.device_sn).presets.reason,
+          'operation_outside_hardware_scope',
+        );
+        assert.equal(
+          f.transport.cameraCapabilities(f.camera.device_sn).light.reason,
           'operation_outside_hardware_scope',
         );
         await assert.rejects(f.transport.snapshot(f.camera.device_sn), {

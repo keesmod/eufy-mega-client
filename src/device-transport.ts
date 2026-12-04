@@ -1,4 +1,4 @@
-import { hasCameraMedia, hasCameraPresets } from './camera-media.js';
+import { hasCameraLight, hasCameraMedia, hasCameraPresets } from './camera-media.js';
 import { exactDeviceProfile, type CameraMediaFeature } from './device-profiles.js';
 import { observedDeviceState, observedInteger } from './device-state.js';
 import {
@@ -23,6 +23,8 @@ import type { AccessoryRow } from './discovery.js';
 import type { ParamReport } from './vendor/p2p/param-report.js';
 import { CusPushEvent } from './vendor/push/types.js';
 import { movePreset } from './preset.js';
+import { switchLight } from './light.js';
+import { LightReportCounter, lightValue } from './light-reports.js';
 import { awaitEvent } from './operations.js';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
@@ -79,6 +81,10 @@ import {
   type UnroutedPush,
   type UnroutedPushReason,
   type PresetMoveResult,
+  type LightSwitchResult,
+  type LightReportObservation,
+  type LightReportRoute,
+  type LightReportTarget,
   type AccessoryObservation,
   type AccessoryParameters,
   type AccessoryState,
@@ -186,6 +192,8 @@ export class DeviceTransport extends EventEmitter {
   private latestQueries = new Map<string, { trigger: SnapshotQueryTrigger; at: number }[]>();
   /** ha-eufy-cam#293: numbers-only counts of the snapshot refresh. */
   private readonly snapshotRefresh = new SnapshotRefreshCounter();
+  /** ha-eufy-cam#360: numbers-only counts of P2P light reports. They never drive state. */
+  private readonly lightReports = new LightReportCounter();
   private lives = new Map<string, ActiveLive>();
   /** Primary-session live starts in progress, station id to camera channel. */
   private starting = new Map<string, number>();
@@ -707,6 +715,14 @@ export class DeviceTransport extends EventEmitter {
       throw new EufyError('operation_outside_hardware_scope');
     return camera;
   }
+  /** ha-eufy-cam#360: an admitted T8425 under a HomeBase 3. Never the standalone route. */
+  private lightCamera(id: string): ProtocolDevice {
+    const camera = this.camera(id);
+    const raw = this.raw.get(id);
+    if (this.standalone.has(id) || !hasCameraLight(raw, this.raw.get(this.ownerOf(raw) ?? '')))
+      throw new EufyError('operation_outside_hardware_scope');
+    return camera;
+  }
   cameraCapabilities(id: string): import('./types.js').CameraCapabilities {
     const capability = (camera: () => ProtocolDevice) => {
       let reason: string | null = null;
@@ -727,6 +743,7 @@ export class DeviceTransport extends EventEmitter {
       live: media('live'),
       recordings: media('recordings'),
       presets: capability(() => this.presetCamera(id)),
+      light: capability(() => this.lightCamera(id)),
     };
   }
   supportsEvent(id: string, type: string): boolean {
@@ -934,8 +951,17 @@ export class DeviceTransport extends EventEmitter {
       this.observedModes.set(id, state);
       this.emit('station', this.state(id));
     });
-    station.on('param report', (_s, reports) => this.paramReport(id, reports));
-    station.on('camera info params', (_s, reports) => this.cameraInfoReport(id, reports));
+    station.on('param report', (_s, reports) => {
+      this.countLightReports(id, 'hub_notify', reports);
+      this.paramReport(id, reports);
+    });
+    station.on('camera info params', (_s, reports) => {
+      this.countLightReports(id, 'camera_info', reports);
+      this.cameraInfoReport(id, reports);
+    });
+    station.on('floodlight manual switch', (_s, channel, enabled) =>
+      this.countLightReport(id, 'data', channel, enabled),
+    );
     station.on('sensor status', (_s, channel, status) => this.sensorStatus(id, channel, status));
     station.on('raw device property changed', (serial, params) => {
       if (this.accessories.has(serial)) return this.deviceParams(id, serial, params);
@@ -1116,6 +1142,38 @@ export class DeviceTransport extends EventEmitter {
   /** ha-eufy-cam#293: synchronous, no I/O. Counts since this transport was created. */
   snapshotRefreshStatus(): SnapshotRefreshObservation {
     return this.snapshotRefresh.snapshot();
+  }
+  /**
+   * ha-eufy-cam#360: counts a parameter 1400 per report. Counting only. A
+   * report changes no state here and never settles a light command, which
+   * waits for its own command result.
+   */
+  private countLightReports(stationId: string, route: LightReportRoute, reports: ParamReport[]) {
+    for (const report of reports)
+      if (report.type === CommandType.CMD_SET_FLOODLIGHT_MANUAL_SWITCH)
+        this.countLightReport(stationId, route, report.channel, lightValue(report.value));
+  }
+  private countLightReport(
+    stationId: string,
+    route: LightReportRoute,
+    channel: unknown,
+    value: boolean | undefined,
+  ): void {
+    if (!Number.isSafeInteger(channel)) return;
+    // By the exact profile, not the current admission, so a report still names
+    // the T8425 while its owner firmware or session keeps the switch unavailable.
+    let target: LightReportTarget = 'no_camera';
+    for (const [id, camera] of this.cameras) {
+      if (camera.getStationSerial() !== stationId || camera.getChannel() !== channel) continue;
+      const raw = this.raw.get(id);
+      target = raw && exactDeviceProfile(raw)?.light === true ? 'light_camera' : 'other_camera';
+      if (target === 'light_camera') break;
+    }
+    this.lightReports.record(route, target, channel as number, value);
+  }
+  /** ha-eufy-cam#360: synchronous, no I/O. Counts since this transport was created. */
+  lightReportStatus(): LightReportObservation {
+    return this.lightReports.snapshot();
   }
   /** Ask a station for its latest event rows and remember why, for the reply's counts. */
   private queryLatest(id: string, station: Station, trigger: SnapshotQueryTrigger): void {
@@ -2054,6 +2112,46 @@ export class DeviceTransport extends EventEmitter {
         if (
           error instanceof EufyError &&
           error.code === 'preset_move_unconfirmed' &&
+          error.remoteCode === undefined
+        )
+          await station.close();
+        throw error;
+      }
+    } finally {
+      this.commands.delete(stationId);
+    }
+  }
+  /**
+   * ha-eufy-cam#360: one light switch command on the primary session, refused
+   * rather than queued while the HomeBase is busy. Never retried. The result
+   * is acceptance by the HomeBase, never the light's state.
+   */
+  async setLight(id: string, on: boolean, signal?: AbortSignal): Promise<LightSwitchResult> {
+    const camera = this.lightCamera(id);
+    if (typeof on !== 'boolean') throw new EufyError('invalid_light_value');
+    const stationId = camera.getStationSerial(),
+      station = this.station(stationId);
+    // The preset rule. Streams on extra sessions leave the primary session free.
+    if (
+      this.commands.has(stationId) ||
+      this.lives.has(stationId) ||
+      this.starting.has(stationId) ||
+      this.recordings.busy(stationId)
+    )
+      throw new EufyError('station_busy');
+    const abort = AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]);
+    this.commands.add(stationId);
+    try {
+      // connect() closes its own failed attempt. connection_busy leaves the other attempt alone.
+      await this.connect(stationId, abort);
+      try {
+        return { on, elapsedMs: await switchLight(station, camera, on, abort) };
+      } catch (error) {
+        // No result arrived for this command. Closing drops any queued or
+        // repeated copy, so an older command never lands after a newer one.
+        if (
+          error instanceof EufyError &&
+          error.code === 'light_switch_unconfirmed' &&
           error.remoteCode === undefined
         )
           await station.close();
