@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.31.10 - Unreleased
+## 0.31.10 - 2026-12-05
 
 - A HomeBase 3 day with more than 100 recordings is read page by page instead of failing ([ha-eufy-cam#380](https://github.com/keesmod/ha-eufy-cam/issues/380)), reported working with HomeBase 3 firmware 3.8.8.0.
 - Added `Device.light`, the light state of a Floodlight Cam E340 `T8425` from the HomeBase's reports and accepted commands ([ha-eufy-cam#388](https://github.com/keesmod/ha-eufy-cam/issues/388)), reported working.
