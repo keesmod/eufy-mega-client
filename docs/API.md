@@ -1049,11 +1049,11 @@ for each light camera, so a known state does not turn unknown.
 
 Whichever of these comes last sets it:
 
-| Source                                                                                                 | Value                                       |
-| ------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
-| A light report on a primary session, on any route of the [observation](#light-report-observation-0319) | The reported on or off                      |
-| A `setLight` the HomeBase accepted                                                                     | The accepted value                          |
-| A `setLight` that ends with `light_switch_unconfirmed`, without a report since its send                | `null`, because the light may have switched |
+| Source                                                                                                       | Value                                       |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| A light report on a primary session, on any route of the [observation](#light-report-observation-0319)       | The reported on or off                      |
+| A `setLight` the HomeBase accepted                                                                           | The accepted value                          |
+| A `setLight` that ends with `light_switch_unconfirmed`, without a light message or hub notify since its send | `null`, because the light may have switched |
 
 A report sets the state only when its HomeBase and channel name exactly one
 camera, and that camera has the light profile. A report on another channel, on a
@@ -1065,7 +1065,10 @@ vendored camera can emit a `device` event with the previous value just before
 that one, so use the latest event. A rejected or refused command leaves the
 value. So does a session that closes while no light command waits for its
 result, so after a long disconnection the value can be older than the light. A
-close during a command ends it unconfirmed, see above. The client requests the
+close during a command ends it unconfirmed, see above. Only a light message or a
+hub notify after the send keeps the value then. A device information reply after
+the send can still answer a request from before it, so it does not. The client
+requests the
 device information when a session opens, so a HomeBase that includes the
 parameter there sets the state soon after a restart. A camera that a new
 discovery replaces, for example because its owner or channel changed, starts

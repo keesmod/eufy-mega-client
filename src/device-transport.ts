@@ -200,8 +200,14 @@ export class DeviceTransport extends EventEmitter {
    * without a result. Never from the cloud inventory.
    */
   private readonly lights = new Map<string, boolean | null>();
-  /** ha-eufy-cam#388: the light reports per camera that set its state, so a command can tell a newer one. */
-  private readonly lightReportCounts = new Map<string, number>();
+  /**
+   * ha-eufy-cam#388: the sequence number of each light camera's last
+   * unsolicited report, the light message or a hub notify, so a light command
+   * can tell a report newer than its send. A device information reply answers
+   * a request and may predate the send, so it never counts.
+   */
+  private readonly lightReportedAt = new Map<string, number>();
+  private lightSequence = 0;
   private lives = new Map<string, ActiveLive>();
   /** Primary-session live starts in progress, station id to camera channel. */
   private starting = new Map<string, number>();
@@ -378,7 +384,7 @@ export class DeviceTransport extends EventEmitter {
         this.forgetImage(id);
         this.eventCounts.delete(id);
         this.lights.delete(id);
-        this.lightReportCounts.delete(id);
+        this.lightReportedAt.delete(id);
       }
     for (const [id, station] of this.stations)
       if (changed(id)) {
@@ -972,7 +978,8 @@ export class DeviceTransport extends EventEmitter {
     });
     station.on('floodlight manual switch', (_s, channel, enabled) => {
       const camera = this.countLightReport(id, 'data', channel, enabled);
-      if (camera !== undefined && typeof enabled === 'boolean') this.reportLight(camera, enabled);
+      if (camera !== undefined && typeof enabled === 'boolean')
+        this.reportLight(camera, enabled, true);
     });
     station.on('sensor status', (_s, channel, status) => this.sensorStatus(id, channel, status));
     station.on('raw device property changed', (serial, params) => {
@@ -1169,7 +1176,7 @@ export class DeviceTransport extends EventEmitter {
         const camera = this.countLightReport(stationId, route, report.channel, value);
         if (camera !== undefined && value !== undefined) latest.set(camera, value);
       }
-    for (const [camera, on] of latest) this.reportLight(camera, on);
+    for (const [camera, on] of latest) this.reportLight(camera, on, route !== 'camera_info');
   }
   /**
    * Counts one report and returns the light camera whose state it sets: the
@@ -1198,8 +1205,8 @@ export class DeviceTransport extends EventEmitter {
     return target === 'light_camera' && named.length === 1 ? named[0] : undefined;
   }
   /** ha-eufy-cam#388: a HomeBase report of a light camera's state. */
-  private reportLight(id: string, on: boolean): void {
-    this.lightReportCounts.set(id, (this.lightReportCounts.get(id) ?? 0) + 1);
+  private reportLight(id: string, on: boolean, unsolicited: boolean): void {
+    if (unsolicited) this.lightReportedAt.set(id, ++this.lightSequence);
     this.lightState(id, on);
   }
   /** ha-eufy-cam#388: sets a light camera's state and emits its device row on a change. */
@@ -2190,17 +2197,17 @@ export class DeviceTransport extends EventEmitter {
     try {
       // connect() closes its own failed attempt. connection_busy leaves the other attempt alone.
       await this.connect(stationId, abort);
-      // Reports before the send, such as the device information of a new session, are older.
-      const reports = this.lightReportCounts.get(id) ?? 0;
+      // An unsolicited report after this point is newer than the send.
+      const reported = this.lightReportedAt.get(id) ?? 0;
       try {
         const elapsedMs = await switchLight(station, camera, on, abort);
         this.lightState(id, on);
         return { on, elapsedMs };
       } catch (error) {
         if (error instanceof EufyError && error.code === 'light_switch_unconfirmed') {
-          // The light may have switched (ha-eufy-cam#388). A report since the
-          // send is newer than this outcome and stays, else the next one tells.
-          if ((this.lightReportCounts.get(id) ?? 0) === reports) this.lightState(id, null);
+          // The light may have switched (ha-eufy-cam#388). An unsolicited report
+          // since the send is newer than this outcome and stays, else the next one tells.
+          if ((this.lightReportedAt.get(id) ?? 0) <= reported) this.lightState(id, null);
           // No result arrived for this command. Closing drops any queued or
           // repeated copy, so an older command never lands after a newer one.
           if (error.remoteCode === undefined) await station.close();
@@ -2239,7 +2246,7 @@ export class DeviceTransport extends EventEmitter {
     this.accessoryRows.clear();
     this.snapshots.clear();
     this.lights.clear();
-    this.lightReportCounts.clear();
+    this.lightReportedAt.clear();
     this.removeAllListeners();
   }
 }

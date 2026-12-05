@@ -908,6 +908,45 @@ test('an accepted command sets the light state, one without a result makes it un
   }
 });
 
+test('only a light message or hub notify after the send outlasts an unconfirmed command (ha-eufy-cam#388)', async () => {
+  const cases = [
+    // A device information reply after the send may answer a request from before it.
+    [
+      'camera info',
+      (f) =>
+        f.primary.emit('camera info params', f.primary, [{ channel: 2, type: LIGHT, value: '0' }]),
+      null,
+    ],
+    // The same value as before the send is still a newer report.
+    [
+      'light message',
+      (f) => f.primary.emit('floodlight manual switch', f.primary, 2, false),
+      false,
+    ],
+    [
+      'hub notify',
+      (f) => f.primary.emit('param report', f.primary, [{ channel: 2, type: LIGHT, value: '0' }]),
+      false,
+    ],
+  ];
+  for (const [name, report, expected] of cases) {
+    const f = transport();
+    try {
+      f.primary.emit('floodlight manual switch', f.primary, 2, false);
+      f.primary.answer = undefined;
+      const switching = settled(f.t.setLight('CAM', true));
+      await turn();
+      report(f);
+      assert.equal(f.t.device('CAM').light, false, name);
+      f.primary.emit('close', f.primary);
+      assert.equal((await switching).code, 'light_switch_unconfirmed', name);
+      assert.equal(f.t.device('CAM').light, expected, name);
+    } finally {
+      await f.t.close();
+    }
+  }
+});
+
 test('a report on a channel that two cameras share sets no state (ha-eufy-cam#388)', async () => {
   const f = transport();
   try {
