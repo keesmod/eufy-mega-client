@@ -108,15 +108,18 @@ route and channel in
 [`lightReportStatus`](API.md#light-report-observation-0319). Since 0.31.10
 ([ha-eufy-cam#388](https://github.com/keesmod/ha-eufy-cam/issues/388)) a
 report on the T8425's own channel and an accepted command set its
-`Device.light`, see [light state](API.md#light-state-03110). No hardware has
-shown yet which reports a HomeBase 3 sends for a T8425 or on which channel.
+`Device.light`, see [light state](API.md#light-state-03110). On 2026-12-05 a
+user reported that the state follows a bridge restart, a change made in the
+Eufy app and motion, with two T8425 cameras on one HomeBase 3, see the
+[model matrix](MODEL_MATRIX.md#reported-t8425-light-state-2026-12-05). That
+needs reports on the camera's own channel. Which route carries them is still
+unknown.
 
 At 0.31.9-beta.1 this was a software path only. On 2026-12-04 the reporter of
 ha-eufy-cam#360 reported switching on and off working, with several T8425
 cameras on one HomeBase 3 and firmware not given, see the
 [model matrix](MODEL_MATRIX.md#reported-t8425-light-switch-2026-12-04). Which
-code the HomeBase returns, whether the light stays on, and whether the HomeBase
-reports the light's state back are still unknown. The
+code the HomeBase returns and whether the light stays on are still unknown. The
 [light tests](../test/light.test.mjs) check the exact envelope through the
 vendored camera and session, the nested result, admission, the busy rule and
 that reports stay separate from acceptance.

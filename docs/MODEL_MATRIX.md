@@ -1839,11 +1839,32 @@ reproduced. The days of the maintainer's HomeBase 3 stay under 100 rows.
 restart and does not follow a change in the Eufy app or by motion. Client
 0.31.10 sets `Device.light` from the HomeBase's light reports on the camera's
 own channel and from accepted commands, see
-[light state](API.md#light-state-03110). This is software coverage only. Which
-reports a HomeBase 3 sends for a T8425, and on which channel, is not yet
-confirmed on hardware. The type 47 feature cells are unchanged.
+[light state](API.md#light-state-03110). At 0.31.10-beta.2 this was software
+coverage only, until the
+[reported result](#reported-t8425-light-state-2026-12-05) below. The type 47
+feature cells are unchanged.
 
 [Camera-388]: https://github.com/keesmod/ha-eufy-cam/issues/388
+
+## Reported T8425 light state, 2026-12-05
+
+On 2026-12-05 the [reporter of ha-eufy-cam#388][388-result], the household of
+the [reported light switch](#reported-t8425-light-switch-2026-12-04), reported
+the light state working with two `T8425` cameras on one HomeBase 3. Client
+0.31.10-beta.2 with bridge 0.8.55-beta.3 and integration 0.8.64-beta.4 had
+been published. The reply names no versions, but only that beta had the light
+state. Home Assistant showed the state of the Eufy app after a bridge restart
+and followed a change made in the Eufy app. The Eufy app followed a change made
+in Home Assistant, and only the switched floodlight of the two changed. A
+[later reply][388-motion] reports that the state also follows when motion turns
+the light on and off. The client sets `Device.light` only from a report on the
+camera's own channel or from an accepted command, so a HomeBase 3 reports these
+changes on the camera's own channel. Which route carries them, and whether the
+light stays on, are still unknown. Firmware was not given. This is a reported
+result, not independently reproduced. The type 47 feature cells are unchanged.
+
+[388-result]: https://github.com/keesmod/ha-eufy-cam/issues/388#issuecomment-7437928810
+[388-motion]: https://github.com/keesmod/ha-eufy-cam/issues/388#issuecomment-7441172623
 
 ## Integrated camera software evidence, 0.12.0
 
