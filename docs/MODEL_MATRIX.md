@@ -1806,12 +1806,12 @@ with four cameras, read one day of 58 rows:
   which the client drops unread.
 
 That day stays under the cap, so the client completes it with 10006 alone and
-sends no 10011. A day of more than 100 rows is not reproduced on the bench.
-One owner reports such a day loading, see
+sends no 10011. A day of more than 100 rows is not reproduced on the bench. One
+owner reports such a day loading, see
 [reported HomeBase 3 day above 100 rows](#reported-homebase-3-day-above-100-rows-2026-12-05).
-[alaraun-history] reports 10011 as the eufy app's history
-verb for the `T8030`, `T8025`, `T8N00` and `T9000`, with 672 rows in one week on
-a HomeBase 3. The client sends it only to a `T8030`.
+[alaraun-history] reports 10011 as the eufy app's history verb for the `T8030`,
+`T8025`, `T8N00` and `T9000`, with 672 rows in one week on a HomeBase 3. The
+client sends it only to a `T8030`.
 
 [Camera-380]: https://github.com/keesmod/ha-eufy-cam/issues/380
 [alaraun-history]: https://github.com/alaraun/python-eufy-home-security/tree/0fbbfcc16e95426b59ed2086a44c56840b89d884
