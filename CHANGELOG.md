@@ -1,10 +1,10 @@
 # Changelog
 
-## 0.31.10 - Unreleased
+## 0.31.10 - 2026-12-05
 
-- A HomeBase 3 day with more than 100 recordings is read page by page instead of failing ([ha-eufy-cam#380](https://github.com/keesmod/ha-eufy-cam/issues/380)), reported working with HomeBase 3 firmware 3.8.8.0.
-- Added `Device.light`, the light state of a Floodlight Cam E340 `T8425` from the HomeBase's reports and accepted commands ([ha-eufy-cam#388](https://github.com/keesmod/ha-eufy-cam/issues/388)), reported working.
-- Updated `date-and-time` to 4.7.2, `object-inspect` to 1.14.0 and `strtok3` to 10.8.0, and the development tools ([#336](https://github.com/keesmod/eufy-mega-client/pull/336)).
+- Added `Device.light`, which tells whether the floodlight of a Floodlight Cam E340 `T8425` is on or off ([ha-eufy-cam#388](https://github.com/keesmod/ha-eufy-cam/issues/388)), reported working.
+- A HomeBase 3 day with more than 100 recordings now loads instead of failing ([ha-eufy-cam#380](https://github.com/keesmod/ha-eufy-cam/issues/380)), reported working.
+- Updated `date-and-time`, `object-inspect`, `strtok3` and the development tools ([#336](https://github.com/keesmod/eufy-mega-client/pull/336)).
 
 Upgrade: no changes needed. Rollback: 0.31.9.
 
