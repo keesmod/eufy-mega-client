@@ -108,7 +108,8 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
   /**
    * ha-eufy-cam#360: numbers-only counts of the light reports that primary
    * sessions received, by route, target, value and channel. Since 0.31.10 a
-   * report that names one light camera also sets its `Device.light`.
+   * report whose HomeBase and channel name exactly one camera, a light
+   * camera, also sets its `Device.light`.
    * Synchronous, no I/O, zero before the device transport exists. See
    * docs/API.md, floodlight light. Since 0.31.9.
    */

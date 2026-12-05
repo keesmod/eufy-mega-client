@@ -867,6 +867,20 @@ test('an accepted command sets the light state, one without a result makes it un
     f.primary.emit('floodlight manual switch', f.primary, 2, false);
     assert.equal(f.t.device('CAM').light, false);
     assert.deepEqual(emitted, [true, null, false]);
+    // A report after the send is newer than an outcome without a result, so it stays.
+    f.primary.answer = undefined;
+    const switching = settled(f.t.setLight('CAM', true));
+    await turn();
+    f.primary.emit('floodlight manual switch', f.primary, 2, true);
+    f.primary.emit('command result', f.primary, {
+      command_type: LIGHT,
+      channel: 2,
+      return_code: -133,
+      customData: { property: { name: PropertyName.DeviceLight, value: true } },
+    });
+    assert.deepEqual(await switching, { code: 'light_switch_unconfirmed', remoteCode: -133 });
+    assert.equal(f.t.device('CAM').light, true);
+    assert.deepEqual(emitted, [true, null, false, true]);
   } finally {
     await f.t.close();
   }
@@ -881,6 +895,13 @@ test('an accepted command sets the light state, one without a result makes it un
     controller.abort();
     assert.deepEqual(await switching, { code: 'light_switch_unconfirmed', remoteCode: undefined });
     assert.equal(quiet.primary.closes, 1);
+    assert.equal(quiet.t.device('CAM').light, null);
+    // A report that arrived before the send is older than the command and does not stay.
+    quiet.primary.emit('floodlight manual switch', quiet.primary, 2, true);
+    const late = settled(quiet.t.setLight('CAM', false));
+    await turn();
+    quiet.primary.emit('close', quiet.primary);
+    assert.equal((await late).code, 'light_switch_unconfirmed');
     assert.equal(quiet.t.device('CAM').light, null);
   } finally {
     await quiet.t.close();
@@ -1335,6 +1356,25 @@ test('the light parameter of the cloud inventory never sets the state (ha-eufy-c
   }
 });
 
+test('a reload keeps the light state of an unchanged camera and forgets a replaced one (ha-eufy-cam#388)', async () => {
+  const r = await sessionRig();
+  try {
+    r.lightMessage(2, true);
+    assert.equal(r.t.device(e340.device_sn).light, true);
+    const same = discover([homeBase, e340]);
+    await r.t.load(same.raw, same);
+    assert.equal(r.t.device(e340.device_sn).light, true);
+    // Another channel replaces the camera, so its state starts unknown.
+    const moved = discover([homeBase, { ...e340, device_channel: 3 }]);
+    await r.t.load(moved.raw, moved);
+    assert.equal(r.t.device(e340.device_sn).light, null);
+    r.lightMessage(3, false);
+    assert.equal(r.t.device(e340.device_sn).light, false);
+  } finally {
+    await r.done();
+  }
+});
+
 test('EufyMegaClient exposes the light capability, command and reports without opening a connection', async () => {
   const fixture = cloudFixture({ inventory: [homeBase, e340] });
   const client = new EufyMegaClient(fixture.options);
@@ -1357,6 +1397,30 @@ test('EufyMegaClient exposes the light capability, command and reports without o
     });
     assert.equal(client.transport.state('T8030_OWNER').connected, false);
     assert.deepEqual(client.lightReportStatus, noReports());
+  } finally {
+    await client.close();
+  }
+});
+
+test('EufyMegaClient carries the light state in its device rows and events (ha-eufy-cam#388)', async () => {
+  const fixture = cloudFixture({ inventory: [homeBase, e340] });
+  const client = new EufyMegaClient(fixture.options);
+  try {
+    await client.connect();
+    await client.listDevices();
+    // The device row carries the light state, and the client forwards its changes (ha-eufy-cam#388).
+    assert.equal((await client.getDeviceState(e340.device_sn)).light, null);
+    const rows = [];
+    client.on('device', (device) => rows.push(device));
+    const station = client.transport.stations.get('T8030_OWNER');
+    station.emit('floodlight manual switch', station, 2, true);
+    assert.equal((await client.getDeviceState(e340.device_sn)).light, true);
+    assert.deepEqual(
+      rows.map((d) => [d.id, d.light]),
+      [[e340.device_sn, true]],
+    );
+    // Discovery rows never carry a known state.
+    assert.equal((await client.listDevices()).find((d) => d.id === e340.device_sn).light, null);
   } finally {
     await client.close();
   }

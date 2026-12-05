@@ -1009,8 +1009,9 @@ sessions, as a `LightReportObservation`. Extra live sessions are not counted. It
 is synchronous, does no I/O, counts since the device transport was created and
 is zero before that. It stores no serial. The counts only show whether and where
 a HomeBase reports the light. They never settle a light command, which waits for
-its own command result. Since 0.31.10 a report that names one light camera also
-sets its `Device.light`, see [light state](#light-state-03110).
+its own command result. Since 0.31.10 a report whose HomeBase and channel name
+exactly one camera, a light camera, also sets its `Device.light`, see
+[light state](#light-state-03110).
 
 `routes` has one entry per route. `data` is the light message (P2P 1400),
 `camera_info` a parameter 1400 in the HomeBase's device information
@@ -1040,8 +1041,11 @@ another channel is unknown. `targets` and `channels` show it.
 [ha-eufy-cam#388](https://github.com/keesmod/ha-eufy-cam/issues/388). Only a
 camera whose exact profile has the light switch, such as the T8425, has the
 field, also while its switch is unavailable. Every other device leaves it out.
-Discovery and `listDevices` give `null`, because the client never reads the
-parameter 1400 of the cloud inventory as the state.
+Discovery rows, from `discoverDevices` and `listDevices`, always give `null`,
+because the client never reads the parameter 1400 of the cloud inventory as the
+state. Only `getDeviceState` and the `device` event carry a known state. A
+consumer that replaces its rows after a new discovery reads `getDeviceState`
+for each light camera, so a known state does not turn unknown.
 
 Whichever of these comes last sets it:
 
@@ -1049,18 +1053,23 @@ Whichever of these comes last sets it:
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
 | A light report on a primary session, on any route of the [observation](#light-report-observation-0319) | The reported on or off                      |
 | A `setLight` the HomeBase accepted                                                                     | The accepted value                          |
-| A `setLight` that ends with `light_switch_unconfirmed`                                                 | `null`, because the light may have switched |
+| A `setLight` that ends with `light_switch_unconfirmed`, without a report since its send                | `null`, because the light may have switched |
 
 A report sets the state only when its HomeBase and channel name exactly one
 camera, and that camera has the light profile. A report on another channel, on a
 channel that two cameras share, or with a value that reads as neither on nor
 off changes nothing. When one update carries several values for the camera, the
 last one wins, as the vendored Station merges a reply. The client emits a
-`device` event when the value changes. A rejected or refused command and a
-closed session leave the value as it is, so after a long disconnection it can be
-older than the light. The client requests the device information when a session
-opens, so a HomeBase that includes the parameter there sets the state soon after
-a restart.
+`device` event when the value changes. On the device information route the
+vendored camera can emit a `device` event with the previous value just before
+that one, so use the latest event. A rejected or refused command leaves the
+value. So does a session that closes while no light command waits for its
+result, so after a long disconnection the value can be older than the light. A
+close during a command ends it unconfirmed, see above. The client requests the
+device information when a session opens, so a HomeBase that includes the
+parameter there sets the state soon after a restart. A camera that a new
+discovery replaces, for example because its owner or channel changed, starts
+unknown again.
 
 Reading the state sends nothing. Upstream bropat/eufy-security-client 4.1.1-1,
 the source of the vendored code, maps the light message and the parameter to the
