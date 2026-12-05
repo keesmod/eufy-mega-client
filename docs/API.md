@@ -558,9 +558,10 @@ and `returned` counts them.
 A day under the cap, every other owner and every other outcome of 10006 send
 exactly the 10006 pages they sent before 0.31.10. A 10011 reply also carries
 other tables, among them person, face and re-identification data. The vendored
-session drops them unread. Reading a day of more than 100 rows this way is not
-yet confirmed on hardware, see
-[MODEL_MATRIX.md](MODEL_MATRIX.md#homebase-3-history-pages-2026-12-04).
+session drops them unread. One owner reported a day of more than 100 rows
+loading on firmware 3.8.8.0, not reproduced on the bench, see the
+[report](MODEL_MATRIX.md#reported-homebase-3-day-above-100-rows-2026-12-05)
+and the [bench evidence](MODEL_MATRIX.md#homebase-3-history-pages-2026-12-04).
 
 ### Recording download frame timing, 0.30.5
 

@@ -1806,8 +1806,8 @@ with four cameras, read one day of 58 rows:
   which the client drops unread.
 
 That day stays under the cap, so the client completes it with 10006 alone and
-sends no 10011. A day of more than 100 rows read through 10011 is not
-reproduced on the bench, but it is reported working, see
+sends no 10011. A day of more than 100 rows is not reproduced on the bench.
+One owner reports such a day loading, see
 [reported HomeBase 3 day above 100 rows](#reported-homebase-3-day-above-100-rows-2026-12-05).
 [alaraun-history] reports 10011 as the eufy app's history
 verb for the `T8030`, `T8025`, `T8N00` and `T9000`, with 672 rows in one week on
@@ -1821,13 +1821,15 @@ a HomeBase 3. The client sends it only to a `T8030`.
 [380-result] reports that 2026-12-04, the day whose list failed in
 [Camera-380], loads on the same HomeBase 3 `T8030` with firmware 3.8.8.0, with
 client 0.31.10-beta.1, bridge 0.8.55-beta.2 and integration 0.8.64-beta.2. The
-issue names Home Assistant 2026.12.0. That day holds more than 100 rows across
-all devices of the HomeBase, which include two Indoor Cam `T8W11C` that the
-bridge does not support. One camera listed 16 recordings, the same as the eufy
-app, and the three supported cameras 35 together. The owner found no
-`recording_query` record of that day in the bridge log, so the number of 10011
-pages was not seen. Reported, not reproduced. The days of the maintainer's
-HomeBase 3 stay under 100 rows.
+issue names Home Assistant 2026.12.0, and as the cameras the bridge supports
+there a `T8214` on firmware 3.2.7.2 and two `T8425` on firmware 1.6.5.0. That
+day holds more than 100 rows across all devices of the HomeBase, which also
+records two Indoor Cam `T8W11C` on firmware 2.2.1.7 that the bridge does not
+support. The camera the issue names as a `T8425` listed 16 recordings, the same
+as the eufy app, and the three supported cameras 35 together. The owner found
+no `recording_query` record of that day in the bridge log, so whether the
+client read it with 10011, and with how many pages, was not seen. Reported, not
+reproduced. The days of the maintainer's HomeBase 3 stay under 100 rows.
 
 [380-result]: https://github.com/keesmod/ha-eufy-cam/issues/380#issuecomment-7428003243
 
