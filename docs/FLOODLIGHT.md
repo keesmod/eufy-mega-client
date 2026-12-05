@@ -102,12 +102,14 @@ the standalone route or a T8425 under another owner. Brightness,
 motion-activated light, schedules and the light enable setting are not
 provided.
 
-A result is acceptance by the HomeBase, never the light's state. The client
-exposes no light state. P2P light reports, the light message 1400 and a
-parameter 1400, are only counted per route and channel in
-[`lightReportStatus`](API.md#light-report-observation-0319). They never change
-state, because no hardware has shown which reports a HomeBase 3 sends for a
-T8425 or on which channel.
+A result is acceptance by the HomeBase, never proof of the light's state. P2P
+light reports, the light message 1400 and a parameter 1400, are counted per
+route and channel in
+[`lightReportStatus`](API.md#light-report-observation-0319). Since 0.31.10
+([ha-eufy-cam#388](https://github.com/keesmod/ha-eufy-cam/issues/388)) a
+report on the T8425's own channel and an accepted command set its
+`Device.light`, see [light state](API.md#light-state-03110). No hardware has
+shown yet which reports a HomeBase 3 sends for a T8425 or on which channel.
 
 At 0.31.9-beta.1 this was a software path only. On 2026-12-04 the reporter of
 ha-eufy-cam#360 reported switching on and off working, with several T8425

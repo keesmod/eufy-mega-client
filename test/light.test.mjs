@@ -718,7 +718,7 @@ test('a silent new session ends the light command unconfirmed and closes with st
   }
 });
 
-test('light reports are counted by route, target, value and channel and change no state', async () => {
+test('light reports are counted by route, target, value and channel, and set only the light camera (ha-eufy-cam#388)', async () => {
   const f = transport();
   try {
     // A second camera on channel 3 of the same HomeBase, not admitted for the light.
@@ -738,8 +738,12 @@ test('light reports are counted by route, target, value and channel and change n
     });
     const before = f.t.cameraCapabilities('CAM');
     const emitted = [];
-    f.t.on('device', (device) => emitted.push(device));
+    f.t.on('device', (device) => emitted.push([device.id, device.light]));
+    // Unknown until the HomeBase reports. Only the light profile has the field.
+    assert.equal(f.t.device('CAM').light, null);
+    assert.equal('light' in f.t.device('OTHER'), false);
     f.primary.emit('floodlight manual switch', f.primary, 2, true);
+    assert.equal(f.t.device('CAM').light, true);
     f.primary.emit('floodlight manual switch', f.primary, 3, false);
     // A report on a channel without a camera.
     f.primary.emit('floodlight manual switch', f.primary, 0, true);
@@ -748,12 +752,23 @@ test('light reports are counted by route, target, value and channel and change n
       { channel: 2, type: 1401, value: '80' },
       { channel: 255, type: LIGHT, value: 'x' },
     ]);
+    assert.equal(f.t.device('CAM').light, false);
     f.primary.emit('param report', f.primary, [{ channel: 2, type: LIGHT, value: '1' }]);
+    // A value that reads as neither on nor off leaves the state.
+    f.primary.emit('param report', f.primary, [{ channel: 2, type: LIGHT, value: '2' }]);
+    // The same state again emits nothing.
+    f.primary.emit('floodlight manual switch', f.primary, 2, true);
+    assert.deepEqual(emitted, [
+      ['CAM', true],
+      ['CAM', false],
+      ['CAM', true],
+    ]);
+    assert.equal('light' in f.t.device('OTHER'), false);
     const status = f.t.lightReportStatus();
     assert.deepEqual(status.routes.data, {
-      targets: { light_camera: 1, other_camera: 1, no_camera: 1 },
-      values: { on: 2, off: 1, other: 0 },
-      channels: { 0: 1, 2: 1, 3: 1 },
+      targets: { light_camera: 2, other_camera: 1, no_camera: 1 },
+      values: { on: 3, off: 1, other: 0 },
+      channels: { 0: 1, 2: 2, 3: 1 },
     });
     assert.deepEqual(status.routes.camera_info, {
       targets: { light_camera: 1, other_camera: 0, no_camera: 1 },
@@ -761,26 +776,29 @@ test('light reports are counted by route, target, value and channel and change n
       channels: { 2: 1, 255: 1 },
     });
     assert.deepEqual(status.routes.hub_notify, {
-      targets: { light_camera: 1, other_camera: 0, no_camera: 0 },
-      values: { on: 1, off: 0, other: 0 },
-      channels: { 2: 1 },
+      targets: { light_camera: 2, other_camera: 0, no_camera: 0 },
+      values: { on: 1, off: 0, other: 1 },
+      channels: { 2: 2 },
     });
     // Reports on a closed or another HomeBase's session never name this camera.
     const stranger = fakeStation('T8030_STRANGER');
     f.t.bind(stranger);
-    stranger.emit('floodlight manual switch', stranger, 2, true);
+    stranger.emit('floodlight manual switch', stranger, 2, false);
     assert.deepEqual(f.t.lightReportStatus().routes.data.targets, {
-      light_camera: 1,
+      light_camera: 2,
       other_camera: 1,
       no_camera: 2,
     });
-    assert.deepEqual(emitted, []);
+    assert.equal(f.t.device('CAM').light, true);
+    assert.equal(emitted.length, 3);
     assert.deepEqual(f.t.cameraCapabilities('CAM'), before);
     // The exact profile names the camera, also while its owner firmware keeps the switch unavailable.
     f.t.raw.get(HB).main_sw_version = '2.0.9.6';
     assert.equal(f.t.cameraCapabilities('CAM').light.reason, 'operation_outside_hardware_scope');
     f.primary.emit('floodlight manual switch', f.primary, 2, false);
-    assert.equal(f.t.lightReportStatus().routes.data.targets.light_camera, 2);
+    assert.equal(f.t.lightReportStatus().routes.data.targets.light_camera, 3);
+    assert.equal(f.t.device('CAM').light, false);
+    // Reading a state never sends anything.
     assert.deepEqual(f.primary.lights, []);
   } finally {
     await f.t.close();
@@ -799,6 +817,8 @@ test('acknowledgement and observation stay separate', async () => {
     f.primary.emit('param report', f.primary, [{ channel: 2, type: LIGHT, value: '1' }]);
     assert.equal(await pending(switching), 'pending');
     assert.equal(f.t.commands.has(HB), true);
+    // The reports set the state while the command still waits (ha-eufy-cam#388).
+    assert.equal(f.t.device('CAM').light, true);
     const reports = f.t.lightReportStatus();
     // The command result is acceptance only, and counts as no report.
     f.primary.emit('command result', f.primary, {
@@ -820,6 +840,105 @@ test('acknowledgement and observation stay separate', async () => {
     assert.deepEqual(quiet.t.lightReportStatus(), noReports());
   } finally {
     await quiet.t.close();
+  }
+});
+
+test('an accepted command sets the light state, one without a result makes it unknown, others leave it (ha-eufy-cam#388)', async () => {
+  const f = transport();
+  try {
+    const emitted = [];
+    f.t.on('device', (device) => emitted.push(device.light));
+    await f.t.setLight('CAM', true);
+    assert.equal(f.t.device('CAM').light, true);
+    // A rejection and a refusal before the send leave the state.
+    f.primary.answer = -1;
+    assert.equal((await settled(f.t.setLight('CAM', false))).code, 'light_switch_rejected');
+    assert.equal(f.t.device('CAM').light, true);
+    await assert.rejects(f.t.setLight('CAM', 'off'), { code: 'invalid_light_value' });
+    f.t.commands.add(HB);
+    await assert.rejects(f.t.setLight('CAM', false), { code: 'station_busy' });
+    f.t.commands.delete(HB);
+    assert.equal(f.t.device('CAM').light, true);
+    // The session gave up on the command: the light may have switched.
+    f.primary.answer = -133;
+    assert.equal((await settled(f.t.setLight('CAM', false))).code, 'light_switch_unconfirmed');
+    assert.equal(f.t.device('CAM').light, null);
+    // The next report tells again.
+    f.primary.emit('floodlight manual switch', f.primary, 2, false);
+    assert.equal(f.t.device('CAM').light, false);
+    assert.deepEqual(emitted, [true, null, false]);
+  } finally {
+    await f.t.close();
+  }
+  // No result at all closes the session and makes the state unknown too.
+  const quiet = transport();
+  try {
+    quiet.primary.emit('floodlight manual switch', quiet.primary, 2, true);
+    quiet.primary.answer = undefined;
+    const controller = new AbortController();
+    const switching = settled(quiet.t.setLight('CAM', false, controller.signal));
+    await turn();
+    controller.abort();
+    assert.deepEqual(await switching, { code: 'light_switch_unconfirmed', remoteCode: undefined });
+    assert.equal(quiet.primary.closes, 1);
+    assert.equal(quiet.t.device('CAM').light, null);
+  } finally {
+    await quiet.t.close();
+  }
+});
+
+test('a report on a channel that two cameras share sets no state (ha-eufy-cam#388)', async () => {
+  const f = transport();
+  try {
+    f.t.raw.set('CAM2', {
+      device_sn: 'CAM2',
+      parent_sn: HB,
+      device_model: 'T8425',
+      device_type: 47,
+    });
+    f.t.cameras.set('CAM2', {
+      getModel: () => 'T8425',
+      getSerial: () => 'CAM2',
+      getStationSerial: () => HB,
+      getChannel: () => 2,
+      destroy() {},
+      removeAllListeners() {},
+    });
+    const emitted = [];
+    f.t.on('device', (device) => emitted.push(device.id));
+    f.primary.emit('floodlight manual switch', f.primary, 2, true);
+    f.primary.emit('camera info params', f.primary, [{ channel: 2, type: LIGHT, value: '1' }]);
+    f.primary.emit('param report', f.primary, [{ channel: 2, type: LIGHT, value: '1' }]);
+    assert.equal(f.t.device('CAM').light, null);
+    assert.equal(f.t.device('CAM2').light, null);
+    assert.deepEqual(emitted, []);
+    // Still counted, as a report that names a light camera.
+    for (const route of ['data', 'camera_info', 'hub_notify'])
+      assert.equal(f.t.lightReportStatus().routes[route].targets.light_camera, 1, route);
+  } finally {
+    await f.t.close();
+  }
+});
+
+test('the last light value of one update wins, emitted once (ha-eufy-cam#388)', async () => {
+  const f = transport();
+  try {
+    const emitted = [];
+    f.t.on('device', (device) => emitted.push(device.light));
+    // A plain entry followed by an encoded one, as in a device information reply.
+    f.primary.emit('camera info params', f.primary, [
+      { channel: 2, type: LIGHT, value: '1' },
+      { channel: 2, type: LIGHT, value: '0' },
+      { channel: 2, type: LIGHT, value: 'x' },
+    ]);
+    assert.deepEqual(emitted, [false]);
+    f.primary.emit('param report', f.primary, [
+      { channel: 2, type: LIGHT, value: '0' },
+      { channel: 2, type: LIGHT, value: '1' },
+    ]);
+    assert.deepEqual(emitted, [false, true]);
+  } finally {
+    await f.t.close();
   }
 });
 
@@ -999,6 +1118,12 @@ async function sessionRig() {
     /** A device information reply (CMD_CAMERA_INFO) with these parameters. */
     cameraInfo: (params) =>
       control(CommandType.CMD_CAMERA_INFO, Buffer.from(`${JSON.stringify({ params })}\0`)),
+    /** A hub notify update (P2P 1829) with these parameters. */
+    hub: (params) =>
+      control(
+        CommandType.CMD_NOTIFY_PAYLOAD,
+        Buffer.from(`${JSON.stringify({ cmd: 1829, payload: { params } })}\0`),
+      ),
     async done() {
       session.connected = false;
       await t.close();
@@ -1143,12 +1268,19 @@ test('a light command still queued behind an unacknowledged message is dropped o
   }
 });
 
-test('light reports from the real session are counted and never settle the command or set state', async () => {
+test('light reports from the real session set the state and never settle the command (ha-eufy-cam#388)', async () => {
   const r = await sessionRig();
   try {
     const camera = r.t.cameras.get(e340.device_sn);
     const before = r.t.device(e340.device_sn);
-    assert.equal('light' in before, false);
+    assert.equal(before.light, null);
+    const emitted = [];
+    r.t.on('device', (device) => emitted.push(device.light));
+    // The HomeBase's device information after a session opens. The vendored
+    // camera's own property change can emit a row first, so check the last one.
+    r.cameraInfo([{ dev_type: 2, param_type: LIGHT, param_value: '0' }]);
+    assert.equal(r.t.device(e340.device_sn).light, false);
+    assert.equal(emitted.at(-1), false);
     const switching = settled(r.t.setLight(e340.device_sn, true));
     await turn();
     const state = r.ack();
@@ -1158,24 +1290,48 @@ test('light reports from the real session are counted and never settle the comma
     // A report on a channel without a camera.
     r.lightMessage(0, false);
     assert.equal(await pending(switching), 'pending');
+    assert.equal(r.t.device(e340.device_sn).light, true);
     assert.deepEqual(r.t.lightReportStatus().routes.data, {
       targets: { light_camera: 1, other_camera: 0, no_camera: 1 },
       values: { on: 1, off: 1, other: 0 },
       channels: { 0: 1, 2: 1 },
     });
     assert.deepEqual(r.t.lightReportStatus().routes.camera_info, {
-      targets: { light_camera: 1, other_camera: 0, no_camera: 0 },
-      values: { on: 1, off: 0, other: 0 },
-      channels: { 2: 1 },
+      targets: { light_camera: 2, other_camera: 0, no_camera: 0 },
+      values: { on: 1, off: 1, other: 0 },
+      channels: { 2: 2 },
     });
     r.result(state, 0);
     assert.equal((await switching).value.on, true);
-    // The public device state has no light field, before or after reports and acceptance.
-    assert.deepEqual(r.t.device(e340.device_sn), before);
+    // A change in the Eufy app or by motion arrives as a light message or a hub notify parameter.
+    r.lightMessage(2, false);
+    assert.equal(r.t.device(e340.device_sn).light, false);
+    assert.equal(emitted.at(-1), false);
+    r.hub([{ dev_type: 2, param_type: LIGHT, param_value: '1' }]);
+    assert.equal(r.t.device(e340.device_sn).light, true);
+    assert.equal(emitted.at(-1), true);
+    // Only the light field changed.
+    assert.deepEqual(r.t.device(e340.device_sn), { ...before, light: true });
     assert.equal(r.payloads.length, 1);
     assert.equal(camera.getStationSerial(), 'T8030_OWNER');
   } finally {
     await r.done();
+  }
+});
+
+test('the light parameter of the cloud inventory never sets the state (ha-eufy-cam#388)', async () => {
+  const t = new DeviceTransport();
+  try {
+    const row = { ...e340, params: [{ param_type: LIGHT, param_value: '1' }] };
+    const inventory = discover([homeBase, row]);
+    // The discovery row matches the transport's, unknown until the HomeBase reports.
+    assert.equal(inventory.result.devices.find((d) => d.id === e340.device_sn).light, null);
+    assert.equal('light' in inventory.result.devices.find((d) => d.id === 'T8030_OWNER'), false);
+    await t.load(inventory.raw, inventory);
+    assert.equal(t.device(e340.device_sn).light, null);
+    assert.equal('light' in t.device('T8030_OWNER'), false);
+  } finally {
+    await t.close();
   }
 });
 

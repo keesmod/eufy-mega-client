@@ -192,8 +192,14 @@ export class DeviceTransport extends EventEmitter {
   private latestQueries = new Map<string, { trigger: SnapshotQueryTrigger; at: number }[]>();
   /** ha-eufy-cam#293: numbers-only counts of the snapshot refresh. */
   private readonly snapshotRefresh = new SnapshotRefreshCounter();
-  /** ha-eufy-cam#360: numbers-only counts of P2P light reports. They never drive state. */
+  /** ha-eufy-cam#360: numbers-only counts of P2P light reports. */
   private readonly lightReports = new LightReportCounter();
+  /**
+   * ha-eufy-cam#388: the light state per camera with the light profile, the
+   * last report on its own channel or accepted command, null after a command
+   * without a result. Never from the cloud inventory.
+   */
+  private readonly lights = new Map<string, boolean | null>();
   private lives = new Map<string, ActiveLive>();
   /** Primary-session live starts in progress, station id to camera channel. */
   private starting = new Map<string, number>();
@@ -369,6 +375,7 @@ export class DeviceTransport extends EventEmitter {
         this.covers.delete(id);
         this.forgetImage(id);
         this.eventCounts.delete(id);
+        this.lights.delete(id);
       }
     for (const [id, station] of this.stations)
       if (changed(id)) {
@@ -508,6 +515,7 @@ export class DeviceTransport extends EventEmitter {
         typeof raw.main_sw_version === 'string' && raw.main_sw_version ? raw.main_sw_version : null,
       hardware: typeof raw.main_hw_version === 'string' ? raw.main_hw_version : null,
       ...observedDeviceState(raw, camera ? (key) => camera.getRawProperty(key) : undefined),
+      ...(exactDeviceProfile(raw)?.light === true ? { light: this.lights.get(id) ?? null } : {}),
     };
   }
   state(id: string): StationState {
@@ -959,9 +967,10 @@ export class DeviceTransport extends EventEmitter {
       this.countLightReports(id, 'camera_info', reports);
       this.cameraInfoReport(id, reports);
     });
-    station.on('floodlight manual switch', (_s, channel, enabled) =>
-      this.countLightReport(id, 'data', channel, enabled),
-    );
+    station.on('floodlight manual switch', (_s, channel, enabled) => {
+      const camera = this.countLightReport(id, 'data', channel, enabled);
+      if (camera !== undefined && typeof enabled === 'boolean') this.lightState(camera, enabled);
+    });
     station.on('sensor status', (_s, channel, status) => this.sensorStatus(id, channel, status));
     station.on('raw device property changed', (serial, params) => {
       if (this.accessories.has(serial)) return this.deviceParams(id, serial, params);
@@ -1144,32 +1153,59 @@ export class DeviceTransport extends EventEmitter {
     return this.snapshotRefresh.snapshot();
   }
   /**
-   * ha-eufy-cam#360: counts a parameter 1400 per report. Counting only. A
-   * report changes no state here and never settles a light command, which
-   * waits for its own command result.
+   * ha-eufy-cam#360: counts a parameter 1400 per report. Since ha-eufy-cam#388
+   * the last on or off value per light camera in one update sets its state, as
+   * the Station merges a reply, so an encoded entry overrides a plain one. A
+   * report never settles a light command, which waits for its own result.
    */
   private countLightReports(stationId: string, route: LightReportRoute, reports: ParamReport[]) {
+    const latest = new Map<string, boolean>();
     for (const report of reports)
-      if (report.type === CommandType.CMD_SET_FLOODLIGHT_MANUAL_SWITCH)
-        this.countLightReport(stationId, route, report.channel, lightValue(report.value));
+      if (report.type === CommandType.CMD_SET_FLOODLIGHT_MANUAL_SWITCH) {
+        const value = lightValue(report.value);
+        const camera = this.countLightReport(stationId, route, report.channel, value);
+        if (camera !== undefined && value !== undefined) latest.set(camera, value);
+      }
+    for (const [camera, on] of latest) this.lightState(camera, on);
   }
+  /**
+   * Counts one report and returns the light camera whose state it sets: the
+   * only camera of this HomeBase on that channel, with the light profile.
+   */
   private countLightReport(
     stationId: string,
     route: LightReportRoute,
     channel: unknown,
     value: boolean | undefined,
-  ): void {
-    if (!Number.isSafeInteger(channel)) return;
+  ): string | undefined {
+    if (!Number.isSafeInteger(channel)) return undefined;
     // By the exact profile, not the current admission, so a report still names
     // the T8425 while its owner firmware or session keeps the switch unavailable.
     let target: LightReportTarget = 'no_camera';
+    const named: string[] = [];
     for (const [id, camera] of this.cameras) {
       if (camera.getStationSerial() !== stationId || camera.getChannel() !== channel) continue;
+      named.push(id);
       const raw = this.raw.get(id);
-      target = raw && exactDeviceProfile(raw)?.light === true ? 'light_camera' : 'other_camera';
-      if (target === 'light_camera') break;
+      if (target !== 'light_camera')
+        target = raw && exactDeviceProfile(raw)?.light === true ? 'light_camera' : 'other_camera';
     }
     this.lightReports.record(route, target, channel as number, value);
+    // Two cameras on one channel leave the report without an owner.
+    return target === 'light_camera' && named.length === 1 ? named[0] : undefined;
+  }
+  /** ha-eufy-cam#388: sets a light camera's state and emits its device row on a change. */
+  private lightState(id: string, on: boolean | null): void {
+    // An absent entry is unknown, like null.
+    if ((this.lights.get(id) ?? null) === on) return;
+    this.lights.set(id, on);
+    let device: Device;
+    try {
+      device = this.device(id);
+    } catch {
+      return;
+    }
+    this.emit('device', device);
   }
   /** ha-eufy-cam#360: synchronous, no I/O. Counts since this transport was created. */
   lightReportStatus(): LightReportObservation {
@@ -2124,7 +2160,9 @@ export class DeviceTransport extends EventEmitter {
   /**
    * ha-eufy-cam#360: one light switch command on the primary session, refused
    * rather than queued while the HomeBase is busy. Never retried. The result
-   * is acceptance by the HomeBase, never the light's state.
+   * is acceptance by the HomeBase, never proof of the light's state. Since
+   * ha-eufy-cam#388 an accepted command sets the camera's assumed light state
+   * and a command without a result makes it unknown.
    */
   async setLight(id: string, on: boolean, signal?: AbortSignal): Promise<LightSwitchResult> {
     const camera = this.lightCamera(id);
@@ -2145,16 +2183,17 @@ export class DeviceTransport extends EventEmitter {
       // connect() closes its own failed attempt. connection_busy leaves the other attempt alone.
       await this.connect(stationId, abort);
       try {
-        return { on, elapsedMs: await switchLight(station, camera, on, abort) };
+        const elapsedMs = await switchLight(station, camera, on, abort);
+        this.lightState(id, on);
+        return { on, elapsedMs };
       } catch (error) {
-        // No result arrived for this command. Closing drops any queued or
-        // repeated copy, so an older command never lands after a newer one.
-        if (
-          error instanceof EufyError &&
-          error.code === 'light_switch_unconfirmed' &&
-          error.remoteCode === undefined
-        )
-          await station.close();
+        if (error instanceof EufyError && error.code === 'light_switch_unconfirmed') {
+          // The light may have switched. The next report tells (ha-eufy-cam#388).
+          this.lightState(id, null);
+          // No result arrived for this command. Closing drops any queued or
+          // repeated copy, so an older command never lands after a newer one.
+          if (error.remoteCode === undefined) await station.close();
+        }
         throw error;
       }
     } finally {
@@ -2188,6 +2227,7 @@ export class DeviceTransport extends EventEmitter {
     this.accessories.clear();
     this.accessoryRows.clear();
     this.snapshots.clear();
+    this.lights.clear();
     this.removeAllListeners();
   }
 }
