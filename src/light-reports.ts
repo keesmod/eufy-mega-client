@@ -33,8 +33,8 @@ export function lightValue(value: unknown): boolean | undefined {
 
 /**
  * ha-eufy-cam#360: numbers-only counts of the P2P light reports, by route,
- * target, value and channel. It never stores a serial, and nothing it counts
- * changes device state or settles a light command.
+ * target, value and channel. It never stores a serial. The counter itself
+ * changes no device state and never settles a light command.
  */
 export class LightReportCounter {
   private readonly routes = Object.fromEntries(

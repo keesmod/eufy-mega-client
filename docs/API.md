@@ -938,8 +938,9 @@ operation. It needs the same owner admission as camera media: the actual `T8030`
 parent, the `T8030` serial prefix and owner firmware at or above 2.0.9.7. The
 `light` field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
 Other floodlight and spotlight models, the standalone route, brightness,
-motion-activated light, light schedules, the light enable setting and a read of
-the light's state are not provided. A user reported on and off working on
+motion-activated light, light schedules and the light enable setting are not
+provided. Since 0.31.10 `Device.light` shows the light's last known state, see
+[light state](#light-state-03110). A user reported on and off working on
 hardware, see the
 [model matrix](MODEL_MATRIX.md#reported-t8425-light-switch-2026-12-04).
 
@@ -996,10 +997,10 @@ same state. A light command holds the station until it settles, and an
 unconfirmed command closes the session. A copy of an older command can
 therefore never arrive after a newer one.
 
-A result means that the HomeBase accepted the command. It never means that the
-light is on or off. The client exposes no light state, and `Device` has no
-light field. A consumer that shows a state shows the last accepted command as an
-assumed state.
+A result means that the HomeBase accepted the command. It never proves that the
+light is on or off. Since 0.31.10 the accepted value becomes the camera's
+`Device.light` until the HomeBase reports otherwise, see
+[light state](#light-state-03110).
 
 ### Light report observation, 0.31.9
 
@@ -1007,8 +1008,10 @@ assumed state.
 sessions, as a `LightReportObservation`. Extra live sessions are not counted. It
 is synchronous, does no I/O, counts since the device transport was created and
 is zero before that. It stores no serial. The counts only show whether and where
-a HomeBase reports the light. They never change device state and never settle a
-light command, which waits for its own command result.
+a HomeBase reports the light. They never settle a light command, which waits for
+its own command result. Since 0.31.10 a report whose HomeBase and channel name
+exactly one camera, a light camera, also sets its `Device.light`, see
+[light state](#light-state-03110).
 
 `routes` has one entry per route. `data` is the light message (P2P 1400),
 `camera_info` a parameter 1400 in the HomeBase's device information
@@ -1030,6 +1033,56 @@ that the light changed.
 
 Whether a HomeBase 3 reports a T8425's light on the camera's channel or on
 another channel is unknown. `targets` and `channels` show it.
+
+### Light state, 0.31.10
+
+`Device.light` is the floodlight light's last known state, `true` for on and
+`false` for off, for
+[ha-eufy-cam#388](https://github.com/keesmod/ha-eufy-cam/issues/388). Only a
+camera whose exact profile has the light switch, such as the T8425, has the
+field, also while its switch is unavailable. Every other device leaves it out.
+Discovery rows, from `discoverDevices` and `listDevices`, always give `null`,
+because the client never reads the parameter 1400 of the cloud inventory as the
+state. Only `getDeviceState` and the `device` event carry a known state. A
+consumer that replaces its rows after a new discovery reads `getDeviceState`
+for each light camera, so a known state does not turn unknown.
+
+Whichever of these comes last sets it:
+
+| Source                                                                                                                                                                                    | Value                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| A light report on a primary session, on any route of the [observation](#light-report-observation-0319)                                                                                    | The reported on or off                      |
+| A `setLight` the HomeBase accepted                                                                                                                                                        | The accepted value                          |
+| A `setLight` that ends with `light_switch_unconfirmed`, unless a light message or hub notify came after its send and no device information reply changed the value after the last of them | `null`, because the light may have switched |
+
+A report sets the state only when its HomeBase and channel name exactly one
+camera, and that camera has the light profile. A report on another channel, on a
+channel that two cameras share, or with a value that reads as neither on nor
+off changes nothing. When one update carries several values for the camera, the
+last one wins, as the vendored Station merges a reply. The client emits a
+`device` event when the value changes. On the device information route the
+vendored camera can emit a `device` event with the previous value just before
+that one, so use the latest event. A rejected or refused command leaves the
+value. So does a session that closes while no light command waits for its
+result, so after a long disconnection the value can be older than the light. A
+close during a command ends it unconfirmed, see above. Only a light message or a
+hub notify after the send keeps the value then. A device information reply after
+the send can still answer a request from before it, so it does not, and when it
+changes the value it ends what an earlier light message or hub notify kept. The
+client requests the device information when a session opens, so a HomeBase that
+includes the parameter there sets the state soon after a restart. A camera that a new
+discovery replaces, for example because its owner or channel changed, starts
+unknown again.
+
+Reading the state sends nothing. Upstream bropat/eufy-security-client 4.1.1-1,
+the source of the vendored code, maps the light message and the parameter to the
+camera on that channel in the same way. It leaves this out for the battery
+doorbell type 94, the Video Doorbell E340 `T8214` in the
+[model matrix](MODEL_MATRIX.md), because on a HomeBase its light message names
+channel 0 instead of its own channel. A light camera on channel 0 of such a
+HomeBase could therefore take that message as its own. Whether a HomeBase 3
+reports a T8425 on its own channel, and whether it reports a change made in the
+Eufy app or by motion, is not yet confirmed on hardware.
 
 ## Errors and shutdown
 

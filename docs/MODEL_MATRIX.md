@@ -1833,6 +1833,18 @@ reproduced. The days of the maintainer's HomeBase 3 stay under 100 rows.
 
 [380-result]: https://github.com/keesmod/ha-eufy-cam/issues/380#issuecomment-7428003243
 
+## Floodlight Cam E340 light state, 0.31.10
+
+[Camera-388] reports that a T8425's light is unknown in Home Assistant after a
+restart and does not follow a change in the Eufy app or by motion. Client
+0.31.10 sets `Device.light` from the HomeBase's light reports on the camera's
+own channel and from accepted commands, see
+[light state](API.md#light-state-03110). This is software coverage only. Which
+reports a HomeBase 3 sends for a T8425, and on which channel, is not yet
+confirmed on hardware. The type 47 feature cells are unchanged.
+
+[Camera-388]: https://github.com/keesmod/ha-eufy-cam/issues/388
+
 ## Integrated camera software evidence, 0.12.0
 
 [Issue #39][#39] adds [integrated camera software evidence](INTEGRATED_CAMERAS.md)

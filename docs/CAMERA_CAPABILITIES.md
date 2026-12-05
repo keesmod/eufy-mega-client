@@ -39,7 +39,8 @@ other camera reports `{ available: false, status: 'unsupported', reason:
 'operation_outside_hardware_scope' }`, or an earlier failure such as
 `unknown_camera` as its reason. Older clients omit the field. Treat a missing
 field as unavailable. An available `light` means the client can send the
-command, not that the light's state is known.
+command, not that the light's state is known. Since 0.31.10 that state is
+`Device.light`, see [light state](API.md#light-state-03110).
 
 An available operation has status `experimental` and reason null. This describes
 software admission, not reachability, idle ownership, fresh imagery or physical

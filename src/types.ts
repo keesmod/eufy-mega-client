@@ -108,7 +108,9 @@ export interface LightReportCounts {
 }
 /**
  * Since 0.31.9, ha-eufy-cam#360: numbers-only counts of the light reports
- * that the primary sessions received. They never change device state.
+ * that the primary sessions received. Since 0.31.10 a report whose HomeBase
+ * and channel name exactly one camera, a light camera, also sets that
+ * camera's `Device.light` (ha-eufy-cam#388).
  */
 export interface LightReportObservation {
   routes: Record<LightReportRoute, LightReportCounts>;
@@ -124,6 +126,17 @@ export interface Device {
   battery: number | null;
   /** Last reported device status, not reachability inferred from its HomeBase. */
   availability?: 'online' | 'offline' | 'disabled' | null;
+  /**
+   * Since 0.31.10, ha-eufy-cam#388: the floodlight light, only on a camera
+   * whose exact profile has the light switch, such as the T8425. The last on
+   * or off that its HomeBase reported on the camera's own channel or accepted
+   * as a light command, whichever came last. `null` while unknown and after a
+   * light command without a result, unless a light message or hub notify
+   * report came after its send and no device information reply changed the
+   * value after the last of them.
+   * Discovery rows always give `null`. Absent on every other device.
+   */
+  light?: boolean | null;
 }
 /**
  * Which connection fields a standalone inventory row carries. Presence only, never

@@ -303,6 +303,8 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
           : null,
       hardware: typeof device.main_hw_version === 'string' ? device.main_hw_version : null,
       ...observedDeviceState(device),
+      // ha-eufy-cam#388: unknown until the HomeBase reports, never the cloud value.
+      ...(exactDeviceProfile(device)?.light === true ? { light: null } : {}),
     });
   }
   return {

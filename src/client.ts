@@ -107,9 +107,11 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
   }
   /**
    * ha-eufy-cam#360: numbers-only counts of the light reports that primary
-   * sessions received, by route, target, value and channel. They never change
-   * device state. Synchronous, no I/O, zero before the device transport
-   * exists. See docs/API.md, floodlight light. Since 0.31.9.
+   * sessions received, by route, target, value and channel. Since 0.31.10 a
+   * report whose HomeBase and channel name exactly one camera, a light
+   * camera, also sets its `Device.light`.
+   * Synchronous, no I/O, zero before the device transport exists. See
+   * docs/API.md, floodlight light. Since 0.31.9.
    */
   get lightReportStatus(): LightReportObservation {
     return this.transport?.lightReportStatus() ?? new LightReportCounter().snapshot();
@@ -297,7 +299,8 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
   /**
    * ha-eufy-cam#360: switches the floodlight light of an admitted T8425 under
    * a HomeBase 3 on (`true`) or off (`false`). Resolves when the HomeBase
-   * accepts the command, which is not proof of the light's state. Never
+   * accepts the command, which is not proof of the light's state. Since
+   * 0.31.10 the accepted value becomes the camera's `Device.light`. Never
    * retried. See docs/API.md, floodlight light. Since 0.31.9.
    */
   async setLight(cameraId: string, on: boolean, signal?: AbortSignal): Promise<LightSwitchResult> {
