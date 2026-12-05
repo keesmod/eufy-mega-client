@@ -1774,8 +1774,10 @@ perfect" about the light switch, after integration 0.8.63-beta.1 with bridge
 versions, but only that beta had the light switch. The reporter has several
 `T8425` cameras on one HomeBase 3, the same household as ha-eufy-cam#352. The
 reply names no features, so switching the light on and off is recorded as
-reported working. Whether the light stays on, and whether the HomeBase reports
-the light's state back, are still unknown. Firmware was not given. This is a
+reported working. Whether the light stays on is still unknown. Whether the
+HomeBase reports the light's state back was then unknown, see the
+[reported light state](#reported-t8425-light-state-2026-12-05). Firmware was not
+given. This is a
 reported result, not independently reproduced. The type 47 feature cells are
 unchanged, and the row no longer lists [Camera-360] as remaining work.
 
@@ -1855,12 +1857,13 @@ the light state working with two `T8425` cameras on one HomeBase 3. Client
 been published. The reply names no versions, but only that beta had the light
 state. Home Assistant showed the state of the Eufy app after a bridge restart
 and followed a change made in the Eufy app. The Eufy app followed a change made
-in Home Assistant, and only the switched floodlight of the two changed. A
+in Home Assistant. Only the switched floodlight of the two changed. A
 [later reply][388-motion] reports that the state also follows when motion turns
 the light on and off. The client sets `Device.light` only from a report on the
-camera's own channel or from an accepted command, so a HomeBase 3 reports these
-changes on the camera's own channel. Which route carries them, and whether the
-light stays on, are still unknown. Firmware was not given. This is a reported
+camera's own channel or from an accepted command, so the state after the
+restart, after the Eufy app change and after motion must have come from reports
+on the camera's own channel. No report counts were posted, so which route
+carries them is unknown. Whether the light stays on is still unknown. Firmware was not given. This is a reported
 result, not independently reproduced. The type 47 feature cells are unchanged.
 
 [388-result]: https://github.com/keesmod/ha-eufy-cam/issues/388#issuecomment-7437928810

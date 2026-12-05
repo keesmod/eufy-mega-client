@@ -942,8 +942,8 @@ motion-activated light, light schedules and the light enable setting are not
 provided. Since 0.31.10 `Device.light` shows the light's last known state, see
 [light state](#light-state-03110). A user reported on and off working on
 hardware, see the
-[model matrix](MODEL_MATRIX.md#reported-t8425-light-switch-2026-12-04), and
-later the light state, see
+[model matrix](MODEL_MATRIX.md#reported-t8425-light-switch-2026-12-04). The
+same user later reported the light state working, see
 [reported light state](MODEL_MATRIX.md#reported-t8425-light-state-2026-12-05).
 
 The command is the unchanged vendored `Station.switchLight` from
@@ -1085,9 +1085,11 @@ camera on that channel in the same way. It leaves this out for the battery
 doorbell type 94, the Video Doorbell E340 `T8214` in the
 [model matrix](MODEL_MATRIX.md), because on a HomeBase its light message names
 channel 0 instead of its own channel. A light camera on channel 0 of such a
-HomeBase could therefore take that message as its own. Whether a HomeBase 3
-reports a T8425 on its own channel, and whether it reports a change made in the
-Eufy app or by motion, is not yet confirmed on hardware.
+HomeBase could therefore take that message as its own. On 2026-12-05 a user
+reported that the state follows a change made in the Eufy app and by motion on
+a HomeBase 3, see the
+[model matrix](MODEL_MATRIX.md#reported-t8425-light-state-2026-12-05). Which
+route carries it is unknown.
 
 ## Errors and shutdown
 
