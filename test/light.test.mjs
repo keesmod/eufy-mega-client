@@ -961,6 +961,22 @@ test('only a light message or hub notify after the send outlasts an unconfirmed 
   } finally {
     await late.t.close();
   }
+  // A reply with the same value as the newer light message leaves its mark.
+  const agreeing = transport();
+  try {
+    agreeing.primary.answer = undefined;
+    const switching = settled(agreeing.t.setLight('CAM', true));
+    await turn();
+    agreeing.primary.emit('floodlight manual switch', agreeing.primary, 2, true);
+    agreeing.primary.emit('camera info params', agreeing.primary, [
+      { channel: 2, type: LIGHT, value: '1' },
+    ]);
+    agreeing.primary.emit('close', agreeing.primary);
+    assert.equal((await switching).code, 'light_switch_unconfirmed');
+    assert.equal(agreeing.t.device('CAM').light, true);
+  } finally {
+    await agreeing.t.close();
+  }
   // Another light camera's report is no newer report for this one.
   const pair = transport();
   try {

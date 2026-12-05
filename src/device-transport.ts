@@ -204,7 +204,8 @@ export class DeviceTransport extends EventEmitter {
    * ha-eufy-cam#388: the sequence number of each light camera's last
    * unsolicited report, the light message or a hub notify, so a light command
    * can tell a report newer than its send. A device information reply answers
-   * a request and may predate the send, so it never counts.
+   * a request and may predate the send, so it never counts, and one that
+   * changes the value removes the mark.
    */
   private readonly lightReportedAt = new Map<string, number>();
   private lightSequence = 0;

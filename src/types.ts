@@ -131,8 +131,9 @@ export interface Device {
    * whose exact profile has the light switch, such as the T8425. The last on
    * or off that its HomeBase reported on the camera's own channel or accepted
    * as a light command, whichever came last. `null` while unknown and after a
-   * light command without a result and without a light message or hub notify
-   * report since its send.
+   * light command without a result, unless a light message or hub notify
+   * report came after its send and no device information reply changed the
+   * value after the last of them.
    * Discovery rows always give `null`. Absent on every other device.
    */
   light?: boolean | null;
