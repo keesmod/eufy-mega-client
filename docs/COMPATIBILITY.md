@@ -225,8 +225,10 @@ the client then reads that day of a `T8030` page by page with the history query
 10011, at most 200 pages of 50 rows within the 60-second bound of a list, and
 returns it only when the pages confirm it complete, see
 [HomeBase 3 history pages](API.md#homebase-3-history-pages-03110).
-A day of more than 100 rows read this way is not yet confirmed on hardware, see
-the [bench evidence](MODEL_MATRIX.md#homebase-3-history-pages-2026-12-04).
+One owner reported a day of more than 100 rows read this way working on
+firmware 3.8.8.0, see the
+[report](MODEL_MATRIX.md#reported-homebase-3-day-above-100-rows-2026-12-05)
+and the [bench evidence](MODEL_MATRIX.md#homebase-3-history-pages-2026-12-04).
 Downloads are bounded to 32 MiB. Codec
 and audio availability depend on device settings and the existing HA player.
 JPEG playback, including the macOS app compatibility route, has no audio.

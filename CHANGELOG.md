@@ -2,7 +2,7 @@
 
 ## 0.31.10 - Unreleased
 
-- A HomeBase 3 day with more than 100 recordings is read page by page instead of failing ([ha-eufy-cam#380](https://github.com/keesmod/ha-eufy-cam/issues/380)), not yet confirmed on hardware above 100 recordings.
+- A HomeBase 3 day with more than 100 recordings is read page by page instead of failing ([ha-eufy-cam#380](https://github.com/keesmod/ha-eufy-cam/issues/380)), reported working with HomeBase 3 firmware 3.8.8.0.
 - Updated `date-and-time` to 4.7.2, `object-inspect` to 1.14.0 and `strtok3` to 10.8.0, and the development tools ([#336](https://github.com/keesmod/eufy-mega-client/pull/336)).
 
 Upgrade: no changes needed. Rollback: 0.31.9.
