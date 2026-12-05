@@ -1067,8 +1067,8 @@ value. So does a session that closes while no light command waits for its
 result, so after a long disconnection the value can be older than the light. A
 close during a command ends it unconfirmed, see above. Only a light message or a
 hub notify after the send keeps the value then. A device information reply after
-the send can still answer a request from before it, so it does not. The client
-requests the
+the send can still answer a request from before it, so it does not, and when it
+changes the value the command's end makes it unknown. The client requests the
 device information when a session opens, so a HomeBase that includes the
 parameter there sets the state soon after a restart. A camera that a new
 discovery replaces, for example because its owner or channel changed, starts

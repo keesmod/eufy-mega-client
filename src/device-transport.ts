@@ -1207,6 +1207,9 @@ export class DeviceTransport extends EventEmitter {
   /** ha-eufy-cam#388: a HomeBase report of a light camera's state. */
   private reportLight(id: string, on: boolean, unsolicited: boolean): void {
     if (unsolicited) this.lightReportedAt.set(id, ++this.lightSequence);
+    // A reply that changes the value may predate a pending send, so the value
+    // no longer comes from a newer report.
+    else if ((this.lights.get(id) ?? null) !== on) this.lightReportedAt.delete(id);
     this.lightState(id, on);
   }
   /** ha-eufy-cam#388: sets a light camera's state and emits its device row on a change. */

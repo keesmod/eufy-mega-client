@@ -945,6 +945,51 @@ test('only a light message or hub notify after the send outlasts an unconfirmed 
       await f.t.close();
     }
   }
+  // A light message, then a differing device information reply that may predate the send.
+  const late = transport();
+  try {
+    late.primary.answer = undefined;
+    const switching = settled(late.t.setLight('CAM', true));
+    await turn();
+    late.primary.emit('floodlight manual switch', late.primary, 2, true);
+    late.primary.emit('camera info params', late.primary, [
+      { channel: 2, type: LIGHT, value: '0' },
+    ]);
+    late.primary.emit('close', late.primary);
+    assert.equal((await switching).code, 'light_switch_unconfirmed');
+    assert.equal(late.t.device('CAM').light, null);
+  } finally {
+    await late.t.close();
+  }
+  // Another light camera's report is no newer report for this one.
+  const pair = transport();
+  try {
+    pair.t.raw.set('CAM2', {
+      device_sn: 'CAM2',
+      parent_sn: HB,
+      device_model: 'T8425',
+      device_type: 47,
+    });
+    pair.t.cameras.set('CAM2', {
+      getModel: () => 'T8425',
+      getSerial: () => 'CAM2',
+      getStationSerial: () => HB,
+      getChannel: () => 3,
+      destroy() {},
+      removeAllListeners() {},
+    });
+    pair.primary.emit('floodlight manual switch', pair.primary, 2, false);
+    pair.primary.answer = undefined;
+    const switching = settled(pair.t.setLight('CAM', true));
+    await turn();
+    pair.primary.emit('floodlight manual switch', pair.primary, 3, true);
+    pair.primary.emit('close', pair.primary);
+    assert.equal((await switching).code, 'light_switch_unconfirmed');
+    assert.equal(pair.t.device('CAM').light, null);
+    assert.equal(pair.t.device('CAM2').light, true);
+  } finally {
+    await pair.t.close();
+  }
 });
 
 test('a report on a channel that two cameras share sets no state (ha-eufy-cam#388)', async () => {
