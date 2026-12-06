@@ -9,7 +9,7 @@ import type {
   DatabaseUnhandled,
 } from './vendor/p2p/interfaces.js';
 import type { CommandResult } from './vendor/p2p/models.js';
-import { CommandName } from './vendor/http/types.js';
+import { CommandName, TriggerType } from './vendor/http/types.js';
 import { CommandType } from './vendor/p2p/types.js';
 import { awaitEvent } from './operations.js';
 import { downloadRecording } from './download.js';
@@ -47,6 +47,18 @@ interface Reference {
   expires: number;
 }
 const LIMITS = [100, 500, 2000, 10000];
+/**
+ * ha-eufy-cam#400: the trigger flags of a doorbell press in a recording row. On a
+ * HomeBase 3 both doorbell rings of one day carried 64 and every person or pet
+ * recording 4 (ha-eufy-cam#353).
+ */
+const RING = TriggerType.RING | TriggerType.MISSED_RING | TriggerType.ANSWER_RING;
+const ringTrigger = (value: unknown): boolean =>
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value > 0 &&
+  value <= 0xffff &&
+  (value & RING) !== 0;
 const localTime = (date: Date): string => {
   if (!(date instanceof Date) || !Number.isFinite(date.valueOf()))
     throw new EufyError('invalid_recording_date');
@@ -621,6 +633,7 @@ export class RecordingAccess {
             typeof row.thumb_path === 'string' &&
             row.thumb_path.length > 0 &&
             row.thumb_path.length <= 2048,
+          ring: ringTrigger(row.trigger_type),
         });
       }
       for (const [id, ref] of this.references)

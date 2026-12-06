@@ -667,6 +667,11 @@ export interface Recording {
   end: string;
   bytes: number;
   thumbnail: boolean;
+  /**
+   * Whether the HomeBase recorded this clip for a doorbell press: its row marks a
+   * ring, a missed ring or an answered ring. Since 0.31.11.
+   */
+  ring: boolean;
 }
 /** `probe` is the standalone recording probe, see EufyMegaClient.probeStandaloneRecordings. */
 export type RecordingOperation = 'list' | 'calendar' | 'thumbnail' | 'download' | 'probe';
