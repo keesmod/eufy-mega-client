@@ -198,7 +198,7 @@ export interface StreamMetadata {
 
 /** Configurable timeout values for P2P streaming. All values in milliseconds. */
 export interface StreamTimeoutOptions {
-  /** Max time to wait for initial media after START. Default: 20000ms. */
+  /** Max time to wait for initial live media after START. Default: 20000ms. A recording transfer has its own start bound. */
   streamStartWait?: number;
   /** Max time to wait for stream data before auto-stopping. Default: 5000ms. */
   streamDataWait?: number;

@@ -2044,19 +2044,22 @@ appeared under the HomeBase 3 with a stored snapshot after a refresh, live video
 with audio in H.265, and the recordings list of the day.
 
 Recording playback failed. The first C220 recording played as a remux. Every
-later one ended with `download_timeout` after 40 s, with no media start, or was
-cancelled by the viewer, and the HomeBase session closed after each. Recordings
+later one ended with `download_timeout` after 40 s, with no media start, or with
+`download_cancelled`, and the HomeBase session closed after each. Recordings
 of a Floodlight Cam E340 `T8425` on the same HomeBase then failed the same way
 until the bridge restarted. After the restart two `T8425` recordings played,
 and the next C220 recording timed out again. No C220 event had arrived yet.
 These are reported results, not independently reproduced.
 
 The client gave a HomeBase 3 transfer 20 s for its first media, while its own
-transfer deadline is 40 s. A first frame after 20 s arrived for no camera, so
-the transfer waited until its deadline. Client 0.31.12-beta.1 keeps the
-transfer until its deadline, see the [changelog](../CHANGELOG.md). Whether the
-C220 transfers start that late is inferred from the timeouts, not observed. The
-type 10010 feature row below gains no H or P cells.
+deadline for the whole transfer is 40 s. A first frame after 20 s would arrive
+for no camera, and the transfer would wait until its deadline. Client
+0.31.12-beta.1 keeps the transfer until its deadline, see the
+[changelog](../CHANGELOG.md). A transfer must still start and finish within
+40 s, and one without media or without an answer from the HomeBase still ends
+with `download_timeout`. Whether the C220 transfers start that late is inferred
+from the timeouts, not observed. The type 10010 feature row below gains no H or
+P cells.
 
 [403-result]: https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7460989311
 
