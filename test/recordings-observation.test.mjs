@@ -2818,6 +2818,13 @@ test('a HomeBase 3 download reports its result, announcement and start in order 
       });
     });
     const [{ id }] = (await r.transport.recordings.list(r.owner, DAY)).recordings;
+    // A connect stage of at least 60 ms, which endedMs leaves out.
+    const connection = r.transport.recordings.connection;
+    const connect = connection.station.bind(connection);
+    connection.station = async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return connect(...args);
+    };
     const observations = [];
     const download = await r.transport.recordings.download(id, {
       onObservation: (o) => observations.push(o),
@@ -2833,6 +2840,15 @@ test('a HomeBase 3 download reports its result, announcement and start in order 
     assert.equal(transfer.announcedBytes, 1_234_567);
     assert.ok(transfer.resultMs <= transfer.announcedMs);
     assert.ok(transfer.announcedMs <= transfer.startedMs);
+    // The transfer ends at its start, and its times leave out the connect stage.
+    assert.ok(
+      transfer.endedMs - transfer.startedMs < 50,
+      `${transfer.endedMs} ${transfer.startedMs}`,
+    );
+    assert.ok(
+      observation.elapsedMs - transfer.endedMs >= 55,
+      `${observation.elapsedMs} ${transfer.endedMs}`,
+    );
     r.released();
     assert.equal(r.station.listenerCount('download announced'), 0);
   } finally {

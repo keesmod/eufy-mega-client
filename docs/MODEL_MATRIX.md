@@ -2120,11 +2120,13 @@ show whether the HomeBase answered the download command or announced the file.
 Its timing narrows that. The session was already open, so the 40.3 s are the
 transfer's own. The session sends no other command while one waits for its
 acknowledgement, the cancel after 40 s included. A failure at 40.3 s rather
-than about 45 s means that the cancel was answered, or the session closed right
-then, so the download command was acknowledged. Unless that acknowledgement came more than 10 s late, a command
-without a result would have ended 30 s after it as `download_rejected`. So the
-HomeBase most likely accepted the command with result 0 and sent no media. This
-is inferred from the timing, not observed.
+than about 45 s most likely means that the cancel was answered, which shows
+the download command was acknowledged. A session that closed at that moment
+for another reason would end the same way without that proof. Unless the
+acknowledgement came more than 10 s late, a command without a result would
+have ended 30 s after it as `download_rejected`. So the HomeBase most likely
+accepted the command with result 0 and sent no media. This is inferred from
+the timing, not observed.
 0.31.12-beta.2 adds that to the download observation, see the
 [recording operation observation](API.md#recording-operation-observation-0301).
 The type 10010 feature row below gains no H or P cells.

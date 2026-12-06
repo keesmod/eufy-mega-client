@@ -702,10 +702,11 @@ acknowledged without a result ends 30 s after the acknowledgement with -133 and
 `download_rejected`, so this owner acknowledged the command late or not at all.
 `endedMs` narrows that. The session sends no other command while one waits for
 its acknowledgement, the cancel after 40 s included. A timeout that ended at
-about 40 s had its cancel answered, or its session closed right then, so the
-download command was acknowledged. One that ended at about 45 s reached the
-5 s bound after the cancel: the download command was never acknowledged, or the
-cancel got no answer.
+about 40 s most likely had its cancel answered, which shows the download
+command was acknowledged. A session that closed at that moment for another
+reason, such as a lost heartbeat, ends the same way without that proof. One
+that ended at about 45 s reached the 5 s bound after the cancel: the download
+command was never acknowledged, or the cancel got no answer.
 With `resultCode: 0` and `announcedMs: null` the owner accepted the command but
 did not announce the file. With an announcement and `startedMs: null` the file
 was announced but its media did not start for the camera.
