@@ -1879,8 +1879,8 @@ for exactly these profiles: `T8114-Z`/9, `T8160`/19, `T8214`/94 and
 experimental standalone route. It reuses the unchanged vendored command, which
 sends `CMD_DEVS_SWITCH` (1035) for all six. The four HomeBase 3 profiles send
 the same inverted value as the T8160 below. The standalone indoor cameras send
-1 for on and read the open-device parameter 2001, which no hardware has shown
-yet. The feature table has no camera switch column, so its rows are unchanged
+1 for on and read true or false in the open-device parameter 2001, which no
+hardware has shown yet. The feature table has no camera switch column, so its rows are unchanged
 and this section records the coverage:
 
 - Confirmed behavior: the `T8160` under a HomeBase 3 on firmware 3.8.9.4, see

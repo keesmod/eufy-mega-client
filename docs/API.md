@@ -1156,8 +1156,9 @@ does not show it: a HomeBase 3 keeps reporting a camera that is off as online.
 
 The state is the camera's enabled parameter: 1035 under a HomeBase 3, where 0
 reads as on and 1 as off, and the open-device parameter 2001 on the standalone
-route, where 1 or true reads as on and 0 or false as off. Anything else is
-unknown. Whichever of these comes last sets it:
+route, where true reads as on and false as off, the form the vendored property
+reads. No hardware has shown that parameter, so a number there stays unknown.
+Anything else is unknown too. Whichever of these comes last sets it:
 
 | Source                                                                                  | Value                       |
 | --------------------------------------------------------------------------------------- | --------------------------- |
@@ -1172,9 +1173,10 @@ device information carries the parameter for every camera on every reply,
 also without a change, and the client requests it when a session opens, when it
 reads the guard mode and in the accessory round. A change made in the Eufy app
 therefore shows with the next reply. A rejected or refused command leaves the
-state. A camera that a new discovery replaces, for example because its owner or
-channel changed, starts again from its cloud parameter. Reading the state sends
-nothing.
+state. A reply on a channel that two cameras of one owner share sets neither of
+them, as for the light. A camera that a new discovery replaces, for example
+because its owner or channel changed, starts again from its cloud parameter.
+Reading the state sends nothing.
 
 On 2026-12-06 a HomeBase 3 on firmware 3.8.9.4 accepted the vendored command
 for a T8160 off in 0.8 s and on in 3.2 s, and its device information and the

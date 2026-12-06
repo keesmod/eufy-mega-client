@@ -3,6 +3,7 @@ import type { Device } from './vendor/http/device.js';
 import { CommandType } from './vendor/p2p/types.js';
 import { ParamType, PropertyName } from './vendor/http/types.js';
 import { sendSwitch } from './switch-command.js';
+import type { WireDevice } from './types.js';
 
 /** ha-eufy-cam#396: the route on which an exact profile offers the camera switch. */
 export type EnableRoute = 'h3' | 'standalone';
@@ -22,15 +23,23 @@ export const enableParameters: Readonly<Record<EnableRoute, number>> = Object.fr
 /**
  * ha-eufy-cam#396: reads an enabled parameter strictly. Under a HomeBase 3 the
  * value is inverted: 0 is on and 1 is off, as a HomeBase 3 with a T8160
- * reported it on 2026-12-06. A standalone indoor camera reads on as 1 or true
- * and off as 0 or false, like the vendored property and command. Anything else
- * is unknown.
+ * reported it on 2026-12-06. A standalone indoor camera reads only true as on
+ * and false as off, the form the vendored property reads. No hardware has
+ * shown that parameter, so a number there stays unknown rather than guessed.
+ * Anything else is unknown.
  */
 export function enabledValue(route: EnableRoute, value: unknown): boolean | null {
   if (typeof value !== 'string') return null;
   const text = value.trim().toLowerCase();
   if (route === 'h3') return text === '0' ? true : text === '1' ? false : null;
-  return text === '1' || text === 'true' ? true : text === '0' || text === 'false' ? false : null;
+  return text === 'true' ? true : text === 'false' ? false : null;
+}
+
+/** ha-eufy-cam#396: the enabled parameter of a cloud inventory row, read as above. */
+export function cloudEnabled(route: EnableRoute, row: WireDevice | undefined): boolean | null {
+  const params = Array.isArray(row?.params) ? row.params : [];
+  const key = enableParameters[route];
+  return enabledValue(route, params.findLast((p) => p?.param_type === key)?.param_value);
 }
 
 /**

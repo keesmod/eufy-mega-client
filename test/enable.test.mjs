@@ -55,11 +55,12 @@ test('an enabled parameter reads strictly, inverted under a HomeBase 3', () => {
     [undefined, null],
   ])
     assert.equal(enabledValue('h3', value), read, `h3 ${String(value)}`);
+  // Only the vendored form. No hardware has shown a number in parameter 2001.
   for (const [value, read] of [
-    ['1', true],
-    ['0', false],
     ['true', true],
     [' FALSE ', false],
+    ['1', null],
+    ['0', null],
     ['2', null],
     ['', null],
     [1, null],
@@ -343,11 +344,16 @@ function transport({
       device_type: 18,
       main_sw_version: firmware,
     });
+  // `params` is the camera's cloud inventory row. The vendored camera holds the same values.
   t.raw.set('CAM', {
     device_sn: 'CAM',
     parent_sn: standalone ? '' : parent,
     device_model: model,
     device_type: type,
+    params: Object.entries(params).map(([type, value]) => ({
+      param_type: Number(type),
+      param_value: value,
+    })),
   });
   if (standalone) t.standalone.add('CAM');
   t.cameras.set('CAM', fakeCamera('CAM', model, stationId, standalone ? 0 : 2, params));
@@ -678,7 +684,12 @@ test('the enabled state follows the cloud parameter, then reports and accepted c
   const s = standaloneIndoor('T8410', 31, { params: { 2001: 'true' } });
   try {
     assert.equal(s.t.device('CAM').enabled, true);
+    // A number stays unknown on this route, so it changes nothing.
     s.primary.emit('raw device property changed', 'CAM', { 2001: { value: '0', source: 'p2p' } });
+    assert.equal(s.t.device('CAM').enabled, true);
+    s.primary.emit('raw device property changed', 'CAM', {
+      2001: { value: 'false', source: 'p2p' },
+    });
     assert.equal(s.t.device('CAM').enabled, false);
     s.primary.emit('raw device property changed', 'CAM', {
       [SWITCH]: { value: '1', source: 'p2p' },
@@ -713,6 +724,38 @@ test('only a camera switch profile carries the field, null off its route', async
     } finally {
       await f.t.close();
     }
+  }
+});
+
+test('a reply on a channel that two cameras share sets neither', async () => {
+  const f = transport({ params: { [SWITCH]: '0' } });
+  try {
+    f.t.raw.set('CAM2', {
+      device_sn: 'CAM2',
+      parent_sn: HB,
+      device_model: 'T8425',
+      device_type: 47,
+      params: [{ param_type: SWITCH, param_value: '0' }],
+    });
+    f.t.cameras.set('CAM2', fakeCamera('CAM2', 'T8425', HB, 2, { [SWITCH]: '0' }));
+    const emitted = [];
+    f.t.on('device', (device) => emitted.push(device.id));
+    // The vendored Station names the first camera on that channel.
+    for (const id of ['CAM', 'CAM2'])
+      f.primary.emit('raw device property changed', id, {
+        [SWITCH]: { value: '1', source: 'p2p' },
+      });
+    assert.equal(f.t.device('CAM').enabled, true);
+    assert.equal(f.t.device('CAM2').enabled, true);
+    assert.deepEqual(emitted, []);
+    // Another channel of the same owner tells again.
+    f.t.cameras.set('CAM2', fakeCamera('CAM2', 'T8425', HB, 3, { [SWITCH]: '0' }));
+    f.primary.emit('raw device property changed', 'CAM', {
+      [SWITCH]: { value: '1', source: 'p2p' },
+    });
+    assert.equal(f.t.device('CAM').enabled, false);
+  } finally {
+    await f.t.close();
   }
 });
 
@@ -828,7 +871,11 @@ test('discovery rows carry the cloud value on the profile route only', () => {
     h3Camera('T8213', 91, 5, [{ param_type: SWITCH, param_value: '0' }]),
     // A standalone profile under a HomeBase 3.
     { ...h3Camera('T8400', 30, 6, [{ param_type: 2001, param_value: '1' }]) },
-    standaloneCamera('T8410', 31, [{ param_type: 2001, param_value: '0' }]),
+    standaloneCamera('T8410', 31, [{ param_type: 2001, param_value: 'false' }]),
+    {
+      ...standaloneCamera('T8400', 30, [{ param_type: 2001, param_value: '1' }]),
+      device_sn: 'T8400_STANDALONE',
+    },
   ];
   const expected = {
     T8160_FIXTURE: false,
@@ -837,11 +884,14 @@ test('discovery rows carry the cloud value on the profile route only', () => {
     'T8114-Z_FIXTURE': null,
     T8213_FIXTURE: undefined,
     T8400_FIXTURE: null,
-    T8410_FIXTURE: false,
+    // A number stays unknown on the standalone route.
+    T8400_STANDALONE: null,
     T8030_OWNER: undefined,
   };
   for (const experimentalStandalone of [false, true]) {
     const inventory = discover([homeBase, ...rows], { experimentalStandalone });
+    // Without the opt-in a standalone camera is not on its route, as in the device transport.
+    expected.T8410_FIXTURE = experimentalStandalone ? false : null;
     for (const device of inventory.result.devices) {
       if (expected[device.id] === undefined) assert.equal('enabled' in device, false, device.id);
       else assert.equal(device.enabled, expected[device.id], device.id);
@@ -975,9 +1025,12 @@ test('the real session carries the switch and its result, and device information
     // The next device information tells again, also a change made in the Eufy app.
     r.cameraInfo([{ dev_type: 2, param_type: SWITCH, param_value: '1' }]);
     assert.equal(r.t.device(r.id).enabled, false);
+    const before = emitted.length;
     r.cameraInfo([{ dev_type: 2, param_type: SWITCH, param_value: '0' }]);
     assert.equal(r.t.device(r.id).enabled, true);
-    assert.equal(emitted.at(-1), true);
+    // Every event of the change already carries the new state.
+    assert.ok(emitted.length > before);
+    assert.deepEqual(new Set(emitted.slice(before)), new Set([true]));
     assert.equal(r.sends.length, 1);
   } finally {
     await r.done();

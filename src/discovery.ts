@@ -5,7 +5,7 @@ import {
   type AccessoryProfile,
 } from './device-profiles.js';
 import { observedDeviceState } from './device-state.js';
-import { enabledValue, enableParameters } from './enable.js';
+import { cloudEnabled } from './enable.js';
 import { lanAddress } from './network.js';
 import {
   EufyError,
@@ -331,7 +331,8 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
 
 /**
  * ha-eufy-cam#396: the cloud value of the enabled parameter, only for an exact
- * camera switch profile, and null when the camera is not on that profile's route.
+ * camera switch profile, and null when the camera is not on that profile's
+ * route: under a HomeBase, or standalone on the experimental route.
  */
 function discoveredEnabled(
   device: WireDevice,
@@ -339,12 +340,11 @@ function discoveredEnabled(
 ): { enabled?: boolean | null } {
   const route = exactDeviceProfile(device)?.enable;
   if (!route) return {};
-  if (relationship.kind !== (route === 'h3' ? 'station' : 'standalone')) return { enabled: null };
-  const params = Array.isArray(device.params) ? device.params : [];
-  const key = enableParameters[route];
-  return {
-    enabled: enabledValue(route, params.findLast((p) => p?.param_type === key)?.param_value),
-  };
+  const onRoute =
+    route === 'h3'
+      ? relationship.kind === 'station'
+      : relationship.kind === 'standalone' && 'transport' in relationship;
+  return { enabled: onRoute ? cloudEnabled(route, device) : null };
 }
 
 const publicAccessory = (

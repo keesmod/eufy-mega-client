@@ -29,7 +29,13 @@ import type { ParamReport } from './vendor/p2p/param-report.js';
 import { CusPushEvent } from './vendor/push/types.js';
 import { movePreset } from './preset.js';
 import { switchLight } from './light.js';
-import { enabledValue, enableParameters, switchEnabled, type EnableRoute } from './enable.js';
+import {
+  cloudEnabled,
+  enabledValue,
+  enableParameters,
+  switchEnabled,
+  type EnableRoute,
+} from './enable.js';
 import { LightReportCounter, lightValue } from './light-reports.js';
 import { awaitEvent } from './operations.js';
 import { EventEmitter } from 'node:events';
@@ -220,7 +226,8 @@ export class DeviceTransport extends EventEmitter {
    * ha-eufy-cam#396: the enabled state per camera with the camera switch, the
    * last device information report of its enabled parameter or accepted
    * command, null after a command without a result. Absent until either, when
-   * the camera's own parameter from the cloud inventory tells.
+   * the camera's parameter in its cloud inventory row tells. P2P values reach
+   * the state only through reportEnabled, never through the vendored camera.
    */
   private readonly enables = new Map<string, boolean | null>();
   private lives = new Map<string, ActiveLive>();
@@ -560,7 +567,7 @@ export class DeviceTransport extends EventEmitter {
     const route = this.enableRoute(id);
     if (!route) return null;
     if (this.enables.has(id)) return this.enables.get(id)!;
-    return enabledValue(route, this.cameras.get(id)?.getRawProperty(enableParameters[route]));
+    return cloudEnabled(route, this.raw.get(id));
   }
   /** ha-eufy-cam#396: sets a camera's enabled state and emits its device row on a change. */
   private enableState(id: string, enabled: boolean | null): void {
@@ -1051,9 +1058,10 @@ export class DeviceTransport extends EventEmitter {
       if (this.accessories.has(serial)) return this.deviceParams(id, serial, params);
       const camera = this.cameras.get(serial);
       if (camera?.getStationSerial() === id) {
+        // First, so the vendored camera's own change event already carries the new state.
+        this.reportEnabled(id, serial, params);
         for (const [type, p] of Object.entries(params))
           camera.updateRawProperty(Number(type), p.value, p.source);
-        this.reportEnabled(serial, params);
       }
     });
     station.on('runtime state', (_s, channel, battery) => {
@@ -1296,11 +1304,19 @@ export class DeviceTransport extends EventEmitter {
    * ha-eufy-cam#396: the enabled parameter of a camera with the camera switch
    * in its connection owner's device information. Every reply carries it, also
    * without a change, so a change made elsewhere shows with the next reply. A
-   * value that reads as neither on nor off changes nothing.
+   * value that reads as neither on nor off changes nothing. The vendored
+   * Station names the first camera on the reply's channel, so a channel that
+   * two cameras of this owner share leaves the report without a camera, as for
+   * the light (ha-eufy-cam#388).
    */
-  private reportEnabled(id: string, params: RawValues): void {
+  private reportEnabled(stationId: string, id: string, params: RawValues): void {
     const route = this.enableRoute(id);
     if (!route) return;
+    const channel = this.cameras.get(id)!.getChannel();
+    let named = 0;
+    for (const camera of this.cameras.values())
+      if (camera.getStationSerial() === stationId && camera.getChannel() === channel) named++;
+    if (named !== 1) return;
     const param = params[enableParameters[route]];
     if (param?.source !== 'p2p') return;
     const enabled = enabledValue(route, param.value);
