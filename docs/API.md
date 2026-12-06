@@ -1190,8 +1190,11 @@ connection owner with a camera on its camera switch route, except while a
 command, a recording operation, or a live start or stream on that session holds
 it. On the bench a HomeBase 3 answered within 0.1 s, which suggests that it
 answers from its own state without waking a camera, see the
-[model matrix](MODEL_MATRIX.md#t8160-camera-switch-2026-12-06). A change made in the Eufy app should therefore show
-within about a minute. That is not yet confirmed on hardware. A rejected or refused command leaves the
+[model matrix](MODEL_MATRIX.md#t8160-camera-switch-2026-12-06). A change made elsewhere, such as in the Eufy app,
+should therefore show within about a minute. On the bench a `T8160` followed a
+change made through a second HomeBase session after 12 and 31 seconds, see the
+[model matrix](MODEL_MATRIX.md#t8160-camera-switch-follow-up-2026-12-06). A
+change in the Eufy app itself was not tested. A rejected or refused command leaves the
 state. A reply whose parameter reads as neither on nor off makes it `null`,
 because the camera may have changed in a form the client cannot read. A reply
 on a channel that two cameras of one owner share sets neither of them, as for
