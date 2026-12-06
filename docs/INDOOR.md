@@ -731,7 +731,13 @@ the [recording operation observation](API.md#recording-operation-observation-030
 With it the HomeBase accepted a C220 download and announced its file, but no
 media started, see the
 [model matrix](MODEL_MATRIX.md#reported-c220-transfer-with-client-03112-beta2-2026-12-06).
-0.31.12-beta.3 counts what reaches the session during the transfer.
+0.31.12-beta.3 counts what reaches the session during the transfer. With it,
+the session received 849 video frames and no audio, and still the transfer did
+not start, see the
+[model matrix](MODEL_MATRIX.md#reported-c220-transfer-counts-with-client-03112-beta3-2026-12-06).
+0.31.12-beta.4 starts a transfer without audio that finishes within the audio
+wait and follows a transfer to an announced channel. Whether that makes C220
+playback work is not yet confirmed on hardware.
 
 ## Remaining obligations
 

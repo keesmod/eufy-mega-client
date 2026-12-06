@@ -793,6 +793,18 @@ export interface RecordingTransferObservation {
   discarded: 'key_undecryptable' | 'key_missing' | null;
   /** The sign code of the first BINARY video frame, 0 to 255. */
   signCode: number | null;
+  /**
+   * Since 0.31.12-beta.4. Whether the owner finished the transfer while the
+   * session still waited for audio, so the session started it with its video
+   * then. `null` without counts.
+   */
+  finishedBeforeStart: boolean | null;
+  /**
+   * Since 0.31.12-beta.4. Whether the announcement moved the transfer to another
+   * channel than the camera's. The download follows such a move. `null` without
+   * an announcement.
+   */
+  channelMoved: boolean | null;
 }
 /**
  * What one recording operation saw, reported once when it resolves, fails or is

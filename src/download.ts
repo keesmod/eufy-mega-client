@@ -39,6 +39,12 @@ export function downloadRecording(
       localFinished = false,
       drained = false;
     let stopping: Exclude<DownloadResult, { complete: true }>['reason'] | undefined;
+    // The transfer's channel. A HomeBase 3 announcement can move it to another
+    // channel than the camera's, and the session reports its start, finish and
+    // completion there (ha-eufy-cam#403). One transfer runs per owner at a time.
+    let transferChannel = device.getChannel();
+    const ours = (channel: number) =>
+      channel === device.getChannel() || channel === transferChannel;
     let stopTimer: NodeJS.Timeout | undefined;
     const source: Readable[] = [];
     const counters = new Map<Readable, (chunk: Buffer) => void>();
@@ -58,6 +64,7 @@ export function downloadRecording(
       station.off('download finish', ended);
       station.off('download complete', confirmed);
       station.off('command result', command);
+      station.off('download announced', announced);
       station.off('close', closed);
       for (const [stream, drained] of drainListeners) stream.off('end', drained);
       drainListeners.clear();
@@ -122,7 +129,7 @@ export function downloadRecording(
       v: Readable,
       a: Readable,
     ) => {
-      if (channel !== device.getChannel()) return;
+      if (!ours(channel)) return;
       if (handle || stopping) {
         v.resume();
         a.resume();
@@ -171,7 +178,7 @@ export function downloadRecording(
       resolve(handle);
     };
     const ended = (_station: Station, channel: number) => {
-      if (channel !== device.getChannel()) return;
+      if (!ours(channel)) return;
       if (localFinished) return;
       localFinished = true;
       // Track EOF listeners so cancellation can remove them even if a source never ends.
@@ -198,7 +205,7 @@ export function downloadRecording(
     };
 
     const confirmed = (_station: Station, channel: number) => {
-      if (channel === device.getChannel()) {
+      if (ours(channel)) {
         deviceComplete = true;
         maybeComplete();
       }
@@ -221,6 +228,9 @@ export function downloadRecording(
         settle({ complete: false, bytes, reason: 'rejected', stopConfirmed: true });
       }
     };
+    const announced = (_station: Station, _totalBytes: number, channel: number) => {
+      if (Number.isInteger(channel) && channel >= 0 && channel !== 255) transferChannel = channel;
+    };
     const timer = setTimeout(() => void stop('timeout'), TRANSFER_DEADLINE_MS);
     const bufferCheck = setInterval(() => {
       if (
@@ -233,6 +243,7 @@ export function downloadRecording(
     station.on('download finish', ended);
     station.on('download complete', confirmed);
     station.on('command result', command);
+    station.on('download announced', announced);
     station.on('close', closed);
     signal.addEventListener('abort', cancelled, { once: true });
     void station.startDownload(device, record.storage_path, record.cipher_id).catch(() => {

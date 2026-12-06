@@ -295,6 +295,9 @@ function transferFields(
     otherCommand: count(received?.otherCommand, 65535),
     discarded: discarded === 'key_undecryptable' || discarded === 'key_missing' ? discarded : null,
     signCode: count(received?.signCode, 255),
+    finishedBeforeStart:
+      typeof received?.finishedBeforeStart === 'boolean' ? received.finishedBeforeStart : null,
+    channelMoved: typeof received?.channelMoved === 'boolean' ? received.channelMoved : null,
   };
 }
 /**

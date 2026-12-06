@@ -34,8 +34,11 @@ export interface P2PClientProtocolEvents {
   "download started": (channel: number, metadata: StreamMetadata, videoStream: Readable, audioStream: Readable) => void;
   "download finished": (channel: number) => void;
   "download complete": (channel: number) => void;
-  /** Client addition (ha-eufy-cam#403): a HomeBase 3 announced the file of a transfer and its size. */
-  "download announced": (totalBytes: number) => void;
+  /**
+   * Client addition (ha-eufy-cam#403): a HomeBase 3 announced the file of a
+   * transfer and its size. `channel` is the channel the transfer uses after it.
+   */
+  "download announced": (totalBytes: number, channel: number) => void;
   "livestream started": (
     channel: number,
     metadata: StreamMetadata,
@@ -121,6 +124,10 @@ export interface TransferCounts {
   discarded: "key_undecryptable" | "key_missing" | null;
   /** The sign code of the first BINARY video frame, else `null`. */
   signCode: number | null;
+  /** Whether the owner finished the transfer while it waited for audio, so the session started it then. */
+  finishedBeforeStart: boolean;
+  /** Whether the announcement moved the transfer to another channel than the one it was sent on, `null` without one. */
+  channelMoved: boolean | null;
 }
 
 export interface P2PQueueMessage {

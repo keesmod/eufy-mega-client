@@ -3081,6 +3081,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
       otherCommand: null,
       discarded: null,
       signCode: null,
+      finishedBeforeStart: false,
+      channelMoved: null,
     };
   }
 
@@ -3199,13 +3201,18 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           });
           this.downloadTotalBytes = totalBytes;
           this.currentMessageState[P2PDataType.BINARY].p2pStreaming = true;
+          // Client addition (ha-eufy-cam#403): whether the announcement moves the
+          // transfer to another channel, for the download observation.
+          const announcedFrom = this.currentMessageState[P2PDataType.BINARY].p2pStreamChannel;
           // HB3 sends channel 255 (broadcast) which is not a valid device channel
           if (message.channel !== 255) {
             this.currentMessageState[P2PDataType.BINARY].p2pStreamChannel = message.channel;
           }
-          // Client addition (ha-eufy-cam#403): a download observation records the
-          // announcement. It changes nothing above.
-          this.emit("download announced", totalBytes);
+          if (this.transferCounts !== undefined && this.transferCounts.channelMoved === null)
+            this.transferCounts.channelMoved = message.channel !== 255 && message.channel !== announcedFrom;
+          // Client addition (ha-eufy-cam#403): the announcement with the channel the
+          // transfer now uses, so its owner follows a moved transfer.
+          this.emit("download announced", totalBytes, this.currentMessageState[P2PDataType.BINARY].p2pStreamChannel);
           break;
         case CommandType.CMD_WIFI_CONFIG:
           const rssi = data.readInt32LE();
@@ -3221,6 +3228,12 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
             stationSN: this.rawStation.station_sn,
             channel: message.channel,
           });
+          // Client addition (ha-eufy-cam#403): a transfer without audio waits for
+          // audio before it starts. One that finishes within that wait would end
+          // unstarted and drop its media, so it starts with the video it received.
+          if (this.startBeforeFinish()) {
+            if (this.transferCounts !== undefined) this.transferCounts.finishedBeforeStart = true;
+          }
           this.emit("download complete", this.currentMessageState[P2PDataType.BINARY].p2pStreamChannel);
           this.endStream(P2PDataType.BINARY);
           break;
@@ -5026,6 +5039,28 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
       this.currentMessageState[P2PDataType.DATA].rtspStreaming[channel] = false;
       this.emit("rtsp livestream stopped", channel);
     }
+  }
+
+  /**
+   * Client addition (ha-eufy-cam#403): starts a BINARY transfer that received
+   * video but still waits for audio, without audio. Returns whether it started.
+   */
+  private startBeforeFinish(): boolean {
+    const state = this.currentMessageState[P2PDataType.BINARY];
+    if (
+      !state.p2pStreaming ||
+      !state.p2pStreamNotStarted ||
+      !state.p2pStreamFirstVideoDataReceived ||
+      state.invalidStream
+    )
+      return false;
+    if (state.waitForAudioData !== undefined) {
+      clearTimeout(state.waitForAudioData);
+      state.waitForAudioData = undefined;
+    }
+    if (!state.p2pStreamFirstAudioDataReceived) state.p2pStreamMetadata.audioCodec = AudioCodec.NONE;
+    this.emitStreamStartEvent(P2PDataType.BINARY);
+    return true;
   }
 
   private emitStreamStartEvent(datatype: P2PDataType): void {
