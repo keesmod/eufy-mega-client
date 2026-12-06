@@ -504,6 +504,17 @@ in place of the signal, to [observe the operation](#recording-operation-observat
 and its connection. `downloadRecording` also accepts `onFrameTiming`, see
 [recording download frame timing](#recording-download-frame-timing-0305).
 
+Each recording has `id`, `deviceId`, `stationId`, `start` and `end` in local
+time, `bytes`, `thumbnail` and, since 0.31.11, `ring`. `ring` is true when the
+HomeBase recorded the clip for a doorbell press: its row carries exactly the
+ring, missed ring or answered ring trigger type 8, 64 or 128. Any other value
+gives `false`. It needs no Eufy notification
+([ha-eufy-cam#400](https://github.com/keesmod/ha-eufy-cam/issues/400)). On the
+maintainer's HomeBase 3 both doorbell rings of one day carried 64 and every
+person or pet recording 4, see
+[ha-eufy-cam#354](https://github.com/keesmod/ha-eufy-cam/pull/354). 8 and 128
+and other owners and models are not yet confirmed on hardware.
+
 Recording IDs are opaque, bound to this client and expire after 15 minutes.
 Refresh the list when they expire. Device paths and cipher identifiers are never
 public API inputs. Queries widen beyond 100 rows through 500, 2,000 and 10,000.

@@ -2145,6 +2145,63 @@ test('a capped HomeBase 3 day pages through 10011 to a complete list with older 
   }
 });
 
+test('a recording is a doorbell ring when its row carries a ring trigger type (ha-eufy-cam#400)', async () => {
+  // Exactly 8 ring, 64 missed ring or 128 answered ring. The type is no set of flags,
+  // so 72 is not a ring. 4 marked person and pet recordings on the bench HomeBase 3.
+  const triggers = {
+    1: 64,
+    2: 8,
+    3: 128,
+    4: 72,
+    5: 4,
+    6: 1,
+    7: 0,
+    8: undefined,
+    9: '64',
+    10: 2 ** 32 + 8,
+    11: -64,
+    12: 64.5,
+    13: null,
+  };
+  const r = await rig('station');
+  try {
+    station380(
+      r,
+      day380(r, 13, (id) => ({ trigger_type: triggers[id] })),
+      { cap: 10000 },
+    );
+    const { value } = await listed(r, []);
+    assert.deepEqual(
+      value.recordings.map((recording) => [recording.start, recording.ring]),
+      descending(13).map((id) => [starts380([id])[0], id <= 3]),
+    );
+    r.released();
+  } finally {
+    await r.done();
+  }
+});
+
+test('a recording read through 10011 keeps its ring trigger (ha-eufy-cam#400)', async () => {
+  const r = await rig('station');
+  try {
+    // Record ID 1 lies outside the capped 10006 window of record IDs 130 to 31.
+    station380(
+      r,
+      day380(r, 130, (id) => ({ trigger_type: id === 1 || id === 100 ? 64 : 4 })),
+      { ack: (entry) => r.ack(entry, 0) },
+    );
+    const { value } = await listed(r, []);
+    assert.equal(value.recordings.length, 130);
+    assert.deepEqual(
+      value.recordings.filter((recording) => recording.ring).map((recording) => recording.start),
+      starts380([100, 1]),
+    );
+    r.released();
+  } finally {
+    await r.done();
+  }
+});
+
 test('a capped 10011 list keeps the camera filter and every check of the 10006 rows', async () => {
   // Each case on its own rig, because a failed list closes the owner's session.
   const cases = [
