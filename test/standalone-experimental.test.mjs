@@ -23,8 +23,8 @@ import { cloudFixture } from './fixtures/mega-cloud.mjs';
 // keesmod/eufy-mega-client#142, ha-eufy-cam#66: a standalone T84A1 behind the
 // experimentalStandalone opt-in. #142 as well: a standalone T8424 since 0.30.2. ha-eufy-cam#152: a standalone T8410 behind the same
 // opt-in. ha-eufy-cam#168: a standalone T8410C as well. ha-eufy-cam#319: a standalone
-// T8419 since 0.31.6. ha-eufy-cam#352: a standalone T8400 since 0.31.8. All rows and
-// observations are synthetic.
+// T8419 since 0.31.6. ha-eufy-cam#352: a standalone T8400 since 0.31.8. ha-eufy-cam#403: a
+// standalone T8W11C since 0.31.11. All rows and observations are synthetic.
 const complete = { did: true, license: true, adminUser: true, lanAddress: true };
 const wallLight = (extra = {}) => ({
   category: 'eufy_security',
@@ -78,6 +78,19 @@ const indoorC210 = (extra = {}) =>
     params: [{ param_type: 1176, param_value: '192.168.1.45' }],
     ...extra,
   });
+// ha-eufy-cam#403: a standalone Indoor Cam C220 with the type and camera firmware of the public
+// standalone report. Type 10010 is reported under a HomeBase 3 and has its own live test below.
+const indoorC220 = (extra = {}) =>
+  indoorPanTilt({
+    device_sn: 'T8W11C_FIXTURE',
+    device_model: 'T8W11C',
+    device_type: 10008,
+    device_name: 'Synthetic Indoor Cam C220',
+    main_sw_version: '4.0.9.4',
+    p2p_did: 'SYNTHETIC-000008-ABCDE',
+    params: [{ param_type: 1176, param_value: '192.168.1.47' }],
+    ...extra,
+  });
 // ha-eufy-cam#352: a standalone Indoor Cam 2K. The issue gives no inventory row or firmware.
 const indoorCam2K = (extra = {}) =>
   indoorPanTilt({
@@ -108,8 +121,8 @@ const floodlight2K = (extra = {}) => ({
   ...extra,
 });
 // The live start of the vendored branch each Indoor type selects without a HomeBase. The
-// public key modulus is synthetic. Types 30 and 31 take the generic Indoor branch, type 10009
-// the S350-family branch with msg_id 86.
+// public key modulus is synthetic. Types 30 and 31 take the generic Indoor branch, types 10008,
+// 10009 and 10010 the S350-family branch with msg_id 86.
 const genericIndoorStart = (codec) => ({
   commandType: 1000,
   data: { account_id: 'synthetic-admin', encryptkey: 'abcd', streamtype: codec },
@@ -132,6 +145,7 @@ const indoorCams = [
   ['T8410', indoorPanTilt, 31, genericIndoorStart],
   ['T8410C', indoorPanTilt2K, 31, genericIndoorStart],
   ['T8419', indoorC210, 10009, s350Start],
+  ['T8W11C', indoorC220, 10008, s350Start],
 ];
 // The admitted profiles. Model-independent tests run for each of them.
 const admitted = [['T84A1', wallLight], ...indoorCams, ['T8424', floodlight2K]];
@@ -217,11 +231,11 @@ async function fixture(t, rows, options, check, transportOptions) {
   }
 }
 
-test('only the T8400, T8410, T8410C, T8419, T84A1 and T8424 profiles allow the experimental standalone route', () => {
+test('only the T8400, T8410, T8410C, T8419, T8W11C, T84A1 and T8424 profiles allow the experimental standalone route', () => {
   const allowed = Object.entries(deviceProfiles)
     .filter(([, profile]) => profile.experimentalStandalone)
     .map(([model]) => model);
-  assert.deepEqual(allowed, ['T8400', 'T8410', 'T8410C', 'T8419', 'T84A1', 'T8424']);
+  assert.deepEqual(allowed, ['T8400', 'T8410', 'T8410C', 'T8419', 'T8W11C', 'T84A1', 'T8424']);
   for (const model of allowed) assert.equal(Object.isFrozen(deviceProfiles[model]), true, model);
   assert.deepEqual(deviceProfiles.T84A1.features, {
     snapshot: 'blocked',
@@ -237,9 +251,10 @@ test('only the T8400, T8410, T8410C, T8419, T84A1 and T8424 profiles allow the e
     assert.equal(deviceProfiles[model].experimentalStandalone, true, model);
     assert.equal(Object.isFrozen(deviceProfiles[model]), true, model);
   }
-  // The T8400, T8410, T8410C and T8419 keep their H3 media policy for a HomeBase owner.
+  // The T8400, T8410, T8410C, T8419 and T8W11C keep their H3 media policy for a HomeBase owner.
   for (const [model, , type] of indoorCams) {
-    assert.equal(deviceProfiles[model].type, type, model);
+    const { type: catalogue, reportedTypes = [] } = deviceProfiles[model];
+    assert.ok([catalogue, ...reportedTypes].includes(type), model);
     assert.deepEqual(deviceProfiles[model].features, {
       snapshot: 'h3',
       live: 'h3',
@@ -770,6 +785,65 @@ for (const [model, row, type, start] of indoorCams)
     }
   });
 
+// ha-eufy-cam#403: the C220 type 10010, reported under a HomeBase 3, takes the same S350-family
+// branch on the standalone route as type 10008 above.
+test('a real vendor station sends the standalone S350 live envelope for a T8W11C with type 10010', async () => {
+  const id = 'T8W11C_FIXTURE';
+  const transport = new DeviceTransport();
+  try {
+    const inventory = discover([indoorC220({ device_type: 10010, main_sw_version: '2.2.1.7' })], {
+      experimentalStandalone: true,
+    });
+    assert.deepEqual(inventory.result.issues, []);
+    await transport.load(inventory.raw, inventory);
+    const station = transport.stations.get(id);
+    const camera = transport.cameras.get(id);
+    assert.ok(station instanceof Station);
+    assert.equal(station.getDeviceType(), 10010);
+    assert.equal(station.isDeviceControlledByHomeBase(), false);
+    assert.equal(camera.constructor, IndoorCamera);
+    assert.equal(camera.getChannel(), 0);
+    for (const command of [
+      CommandName.StationDatabaseQueryLatestInfo,
+      CommandName.StationDownloadImage,
+    ])
+      assert.equal(station.hasCommand(command), true, command);
+    for (const command of [CommandName.DeviceStartLivestream, CommandName.DeviceStopLivestream])
+      assert.equal(camera.hasCommand(command), true, command);
+    assert.deepEqual(transport.cameraCapabilities(id).recordings, {
+      available: false,
+      status: 'unsupported',
+      reason: 'standalone_recordings_unverified',
+    });
+    const sent = [];
+    const session = station.p2pSession;
+    station.p2pSession = {
+      getRSAPrivateKey: () => ({ exportKey: () => ({ n: Buffer.from([0, 171, 205]) }) }),
+      isLiveStreaming: () => false,
+      sendCommandWithStringPayload: (command) => sent.push(command),
+      sendCommandWithInt: (command) => sent.push(command),
+    };
+    try {
+      for (const codec of [VideoCodec.H264, VideoCodec.H265]) {
+        station.startLivestream(camera, codec);
+        assert.equal(sent.length, 1);
+        const [command] = sent.splice(0);
+        assert.equal(command.commandType, CommandType.CMD_DOORBELL_SET_PAYLOAD);
+        assert.equal(command.channel, 0);
+        assert.deepEqual(JSON.parse(command.value), s350Start(codec));
+      }
+      station.stopLivestream(camera, true);
+      assert.deepEqual(sent, [
+        { commandType: CommandType.CMD_STOP_REALTIME_MEDIA, value: 0, channel: 0 },
+      ]);
+    } finally {
+      station.p2pSession = session;
+    }
+  } finally {
+    await transport.close();
+  }
+});
+
 test('an opted-in T8424 under an H3 parent stays unsupported_station and gets no station', async (t) => {
   const inventory = discover([homeBase, floodlight2K({ parent_sn: 'T8030_OWNER' })], {
     experimentalStandalone: true,
@@ -999,7 +1073,7 @@ for (const [model, row] of admitted)
         }
         assert.equal(processed, 0);
         // ha-eufy-cam#185: the event filter admits the native T84A1 detection only,
-        // for Detections. The T8400, T8410, T8410C, T8419 and T8424 stay refused.
+        // for Detections. The T8400, T8410, T8410C, T8419, T8W11C and T8424 stay refused.
         assert.equal(transport.filterPush(native, 'cloud'), model === 'T84A1');
         assert.equal(transport.filterPush(message, 'cloud'), false);
         assert.equal(transport.filterPush({ ...message, device_sn: '' }, 'cloud'), false);
@@ -1121,7 +1195,7 @@ for (const [model, row] of indoorCams)
   });
 
 // ha-eufy-cam#185: motion and person pushes of a standalone T84A1 become events.
-// Everything else, and every T8400, T8410, T8410C, T8419 and T8424 push, stays refused and
+// Everything else, and every T8400, T8410, T8410C, T8419, T8W11C and T8424 push, stays refused and
 // counted. No standalone push reaches the vendored handlers, issues a command or connects.
 const T84A1 = 'T84A1_FIXTURE';
 const zeroObservation = {
