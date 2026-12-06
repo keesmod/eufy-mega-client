@@ -682,8 +682,9 @@ pictures only has no history row, so one of the owner's cameras counts as
 | `otherDay`        | A valid start time on another day than the requested one. The list skips it                                                                                                                                                                                      |
 | `cipherId`        | A row with a cipher ID of any value, also 0 or `null`. A standalone owner refuses its download with `recording_cipher_unavailable`, before `standalone_recordings_unverified`. A probe creates no recording ID and counts the cipher ID of the 10017 history row |
 
-`transfer` covers a download from sending its download command until its media
-started or the operation ended. Each time counts from that command.
+`transfer` covers a download from the start of its `transfer` stage, which sends
+the download command, until its media started or the operation ended. Each time
+counts from that start.
 
 | Field            | Meaning                                                                                                                                                                                     |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -698,12 +699,17 @@ Some transfer readings. A `download_timeout` with `resultCode: null` got no
 command result within the transfer's 40 s. A command that the owner
 acknowledged without a result ends 30 s after the acknowledgement with -133 and
 `download_rejected`, so this owner acknowledged the command late or not at all.
+The elapsed time tells these apart. The session sends nothing while a command
+waits for its acknowledgement, the cancel after 40 s included. A timeout at
+about 40 s had its cancel answered, so the download command was acknowledged.
+One at about 45 s ended at the 5 s bound after the cancel without an answer.
 With `resultCode: 0` and `announcedMs: null` the owner accepted the command but
 did not announce the file. With an announcement and `startedMs: null` the file
 was announced but its media did not start for the camera.
 
 Every number is an integer. Times are bounded to one hour, counts of rows to
-10000, and codes are clamped to -999999 to 999999. The observation carries no
+10000, a storage type to 99 and an announced size to 4294967295, and codes are
+clamped to -999999 to 999999. The observation carries no
 serial, DID, path, name or address. The vendored P2P session reports a database
 reply it cannot dispatch with its inner command and result code only, never the
 payload.

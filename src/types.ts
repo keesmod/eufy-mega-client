@@ -730,9 +730,9 @@ export interface RecordingRowClasses {
   cipherId: number;
 }
 /**
- * What a download saw of its transfer, from sending the download command until
- * its media started or the operation ended. Every time counts from that command
- * and is 0 to 3600000 ms. Since 0.31.12.
+ * What a download saw of its transfer, from the start of its `transfer` stage,
+ * which sends the download command, until its media started or the operation
+ * ended. Every time counts from that start and is 0 to 3600000 ms. Since 0.31.12.
  */
 export interface RecordingTransferObservation {
   /**
@@ -797,10 +797,7 @@ export interface RecordingObservation {
   unhandledResultCode: number | null;
   /** A list or probe, once an answer with a row array arrived. Otherwise `null`. */
   rowClasses: RecordingRowClasses | null;
-  /**
-   * A download once it sent its download command, otherwise `null`. Since
-   * 0.31.12.
-   */
+  /** A download that reached the `transfer` stage, otherwise `null`. Since 0.31.12. */
   transfer: RecordingTransferObservation | null;
 }
 export interface RecordingOperationOptions {

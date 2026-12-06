@@ -2117,6 +2117,13 @@ A first frame between 20 and 40 s is therefore not the cause of the C220
 failures, or not the only one. The client closes the owner's session after
 every failed transfer, which accounts for the reconnects. The line could not
 show whether the HomeBase answered the download command or announced the file.
+Its timing narrows that. The session sends nothing while a command waits for
+its acknowledgement, the cancel after 40 s included. A failure at 40.3 s rather
+than about 45 s means that the cancel was answered and the download command
+acknowledged. Unless that acknowledgement came more than 10 s late, a command
+without a result would have ended 30 s after it as `download_rejected`. So the
+HomeBase most likely accepted the command with result 0 and sent no media. This
+is inferred from the timing, not observed.
 0.31.12-beta.2 adds that to the download observation, see the
 [recording operation observation](API.md#recording-operation-observation-0301).
 The type 10010 feature row below gains no H or P cells.

@@ -2834,3 +2834,44 @@ test('a HomeBase 3 download reports its result, announcement and start in order 
     await r.done();
   }
 });
+
+test('a HomeBase 3 download counts only its own command result, also a refusal (ha-eufy-cam#403)', async () => {
+  const r = await rig('station');
+  try {
+    // A download command for another camera that still waits for its result.
+    const stale = {
+      command: { commandType: CommandType.CMD_SET_PAYLOAD, channel: 2 },
+      customData: { command: { name: CommandName.DeviceStartDownload } },
+      json: { cmd: CommandType.CMD_DOWNLOAD_VIDEO },
+    };
+    r.respond((entry) => {
+      if (!isDownload(entry))
+        return r.reply(byDate([record(r.owner, r.camera, 1, { storage_type: 2 })]));
+      r.ack(stale, 0);
+      setImmediate(() => r.ack(entry, -104));
+    });
+    const [{ id }] = (await r.transport.recordings.list(r.owner, DAY)).recordings;
+    r.session.messageStates.set(999, {
+      sequence: 999,
+      commandType: CommandType.CMD_SET_PAYLOAD,
+      nestedCommandType: CommandType.CMD_DOWNLOAD_VIDEO,
+      channel: 2,
+      data: Buffer.alloc(0),
+      retries: 0,
+      acknowledged: true,
+      customData: stale.customData,
+    });
+    const observations = [];
+    const outcome = await settled(
+      r.transport.recordings.download(id, { onObservation: (o) => observations.push(o) }),
+    );
+    assert.deepEqual(outcome, { code: 'download_rejected', remoteCode: undefined });
+    const transfer = transferOf(only(observations));
+    assert.deepEqual([transfer.resultCode, transfer.storageType], [-104, 2]);
+    assert.ok(int(transfer.resultMs, 0, 3_600_000));
+    r.released();
+  } finally {
+    r.session.messageStates.delete(999);
+    await r.done();
+  }
+});

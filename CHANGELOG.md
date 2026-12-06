@@ -2,7 +2,7 @@
 
 ## 0.31.12 - Unreleased
 
-- A HomeBase 3 recording download that gets no media no longer blocks the recordings of other cameras until a restart ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), reported on hardware.
+- A HomeBase 3 recording download now waits for its first media up to the 40-second transfer limit instead of 20 seconds ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), reported on hardware to keep other cameras' recordings playing after a failed one.
 - A recording download observation now reports the storage type and what the HomeBase answered before the media started ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)).
 - Known problem: Indoor Cam C220 recordings on a HomeBase 3 still do not play ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)).
 
