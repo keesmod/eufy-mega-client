@@ -2,7 +2,7 @@
 
 ## 0.31.11 - Unreleased
 
-- Added `setEnabled`, `Device.enabled` and the `enable` capability, which switch a camera itself on or off and tell its state, for the `T8114-Z`, `T8160`, `T8214` and `T8425` on a HomeBase 3 and the `T8400` and `T8410` without a HomeBase ([ha-eufy-cam#396](https://github.com/keesmod/ha-eufy-cam/issues/396)), experimental, confirmed on hardware for the `T8160` only.
+- Added `setEnabled`, `Device.enabled` and the `enable` capability, which switch a camera itself on or off and tell its state, also after a change in the Eufy app within about a minute, for the `T8114-Z`, `T8160`, `T8214` and `T8425` on a HomeBase 3 and the `T8400` and `T8410` without a HomeBase ([ha-eufy-cam#396](https://github.com/keesmod/ha-eufy-cam/issues/396)), experimental, switching confirmed on hardware for the `T8160` only.
 - Added `Recording.ring`, which tells that a doorbell press started the recording, from the HomeBase's own row ([ha-eufy-cam#400](https://github.com/keesmod/ha-eufy-cam/issues/400)), not yet confirmed on hardware.
 
 Upgrade: no changes needed. Rollback: 0.31.10.

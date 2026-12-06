@@ -1084,6 +1084,9 @@ test('an open HomeBase session with accessories asks for device information ever
         command.channel === Station.CHANNEL,
     ).length;
   const r = await rig();
+  // ha-eufy-cam#396: without camera switch owners, so the T8214 leaves the HomeBase
+  // to this round. The switch round and its overlap are tested in enable.test.mjs.
+  r.transport.enableOwners = () => new Set();
   try {
     r.cameraInfo([param(CHANNELS[KEYPAD], 1655, '2')]);
     r.events.length = 0;
@@ -1127,6 +1130,7 @@ test('an open HomeBase session with accessories asks for device information ever
   assert.equal(requests(r), 2);
   // A HomeBase without accessories gets no extra requests.
   const plain = await rig(withoutAccessories(reportedInventory()));
+  plain.transport.enableOwners = () => new Set();
   try {
     t.mock.timers.tick(300_000);
     assert.equal(requests(plain), 0);

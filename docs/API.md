@@ -1040,8 +1040,9 @@ exactly one camera, a light camera, also sets its `Device.light`, see
 A parameter reads as on for 1 or true and as off for 0 or false. On the `data`
 route the session already reads the first byte as on when it is 1 and as off
 otherwise, so `other` stays 0 there. The client requests the device information
-when a session opens, when it reads the guard mode and in the accessory round.
-A `camera_info` count therefore shows that a reply carried the parameter, not
+when a session opens, when it reads the guard mode, in the accessory round and,
+since 0.31.11-beta.2, every minute for an owner with a camera on its
+[camera switch](#camera-switch-03111) route. A `camera_info` count therefore shows that a reply carried the parameter, not
 that the light changed.
 
 On 2026-12-05 a user reported that a T8425's `Device.light` follows a change
@@ -1179,11 +1180,18 @@ Anything else is unknown too. Whichever of these comes last sets it:
 
 Before either, the parameter of the camera's cloud inventory row gives the
 state. Discovery rows, from `discoverDevices` and `listDevices`, carry that
-cloud value too. A HomeBase 3 sends no report of its own after a switch. Its
-device information carries the parameter for every camera on every reply,
-also without a change, and the client requests it when a session opens, when it
-reads the guard mode and in the accessory round. A change made in the Eufy app
-therefore shows with the next reply. A rejected or refused command leaves the
+cloud value too. A HomeBase 3 sends no report of its own after a switch, also
+not to its other sessions when another client, such as the Eufy app, switches
+the camera. Its device information carries the parameter for every camera on
+every reply, also without a change. The client requests it when a session
+opens, when it reads the guard mode and in the accessory round. Since
+0.31.11-beta.2 it also requests it every 60 seconds on each open session of a
+connection owner with a camera on its camera switch route, except while a
+command, a recording operation, or a live start or stream on that session holds
+it. On the bench a HomeBase 3 answered within 0.1 s, which suggests that it
+answers from its own state without waking a camera, see the
+[model matrix](MODEL_MATRIX.md#t8160-camera-switch-2026-12-06). A change made in the Eufy app should therefore show
+within about a minute. That is not yet confirmed on hardware. A rejected or refused command leaves the
 state. A reply whose parameter reads as neither on nor off makes it `null`,
 because the camera may have changed in a form the client cannot read. A reply
 on a channel that two cameras of one owner share sets neither of them, as for
@@ -1704,6 +1712,8 @@ doorbell chime T8026. They are read-only and not yet confirmed on hardware.
 - Since 0.31.3 an open session of a HomeBase with an admitted accessory reads
   the HomeBase's device information about every 5 minutes, skipped while that
   session is busy, so a keypad's charging state follows while it stays open.
+  Since 0.31.11-beta.2 that is every minute when the HomeBase also has a camera
+  on its [camera switch](#camera-switch-03111) route.
 
 See [HomeBase accessories](ACCESSORIES.md) for admission, delivery and the
 observation keys.

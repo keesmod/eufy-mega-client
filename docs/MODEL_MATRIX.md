@@ -1898,8 +1898,9 @@ On 2026-12-06 a bounded probe on the maintainer bench sent the vendored
 HomeBase 3 `T8030` on firmware 3.8.9.4, through the bridge app's own stored
 session while the app was stopped. The HomeBase accepted off with result 0
 after 0.8 s and on after 3.2 s. It sent no report of its own after either
-command. Its device information reply 15 s after each command showed parameter
-1035 as 1 after off and 0 after on, and the cloud inventory showed the same
+command. Its device information reply 15 s after each command, which arrived
+within 0.1 s of the request and carried the values of all four cameras, showed
+parameter 1035 as 1 after off and 0 after on, and the cloud inventory showed the same
 within 6 s. The device status parameter 1131 stayed 1, online, while the camera
 was off. The three other cameras of that HomeBase kept 1035 at 0. The camera
 was on again at the end. This confirms the command, its result and the reported
@@ -1921,6 +1922,28 @@ error for the integration. The camera was on again at the end. This confirms
 `setEnabled` and the accepted state through the bridge and Home Assistant for
 this camera and firmware. A report of a change made in the Eufy app was not
 part of the test.
+
+## Reported camera switch, 2026-12-06
+
+On 2026-12-06 the [reporter of Camera-396][396-result] wrote that switching in
+Home Assistant turns the cameras on and off in the Eufy app, and that switching
+in the Eufy app does not change the switch in Home Assistant. Integration
+0.8.65-beta.1 with bridge 0.8.56-beta.1 and client 0.31.11-beta.1 was the only
+build with the switch, inferred because the reply names no version. The reply
+names no models, so switching from Home Assistant is recorded as reported
+working for the household's cameras without a per-model result. Firmware was
+not given. This is a reported result, not independently reproduced.
+
+A bounded bench probe the same day, on the HomeBase 3 of the
+[T8160 camera switch](#t8160-camera-switch-2026-12-06), kept one session open
+while a second session switched a `T8160` off and on. Both commands were
+accepted. The open session received no message at all in the 25 s after each,
+and the client's `Device.enabled` stayed on. A HomeBase 3 therefore reports a
+switch made elsewhere only in its next device information. Client
+0.31.11-beta.2 asks for it every 60 seconds, see
+[camera state](API.md#camera-state-03111).
+
+[396-result]: https://github.com/keesmod/ha-eufy-cam/issues/396#issuecomment-7457692831
 
 ## Integrated camera software evidence, 0.12.0
 

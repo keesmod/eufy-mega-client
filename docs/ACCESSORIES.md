@@ -68,7 +68,8 @@ the HomeBase session last closed. A `cloud` value is never live.
 State comes from the HomeBase's own local session and from the account's push
 notifications. Beyond the existing discovery, the client's only request for
 accessories is the device information below, which it repeats about every 5
-minutes since 0.31.3. It does not refresh the cloud after a notification, which
+minutes since 0.31.3, and every minute since 0.31.11-beta.2 on a HomeBase that
+also has a camera on its camera switch route (ha-eufy-cam#396). It does not refresh the cloud after a notification, which
 the upstream library does through legacy routes.
 
 1. P2P hub notify update (1829). The vendored session now passes on the
@@ -82,7 +83,10 @@ the upstream library does through legacy routes.
    requests after every connect. Since 0.31.3 it requests it again about every
    5 minutes while the session of a HomeBase with an admitted accessory is open.
    A round is skipped while that session runs a live stream, a recording
-   operation or a command, and the next round follows 5 minutes later. Each
+   operation or a command, and the next round follows 5 minutes later. Since
+   0.31.11-beta.2 a HomeBase that also has a camera on its
+   [camera switch](API.md#camera-switch-03111) route gets the camera switch
+   round instead, every minute with the same skips. Each
    reply also refreshes that HomeBase's guard mode and camera values and adds
    to the `camera_info` count. The vendored Station maps only devices in the
    station wire, which reaches the keypad. Since 0.31.1 the Station also passes
