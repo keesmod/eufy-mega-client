@@ -48,6 +48,17 @@ export async function renderDeviceProfiles(text) {
         'owner admission above. See [API.md](API.md#floodlight-light-0319).',
       ]),
     ...Object.entries(deviceProfiles)
+      .filter(([, profile]) => profile.enable)
+      .flatMap(([model, profile]) => [
+        '',
+        profile.enable === 'h3'
+          ? `${model} also offers an experimental camera switch, on and off, only with the H3 media`
+          : `${model} also offers an experimental camera switch, on and off, only on the experimental`,
+        profile.enable === 'h3'
+          ? 'owner admission above. See [API.md](API.md#camera-switch-03111).'
+          : 'standalone route. See [API.md](API.md#camera-switch-03111).',
+      ]),
+    ...Object.entries(deviceProfiles)
       .filter(([, profile]) => profile.selfNamedPushes)
       .flatMap(([model]) => [
         '',

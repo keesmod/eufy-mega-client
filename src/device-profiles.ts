@@ -1,6 +1,6 @@
 import type { AccessoryCategory, WireDevice } from './types.js';
 
-// Explicit, so an optional capability such as presets or the light never enters MediaPolicy.
+// Explicit, so an optional capability such as presets, the light or the camera switch never enters MediaPolicy.
 export type CameraMediaFeature = 'snapshot' | 'live' | 'recordings';
 export type MediaAdmission = 'established' | 'h3' | 'blocked';
 export type MediaPolicy = Readonly<Record<CameraMediaFeature, MediaAdmission>>;
@@ -32,6 +32,9 @@ export interface DeviceProfile {
   readonly presets?: true;
   // ha-eufy-cam#360: switches the floodlight light on or off, only under an admitted HomeBase 3.
   readonly light?: true;
+  // ha-eufy-cam#396: switches the camera itself on or off, only on this route: under an
+  // admitted HomeBase 3 or on the experimental standalone route.
+  readonly enable?: 'h3' | 'standalone';
   // ha-eufy-cam#283: a push that names the camera as its own station belongs to its HomeBase 3.
   readonly selfNamedPushes?: true;
 }
@@ -78,11 +81,15 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8400: Object.freeze({
     ...camera(30, 'indoor', 'h3-or-standalone', h3Media),
     experimentalStandalone: true,
+    // ha-eufy-cam#396: the camera switch on the standalone route only.
+    enable: 'standalone',
   }),
   // ha-eufy-cam#152: standalone T8410 behind experimentalStandalone. H3 media is unchanged.
   T8410: Object.freeze({
     ...camera(31, 'indoor', 'h3-or-standalone', h3Media),
     experimentalStandalone: true,
+    // ha-eufy-cam#396: the camera switch on the standalone route only.
+    enable: 'standalone',
   }),
   // ha-eufy-cam#149, 2026-10-12: public evidence of T8410C/type 31 under a HomeBase 3.
   // ha-eufy-cam#168: standalone T8410C behind experimentalStandalone. H3 media is unchanged.
@@ -129,7 +136,8 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   'T8113-V': camera(8, 'eufycam', 'h3', h3Media),
   T8114: camera(9, 'eufycam', 'h3', h3Media),
   // ha-eufy-cam#352: an eufyCam 2 reported as T8114-Z/9 under a HomeBase 3. Only this exact model.
-  'T8114-Z': camera(9, 'eufycam', 'h3', h3Media),
+  // ha-eufy-cam#396: with the camera switch under an admitted HomeBase 3.
+  'T8114-Z': Object.freeze({ ...camera(9, 'eufycam', 'h3', h3Media), enable: 'h3' }),
   T8140: camera(14, 'eufycam', 'h3', h3Media),
   // ha-eufy-cam#327: eufyCam 2 Pro cameras reported as T8140-Z/14 under a T8030. Only this exact model.
   'T8140-Z': camera(14, 'eufycam', 'h3', h3Media),
@@ -138,7 +146,8 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8162: camera(26, 'eufycam', 'h3', h3Media),
   T8144: camera(49, 'eufycam', 'h3', h3Media),
   T8172: camera(89, 'eufycam', 'h3', h3Media),
-  T8160: camera(19, 'eufycam', 'h3', establishedMedia),
+  // ha-eufy-cam#396: with the camera switch under an admitted HomeBase 3.
+  T8160: Object.freeze({ ...camera(19, 'eufycam', 'h3', establishedMedia), enable: 'h3' }),
   // ha-eufy-cam#149: T8160-C/type 19 under a T8030, reported on 2026-10-09. H3 media only.
   'T8160-C': camera(19, 'eufycam', 'h3', h3Media),
   T8200: camera(5, 'wired-doorbell', 'standalone', blockedMedia),
@@ -149,7 +158,8 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8210: camera(7, 'battery-doorbell', 'h3', h3Media),
   T8210C: camera(7, 'battery-doorbell', 'h3', h3Media),
   T8213: camera(91, 'battery-doorbell', 'h3', establishedMedia),
-  T8214: camera(94, 'battery-doorbell', 'h3', h3Media),
+  // ha-eufy-cam#396: with the camera switch under an admitted HomeBase 3.
+  T8214: Object.freeze({ ...camera(94, 'battery-doorbell', 'h3', h3Media), enable: 'h3' }),
   // ha-eufy-cam#40: an inventory reports a C30 with the C31 type. Only this exact pair.
   T8224: camera(95, 'battery-doorbell', 'h3', h3Media, [96]),
   T8223: camera(96, 'battery-doorbell', 'h3', h3Media),
@@ -181,7 +191,12 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   }),
   T81A0: camera(10005, 'walllight', 'h3-or-standalone', h3Media),
   // ha-eufy-cam#360: the light switch for the exact T8425 under an admitted HomeBase 3.
-  T8425: Object.freeze({ ...camera(47, 'floodlight', 'h3-or-standalone', h3Media), light: true }),
+  // ha-eufy-cam#396: and the camera switch there.
+  T8425: Object.freeze({
+    ...camera(47, 'floodlight', 'h3-or-standalone', h3Media),
+    light: true,
+    enable: 'h3',
+  }),
   T8426: camera(87, 'floodlight', 'h3-or-standalone', h3Media),
   // ha-eufy-cam#129: a T8424 stays its own station when HomeBase 3 stores its video.
   // keesmod/eufy-mega-client#142: standalone T8424 behind experimentalStandalone.

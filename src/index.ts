@@ -11,6 +11,7 @@ export type {
   CameraMediaCapability,
   PresetMoveResult,
   LightSwitchResult,
+  EnableSwitchResult,
   LightReportRoute,
   LightReportTarget,
   LightReportCounts,

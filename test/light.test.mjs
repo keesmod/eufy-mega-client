@@ -354,6 +354,7 @@ function transport({
     getSerial: () => 'CAM',
     getStationSerial: () => HB,
     getChannel: () => 2,
+    getRawProperty: () => undefined,
     destroy() {},
     removeAllListeners() {},
   });
@@ -733,6 +734,7 @@ test('light reports are counted by route, target, value and channel, and set onl
       getSerial: () => 'OTHER',
       getStationSerial: () => HB,
       getChannel: () => 3,
+      getRawProperty: () => undefined,
       destroy() {},
       removeAllListeners() {},
     });
@@ -991,6 +993,7 @@ test('only a light message or hub notify after the send outlasts an unconfirmed 
       getSerial: () => 'CAM2',
       getStationSerial: () => HB,
       getChannel: () => 3,
+      getRawProperty: () => undefined,
       destroy() {},
       removeAllListeners() {},
     });
@@ -1022,6 +1025,7 @@ test('a report on a channel that two cameras share sets no state (ha-eufy-cam#38
       getSerial: () => 'CAM2',
       getStationSerial: () => HB,
       getChannel: () => 2,
+      getRawProperty: () => undefined,
       destroy() {},
       removeAllListeners() {},
     });

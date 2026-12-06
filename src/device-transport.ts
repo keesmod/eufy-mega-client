@@ -1,4 +1,9 @@
-import { hasCameraLight, hasCameraMedia, hasCameraPresets } from './camera-media.js';
+import {
+  hasCameraEnable,
+  hasCameraLight,
+  hasCameraMedia,
+  hasCameraPresets,
+} from './camera-media.js';
 import { exactDeviceProfile, type CameraMediaFeature } from './device-profiles.js';
 import { observedDeviceState, observedInteger } from './device-state.js';
 import {
@@ -24,6 +29,7 @@ import type { ParamReport } from './vendor/p2p/param-report.js';
 import { CusPushEvent } from './vendor/push/types.js';
 import { movePreset } from './preset.js';
 import { switchLight } from './light.js';
+import { enabledValue, enableParameters, switchEnabled, type EnableRoute } from './enable.js';
 import { LightReportCounter, lightValue } from './light-reports.js';
 import { awaitEvent } from './operations.js';
 import { EventEmitter } from 'node:events';
@@ -82,6 +88,7 @@ import {
   type UnroutedPushReason,
   type PresetMoveResult,
   type LightSwitchResult,
+  type EnableSwitchResult,
   type LightReportObservation,
   type LightReportRoute,
   type LightReportTarget,
@@ -209,6 +216,13 @@ export class DeviceTransport extends EventEmitter {
    */
   private readonly lightReportedAt = new Map<string, number>();
   private lightSequence = 0;
+  /**
+   * ha-eufy-cam#396: the enabled state per camera with the camera switch, the
+   * last device information report of its enabled parameter or accepted
+   * command, null after a command without a result. Absent until either, when
+   * the camera's own parameter from the cloud inventory tells.
+   */
+  private readonly enables = new Map<string, boolean | null>();
   private lives = new Map<string, ActiveLive>();
   /** Primary-session live starts in progress, station id to camera channel. */
   private starting = new Map<string, number>();
@@ -386,6 +400,7 @@ export class DeviceTransport extends EventEmitter {
         this.eventCounts.delete(id);
         this.lights.delete(id);
         this.lightReportedAt.delete(id);
+        this.enables.delete(id);
       }
     for (const [id, station] of this.stations)
       if (changed(id)) {
@@ -526,7 +541,39 @@ export class DeviceTransport extends EventEmitter {
       hardware: typeof raw.main_hw_version === 'string' ? raw.main_hw_version : null,
       ...observedDeviceState(raw, camera ? (key) => camera.getRawProperty(key) : undefined),
       ...(exactDeviceProfile(raw)?.light === true ? { light: this.lights.get(id) ?? null } : {}),
+      ...(exactDeviceProfile(raw)?.enable ? { enabled: this.enabledState(id) } : {}),
     };
+  }
+  /**
+   * ha-eufy-cam#396: the camera switch route of the camera's exact profile, when
+   * the camera is on that route: the experimental standalone route, or a
+   * connection owner of its own HomeBase.
+   */
+  private enableRoute(id: string): EnableRoute | undefined {
+    const raw = this.raw.get(id);
+    const route = raw && exactDeviceProfile(raw)?.enable;
+    if (!route) return undefined;
+    return (route === 'standalone') === this.standalone.has(id) ? route : undefined;
+  }
+  /** ha-eufy-cam#396: see `enables`. Null on a route without the camera switch. */
+  private enabledState(id: string): boolean | null {
+    const route = this.enableRoute(id);
+    if (!route) return null;
+    if (this.enables.has(id)) return this.enables.get(id)!;
+    return enabledValue(route, this.cameras.get(id)?.getRawProperty(enableParameters[route]));
+  }
+  /** ha-eufy-cam#396: sets a camera's enabled state and emits its device row on a change. */
+  private enableState(id: string, enabled: boolean | null): void {
+    const before = this.enabledState(id);
+    this.enables.set(id, enabled);
+    if (before === enabled) return;
+    let device: Device;
+    try {
+      device = this.device(id);
+    } catch {
+      return;
+    }
+    this.emit('device', device);
   }
   state(id: string): StationState {
     const station = this.station(id);
@@ -741,6 +788,22 @@ export class DeviceTransport extends EventEmitter {
       throw new EufyError('operation_outside_hardware_scope');
     return camera;
   }
+  /**
+   * ha-eufy-cam#396: an admitted camera switch profile on its own route: an
+   * admitted T8114-Z, T8160, T8214 or T8425 under a HomeBase 3, or a T8400 or
+   * T8410 on the experimental standalone route.
+   */
+  private enableCamera(id: string): ProtocolDevice {
+    const camera = this.camera(id);
+    const raw = this.raw.get(id);
+    const route = this.enableRoute(id);
+    if (
+      route === undefined ||
+      (route === 'h3' && !hasCameraEnable(raw, this.raw.get(this.ownerOf(raw) ?? '')))
+    )
+      throw new EufyError('operation_outside_hardware_scope');
+    return camera;
+  }
   cameraCapabilities(id: string): import('./types.js').CameraCapabilities {
     const capability = (camera: () => ProtocolDevice) => {
       let reason: string | null = null;
@@ -762,6 +825,7 @@ export class DeviceTransport extends EventEmitter {
       recordings: media('recordings'),
       presets: capability(() => this.presetCamera(id)),
       light: capability(() => this.lightCamera(id)),
+      enable: capability(() => this.enableCamera(id)),
     };
   }
   supportsEvent(id: string, type: string): boolean {
@@ -986,9 +1050,11 @@ export class DeviceTransport extends EventEmitter {
     station.on('raw device property changed', (serial, params) => {
       if (this.accessories.has(serial)) return this.deviceParams(id, serial, params);
       const camera = this.cameras.get(serial);
-      if (camera?.getStationSerial() === id)
+      if (camera?.getStationSerial() === id) {
         for (const [type, p] of Object.entries(params))
           camera.updateRawProperty(Number(type), p.value, p.source);
+        this.reportEnabled(serial, params);
+      }
     });
     station.on('runtime state', (_s, channel, battery) => {
       const camera = [...this.cameras.values()].find(
@@ -1225,6 +1291,20 @@ export class DeviceTransport extends EventEmitter {
       return;
     }
     this.emit('device', device);
+  }
+  /**
+   * ha-eufy-cam#396: the enabled parameter of a camera with the camera switch
+   * in its connection owner's device information. Every reply carries it, also
+   * without a change, so a change made elsewhere shows with the next reply. A
+   * value that reads as neither on nor off changes nothing.
+   */
+  private reportEnabled(id: string, params: RawValues): void {
+    const route = this.enableRoute(id);
+    if (!route) return;
+    const param = params[enableParameters[route]];
+    if (param?.source !== 'p2p') return;
+    const enabled = enabledValue(route, param.value);
+    if (enabled !== null) this.enableState(id, enabled);
   }
   /** ha-eufy-cam#360: synchronous, no I/O. Counts since this transport was created. */
   lightReportStatus(): LightReportObservation {
@@ -2212,6 +2292,53 @@ export class DeviceTransport extends EventEmitter {
           // The light may have switched (ha-eufy-cam#388). An unsolicited report
           // since the send is newer than this outcome and stays, else the next one tells.
           if ((this.lightReportedAt.get(id) ?? 0) <= reported) this.lightState(id, null);
+          // No result arrived for this command. Closing drops any queued or
+          // repeated copy, so an older command never lands after a newer one.
+          if (error.remoteCode === undefined) await station.close();
+        }
+        throw error;
+      }
+    } finally {
+      this.commands.delete(stationId);
+    }
+  }
+  /**
+   * ha-eufy-cam#396: one camera switch command on the primary session of the
+   * camera's connection owner, refused rather than queued while that owner is
+   * busy. Never retried. The result is acceptance, never proof of the camera's
+   * state. An accepted command sets the camera's assumed enabled state, and a
+   * command without a result makes it unknown until the next report.
+   */
+  async setEnabled(
+    id: string,
+    enabled: boolean,
+    signal?: AbortSignal,
+  ): Promise<EnableSwitchResult> {
+    const camera = this.enableCamera(id);
+    if (typeof enabled !== 'boolean') throw new EufyError('invalid_enable_value');
+    const stationId = camera.getStationSerial(),
+      station = this.station(stationId);
+    // The preset rule. Streams on extra sessions leave the primary session free.
+    if (
+      this.commands.has(stationId) ||
+      this.lives.has(stationId) ||
+      this.starting.has(stationId) ||
+      this.recordings.busy(stationId)
+    )
+      throw new EufyError('station_busy');
+    const abort = AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]);
+    this.commands.add(stationId);
+    try {
+      // connect() closes its own failed attempt. connection_busy leaves the other attempt alone.
+      await this.connect(stationId, abort);
+      try {
+        const elapsedMs = await switchEnabled(station, camera, enabled, abort);
+        this.enableState(id, enabled);
+        return { enabled, elapsedMs };
+      } catch (error) {
+        if (error instanceof EufyError && error.code === 'enable_switch_unconfirmed') {
+          // The camera may have switched. The next device information tells.
+          this.enableState(id, null);
           // No result arrived for this command. Closing drops any queued or
           // repeated copy, so an older command never lands after a newer one.
           if (error.remoteCode === undefined) await station.close();

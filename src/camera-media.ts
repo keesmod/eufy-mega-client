@@ -36,6 +36,19 @@ export function hasCameraLight(camera: WireDevice | undefined, owner?: WireDevic
   );
 }
 
+/**
+ * ha-eufy-cam#396: an exact camera switch profile for the HomeBase 3 route,
+ * under the same HomeBase 3 owner admission. The standalone route is decided
+ * by the device transport, which knows the camera's actual route.
+ */
+export function hasCameraEnable(camera: WireDevice | undefined, owner?: WireDevice): boolean {
+  return (
+    camera !== undefined &&
+    exactDeviceProfile(camera)?.enable === 'h3' &&
+    admittedH3Owner(camera, owner)
+  );
+}
+
 /** The exact camera under its actual T8030 parent with admitted owner firmware. */
 function admittedH3Owner(camera: WireDevice, owner?: WireDevice): boolean {
   if (

@@ -48,6 +48,24 @@ test('ha-eufy-cam#360: only T8425 offers the light switch', () => {
   assert.equal(Object.isFrozen(deviceProfiles.T8425), true);
 });
 
+test('ha-eufy-cam#396: only six exact models offer the camera switch, each on one route', () => {
+  const routes = {
+    'T8114-Z': 'h3',
+    T8160: 'h3',
+    T8214: 'h3',
+    T8425: 'h3',
+    T8400: 'standalone',
+    T8410: 'standalone',
+  };
+  for (const [model, profile] of Object.entries(deviceProfiles)) {
+    assert.equal(profile.enable, routes[model], model);
+    if (routes[model]) assert.equal(Object.isFrozen(profile), true, model);
+  }
+  // The standalone route needs the experimental standalone admission of the same profile.
+  for (const model of ['T8400', 'T8410'])
+    assert.equal(deviceProfiles[model].experimentalStandalone, true, model);
+});
+
 test('only T8224 admits a reported type, and only for that exact pair', () => {
   for (const [model, profile] of Object.entries(deviceProfiles))
     if (model !== 'T8224') assert.equal(profile.reportedTypes, undefined, model);
@@ -391,9 +409,12 @@ test('T8140-Z carries the exact T8140 policy and actual H3 owner', () => {
 // test uses the synthetic camera and owner firmware of the shared media fixtures.
 test('T8114-Z carries the exact T8114 policy and actual H3 owner', () => {
   const profile = deviceProfiles['T8114-Z'];
-  assert.deepEqual({ ...profile }, { ...deviceProfiles.T8114 });
+  // ha-eufy-cam#396: the camera switch is the only difference.
+  const { enable, ...policy } = profile;
+  assert.equal(enable, 'h3');
+  assert.deepEqual(policy, { ...deviceProfiles.T8114 });
   assert.deepEqual(
-    { ...profile, features: { ...profile?.features } },
+    { ...policy, features: { ...policy.features } },
     { type: 9, kind: 'camera', family: 'eufycam', topology: 'h3', features: h3Policy },
   );
   assert.equal(exactDeviceProfile({ device_model: 'T8114-Z', device_type: 9 }), profile);
@@ -608,8 +629,9 @@ test('T8215 admits only the reported Video Doorbell S4 pair, with media commands
 // firmware, so every row here is synthetic.
 test('T8400 keeps its H3 policy and admits only the exact pair to the standalone opt-in', () => {
   const profile = deviceProfiles.T8400;
-  const { experimentalStandalone, ...h3 } = profile;
+  const { experimentalStandalone, enable, ...h3 } = profile;
   assert.equal(experimentalStandalone, true);
+  assert.equal(enable, 'standalone');
   assert.equal(profile.standaloneEvents, undefined);
   assert.equal(Object.isFrozen(profile), true);
   assert.deepEqual(
@@ -712,8 +734,10 @@ test('T8410C has the T8410 H3 policy and its experimental standalone flag', () =
   // T8410 carries the experimentalStandalone flag since 0.29.1 (ha-eufy-cam#152), T8410C since
   // 0.30.0 (ha-eufy-cam#168). The rest of both profiles is the same H3 policy.
   for (const model of ['T8410', 'T8410C']) {
-    const { experimentalStandalone, ...h3 } = deviceProfiles[model];
+    const { experimentalStandalone, enable, ...h3 } = deviceProfiles[model];
     assert.equal(experimentalStandalone, true, model);
+    // ha-eufy-cam#396: only the T8410 has the camera switch.
+    assert.equal(enable, model === 'T8410' ? 'standalone' : undefined, model);
     assert.equal(Object.isFrozen(deviceProfiles[model]), true, model);
     assert.deepEqual({ ...h3, features: { ...h3.features } }, { ...indoor, features: h3Policy });
   }
@@ -1176,6 +1200,11 @@ test('capabilities preserve individual feature failures and operation policy sel
         status: 'unsupported',
         reason: 'operation_outside_hardware_scope',
       },
+      enable: {
+        available: false,
+        status: 'unsupported',
+        reason: 'operation_outside_hardware_scope',
+      },
     });
     await assert.rejects(f.transport.startLive(f.camera.device_sn), {
       code: 'camera_media_unverified',
@@ -1205,6 +1234,7 @@ test('capabilities preserve individual feature failures and operation policy sel
         'invalid_connection_credentials',
         'invalid_connection_credentials',
         'camera_media_unverified',
+        'operation_outside_hardware_scope',
         'operation_outside_hardware_scope',
         'operation_outside_hardware_scope',
       ],

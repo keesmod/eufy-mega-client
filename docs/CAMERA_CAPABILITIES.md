@@ -42,6 +42,19 @@ field as unavailable. An available `light` means the client can send the
 command, not that the light's state is known. Since 0.31.10 that state is
 `Device.light`, see [light state](API.md#light-state-03110).
 
+Since 0.31.11 the result also has an optional `enable` field for
+[ha-eufy-cam#396](https://github.com/keesmod/ha-eufy-cam/issues/396). This
+client always sets it. It is available only for the exact `T8114-Z`, `T8160`,
+`T8214` and `T8425` under an admitted HomeBase 3 and for the exact `T8400` and
+`T8410` on the experimental standalone route, see
+[camera switch](API.md#camera-switch-03111). Every other camera reports
+`{ available: false, status: 'unsupported', reason:
+'operation_outside_hardware_scope' }`, or an earlier failure such as
+`unknown_camera` as its reason. Older clients omit the field. Treat a missing
+field as unavailable. An available `enable` means the client can send the
+command. The camera's state is `Device.enabled`, see
+[camera state](API.md#camera-state-03111).
+
 An available operation has status `experimental` and reason null. This describes
 software admission, not reachability, idle ownership, fresh imagery or physical
 support. Runtime operations still enforce authentication, concurrency, connection,
