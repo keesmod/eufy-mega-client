@@ -700,8 +700,8 @@ counts from that start.
 | `staleDatagrams`    | BINARY datagrams dropped because their sequence number counted as already processed                                                                                                         |
 | `queuedDatagrams`   | The largest number of BINARY datagrams that waited for an earlier sequence number                                                                                                           |
 | `idleDatagrams`     | BINARY datagrams in sequence order that arrived while the session did not count the transfer as streaming                                                                                   |
-| `unframedDatagrams` | BINARY data without a message header that the parser discarded                                                                                                                              |
-| `messageHeaders`    | BINARY message headers the parser read. One above `binaryMessages` is a message that never completed                                                                                        |
+| `unframedDatagrams` | BINARY data that did not start with a message header, discarded by the parser                                                                                                               |
+| `messageHeaders`    | BINARY message headers the parser read. Each above `binaryMessages` had not completed when the counts ended                                                                                 |
 | `binaryMessages`    | Complete BINARY messages that reached media handling                                                                                                                                        |
 | `videoFrames`       | BINARY video frames among those                                                                                                                                                             |
 | `otherCommand`      | The command of the first BINARY message that media handling does not handle, 0 to 65535                                                                                                     |
@@ -731,11 +731,16 @@ The counts tell where such media stopped. Each count is 0 to 99999.
   processed, or waited for an earlier sequence number.
 - `idleDatagrams` above 0: datagrams arrived while the session did not count the
   transfer as streaming, and were dropped.
-- `unframedDatagrams` above 0: data without a message header, discarded.
-- `messageHeaders` above `binaryMessages`: a message that never completed.
+- `unframedDatagrams` above 0: data that did not start with a message header,
+  discarded.
+- `messageHeaders` above `binaryMessages` without a start: a message that had
+  not completed when the transfer ended.
 - `videoFrames: 0` with an `otherCommand`: the media came as another command.
 - `videoFrames` above 0 with `discarded`: the session dropped the stream for its
   AES key. Such a frame does not start the transfer.
+- `videoFrames` above 0 without `discarded` and without a start: the first frame
+  came within about 3 s of the deadline, or the owner finished the transfer
+  during the session's wait for audio.
 
 Every number is an integer. Times are bounded to one hour, counts of rows to
 10000, a storage type to 99 and an announced size to 4294967295, and codes are

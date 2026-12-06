@@ -3085,9 +3085,11 @@ test('a HomeBase 3 transfer counts idle, unframed, split and incomplete BINARY d
         from,
       );
       r.session.handleMsg(raw(binary, 3, Buffer.alloc(40)), from);
+      // An empty message of a real command counts, unlike the one unframed data leaves.
+      r.session.handleMsg(raw(binary, 4, header(4322, 0)), from);
       // A message whose declared length never arrives.
       r.session.handleMsg(
-        raw(binary, 4, Buffer.concat([header(CommandType.CMD_VIDEO_FRAME, 300), Buffer.alloc(50)])),
+        raw(binary, 5, Buffer.concat([header(CommandType.CMD_VIDEO_FRAME, 300), Buffer.alloc(50)])),
         from,
       );
     });
@@ -3114,14 +3116,14 @@ test('a HomeBase 3 transfer counts idle, unframed, split and incomplete BINARY d
         ]),
       ),
       {
-        binaryDatagrams: 5,
+        binaryDatagrams: 6,
         videoDatagrams: 0,
         staleDatagrams: 0,
         queuedDatagrams: 0,
         idleDatagrams: 1,
         unframedDatagrams: 1,
-        messageHeaders: 2,
-        binaryMessages: 1,
+        messageHeaders: 3,
+        binaryMessages: 2,
         videoFrames: 0,
         otherCommand: 4321,
         discarded: null,

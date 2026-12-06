@@ -773,9 +773,12 @@ export interface RecordingTransferObservation {
   queuedDatagrams: number | null;
   /** BINARY datagrams in sequence order that arrived while the session did not count the transfer as streaming. */
   idleDatagrams: number | null;
-  /** BINARY data without a message header that the parser discarded. */
+  /** BINARY data that did not start with a message header, which the parser discarded. */
   unframedDatagrams: number | null;
-  /** BINARY message headers the parser read. One above `binaryMessages` is a message that never completed. */
+  /**
+   * BINARY message headers the parser read. Each above `binaryMessages` is a
+   * message that had not completed when the counts ended.
+   */
   messageHeaders: number | null;
   /** Complete BINARY messages that reached media handling. */
   binaryMessages: number | null;

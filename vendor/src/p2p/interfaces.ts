@@ -107,9 +107,9 @@ export interface TransferCounts {
   queuedDatagrams: number;
   /** BINARY datagrams in sequence order that arrived while the session did not count the transfer as streaming. */
   idleDatagrams: number;
-  /** BINARY data without a message header that the parser discarded. */
+  /** BINARY data that did not start with a message header, which the parser discarded. */
   unframedDatagrams: number;
-  /** BINARY message headers the parser read. One above the complete messages is a message that never completed. */
+  /** BINARY message headers the parser read. Each above the complete messages had not completed when counting ended. */
   messageHeaders: number;
   /** Complete BINARY messages that reached media handling, without the empty one discarded data leaves. */
   binaryMessages: number;
