@@ -2145,7 +2145,7 @@ test('a capped HomeBase 3 day pages through 10011 to a complete list with older 
   }
 });
 
-test('a recording is a doorbell ring when its row carries a ring trigger flag (ha-eufy-cam#400)', async () => {
+test('a recording is a doorbell ring when its row carries a ring trigger type (ha-eufy-cam#400)', async () => {
   // Exactly 8 ring, 64 missed ring or 128 answered ring. The type is no set of flags,
   // so 72 is not a ring. 4 marked person and pet recordings on the bench HomeBase 3.
   const triggers = {
