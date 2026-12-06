@@ -2056,8 +2056,7 @@ deadline for the whole transfer is 40 s. A first frame after 20 s would arrive
 for no camera, and the transfer would wait until its deadline. Client
 0.31.12-beta.1 keeps the transfer until its deadline, see the
 [changelog](../CHANGELOG.md). A transfer must still start and finish within
-40 s, and one without media or without an answer from the HomeBase still ends
-with `download_timeout`. Whether the C220 transfers start that late is inferred
+40 s, and one whose media never arrives still ends with `download_timeout`. Whether the C220 transfers start that late is inferred
 from the timeouts, not observed. The type 10010 feature row below gains no H or
 P cells.
 
