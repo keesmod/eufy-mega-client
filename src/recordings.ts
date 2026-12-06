@@ -7,6 +7,7 @@ import type {
   DatabaseQueryHistoryMeta,
   DatabaseQueryLocal,
   DatabaseUnhandled,
+  TransferCounts,
 } from './vendor/p2p/interfaces.js';
 import type { CommandResult } from './vendor/p2p/models.js';
 import { CommandName, TriggerType } from './vendor/http/types.js';
@@ -263,10 +264,17 @@ function probeRows(records: unknown): unknown {
   });
 }
 
+const count = (value: unknown, max = 99999): number | null =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max ? value : null;
 /** The reported fields of a transfer. A time not reached by `now` is `null`. */
-function transferFields(transfer: Transfer, now: number): RecordingTransferObservation {
+function transferFields(
+  transfer: Transfer,
+  now: number,
+  received: TransferCounts | undefined,
+): RecordingTransferObservation {
   const since = (at: number | undefined) =>
     at === undefined || at > now ? null : elapsed(transfer.sent, at);
+  const discarded = received?.discarded;
   return {
     storageType: transfer.storageType,
     resultCode: transfer.resultCode,
@@ -275,6 +283,15 @@ function transferFields(transfer: Transfer, now: number): RecordingTransferObser
     announcedBytes: transfer.announcedBytes,
     startedMs: since(transfer.startedAt),
     endedMs: elapsed(transfer.sent, now),
+    binaryDatagrams: count(received?.binaryDatagrams),
+    videoDatagrams: count(received?.videoDatagrams),
+    staleDatagrams: count(received?.staleDatagrams),
+    queuedDatagrams: count(received?.queuedDatagrams),
+    binaryMessages: count(received?.binaryMessages),
+    videoFrames: count(received?.videoFrames),
+    otherCommand: count(received?.otherCommand, 65535),
+    discarded: discarded === 'key_undecryptable' || discarded === 'key_missing' ? discarded : null,
+    signCode: count(received?.signCode, 255),
   };
 }
 /**
@@ -295,6 +312,7 @@ class Observation {
   private unhandledResultCode: number | null = null;
   private classes: RecordingRowClasses | null = null;
   private transfer: Transfer | null = null;
+  private station: Station | undefined;
   private release = () => {};
   private reported = false;
   constructor(
@@ -323,6 +341,7 @@ class Observation {
   /** Listens on the owner's session until the operation ends. */
   watch(station: Station): void {
     if (!this.enabled) return;
+    this.station = station;
     // Commands with a query's name that were still waiting for their result when
     // this operation began belong to an earlier one. The session reports each with
     // the same custom data object it was sent with, so their results are skipped.
@@ -399,6 +418,12 @@ class Observation {
       resultCode: null,
       announcedBytes: null,
     };
+    // What the session receives during the transfer, observation only.
+    try {
+      this.station?.beginTransferCounts();
+    } catch {
+      // Observation only.
+    }
   }
   /** The download's media started. */
   transferStarted(): void {
@@ -454,6 +479,13 @@ class Observation {
   finish(failure?: { error: unknown }): void {
     if (this.reported) return;
     this.reported = true;
+    let received: TransferCounts | undefined;
+    if (this.transfer)
+      try {
+        received = this.station?.endTransferCounts();
+      } catch {
+        // Observation only.
+      }
     this.release();
     this.release = () => {};
     if (!this.enabled) return;
@@ -489,7 +521,7 @@ class Observation {
       unhandledReason: this.unhandledReason,
       unhandledResultCode: this.unhandledResultCode,
       rowClasses: this.classes && { ...this.classes },
-      transfer: this.transfer && transferFields(this.transfer, now),
+      transfer: this.transfer && transferFields(this.transfer, now, received),
     };
     try {
       this.callback!(observation);

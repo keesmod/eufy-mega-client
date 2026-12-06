@@ -127,6 +127,7 @@ import {
   KeySetupObservation,
   DatabaseUnhandled,
   LocalPortSource,
+  TransferCounts,
 } from "./interfaces";
 import { LocalPortUnavailableError } from "./error";
 import { DskKeyResponse, ResultResponse, StationListResponse } from "../http/models";
@@ -145,6 +146,8 @@ import { normalizeAdtsFrames } from "./adts";
 
 /** Client addition: the next value of a lookup observation count, at most 999. */
 const lookupCount = (value: number): number => Math.min(999, value + 1);
+// Client addition (ha-eufy-cam#403): a transfer count stops at 99999.
+const transferCount = (value: number): number => Math.min(99999, value + 1);
 /** Client addition: a DID part cut at its first NUL, trimmed and upper-cased. */
 const didPart = (value: string): string => value.split("\0", 1)[0].trim().toUpperCase();
 
@@ -231,6 +234,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   private talkbackStream?: TalkbackStream;
 
   private downloadTotalBytes = 0;
+  // Client addition (ha-eufy-cam#403): counts of one recording transfer while one is observed.
+  private transferCounts: TransferCounts | undefined;
   private downloadReceivedBytes = 0;
 
   private cloudAddresses: Array<Address>;
@@ -1916,6 +1921,12 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
         // Client addition: VIDEO and BINARY datagrams are not parsed before a stream starts.
         if (keySetup !== undefined && (dataType === P2PDataType.VIDEO || dataType === P2PDataType.BINARY))
           keySetup.mediaDatagrams = lookupCount(keySetup.mediaDatagrams);
+        // Client addition (ha-eufy-cam#403): media datagrams of an observed transfer.
+        const transfer = this.transferCounts;
+        if (transfer !== undefined) {
+          if (dataType === P2PDataType.BINARY) transfer.binaryDatagrams = transferCount(transfer.binaryDatagrams);
+          else if (dataType === P2PDataType.VIDEO) transfer.videoDatagrams = transferCount(transfer.videoDatagrams);
+        }
 
         const message: P2PMessage = {
           bytesToRead: msg.subarray(2, 4).readUInt16BE(),
@@ -1980,6 +1991,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           // which can take some time.
           // Client addition: a repeated datagram before the command key counts for diagnostics.
           if (keySetup !== undefined) keySetup.repeatedDatagrams = lookupCount(keySetup.repeatedDatagrams);
+          if (transfer !== undefined && dataType === P2PDataType.BINARY)
+            transfer.staleDatagrams = transferCount(transfer.staleDatagrams);
           rootP2PLogger.trace(
             `Received message - DATA ${P2PDataType[message.type]} - Received already processed sequence`,
             {
@@ -2002,6 +2015,11 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
 
           if (!this.currentMessageState[dataType].queuedData.get(message.seqNo)) {
             this.currentMessageState[dataType].queuedData.set(message.seqNo, message);
+            if (transfer !== undefined && dataType === P2PDataType.BINARY)
+              transfer.queuedDatagrams = Math.min(
+                99999,
+                Math.max(transfer.queuedDatagrams, this.currentMessageState[dataType].queuedData.size)
+              );
             rootP2PLogger.trace(
               `Received message - DATA ${P2PDataType[message.type]} - Received not expected sequence, added to the queue for future processing`,
               {
@@ -2677,9 +2695,16 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   }
 
   private handleDataBinaryAndVideo(message: P2PDataMessage): void {
+    // Client addition (ha-eufy-cam#403): BINARY messages of an observed transfer.
+    const transfer = message.dataType === P2PDataType.BINARY ? this.transferCounts : undefined;
+    if (transfer !== undefined) transfer.binaryMessages = transferCount(transfer.binaryMessages);
     if (!this.currentMessageState[message.dataType].invalidStream) {
       switch (message.commandId) {
         case CommandType.CMD_VIDEO_FRAME:
+          if (transfer !== undefined) {
+            transfer.videoFrames = transferCount(transfer.videoFrames);
+            if (transfer.signCode === null) transfer.signCode = message.signCode;
+          }
           this.waitForStreamData(message.dataType, true);
 
           const videoMetaData: P2PDataMessageVideo = {
@@ -2722,6 +2747,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                   key: key.toString("hex"),
                 });
                 this.currentMessageState[message.dataType].invalidStream = true;
+                if (transfer !== undefined) transfer.discarded = "key_undecryptable";
                 this.emit(
                   "livestream error",
                   message.channel,
@@ -2736,6 +2762,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                 `Private RSA key is missing! Stream could not be decrypted. The entire stream for station ${this.rawStation.station_sn} is discarded.`
               );
               this.currentMessageState[message.dataType].invalidStream = true;
+              if (transfer !== undefined) transfer.discarded = "key_missing";
               this.emit(
                 "livestream error",
                 message.channel,
@@ -3006,6 +3033,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           }
           break;
         default:
+          if (transfer !== undefined && transfer.otherCommand === null) transfer.otherCommand = message.commandId;
           rootP2PLogger.debug(`Handle DATA ${P2PDataType[message.dataType]} - Not implemented message`, {
             stationSN: this.rawStation.station_sn,
             commandIdName: CommandType[message.commandId],
@@ -3035,6 +3063,28 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
    * most one "command" event carrying the same object, with the device's result or
    * the session's own timeout. A close clears them without one.
    */
+  /** Client addition (ha-eufy-cam#403): starts the counts of a recording transfer. Observation only. */
+  public beginTransferCounts(): void {
+    this.transferCounts = {
+      binaryDatagrams: 0,
+      videoDatagrams: 0,
+      staleDatagrams: 0,
+      queuedDatagrams: 0,
+      binaryMessages: 0,
+      videoFrames: 0,
+      otherCommand: null,
+      discarded: null,
+      signCode: null,
+    };
+  }
+
+  /** Client addition (ha-eufy-cam#403): ends the counts and returns them, `undefined` without counts. */
+  public endTransferCounts(): TransferCounts | undefined {
+    const counts = this.transferCounts;
+    this.transferCounts = undefined;
+    return counts === undefined ? undefined : { ...counts };
+  }
+
   public pendingCommandData(name: string): CustomData[] {
     const pending: CustomData[] = [];
     for (const state of this.messageStates.values())

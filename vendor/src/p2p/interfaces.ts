@@ -91,6 +91,32 @@ export interface P2PClientProtocolEvents {
   "param report": (reports: ParamReport[]) => void;
 }
 
+/**
+ * Client addition (ha-eufy-cam#403): what reached the session during one
+ * recording transfer, from beginTransferCounts until endTransferCounts. Counts
+ * only, never payload. Each count stops at 99999.
+ */
+export interface TransferCounts {
+  /** BINARY datagrams that arrived, repeats and out-of-order ones included. */
+  binaryDatagrams: number;
+  /** VIDEO datagrams that arrived. A transfer sends its media as BINARY. */
+  videoDatagrams: number;
+  /** BINARY datagrams dropped because their sequence number counted as already processed. */
+  staleDatagrams: number;
+  /** The largest number of BINARY messages waiting for an earlier sequence number. */
+  queuedDatagrams: number;
+  /** BINARY messages that reached media handling in sequence order. */
+  binaryMessages: number;
+  /** BINARY video frames among those. */
+  videoFrames: number;
+  /** The command of the first BINARY message that media handling does not handle, else `null`. */
+  otherCommand: number | null;
+  /** Why the session discarded the BINARY stream: its AES key could not be decrypted, or no RSA key existed. */
+  discarded: "key_undecryptable" | "key_missing" | null;
+  /** The sign code of the first BINARY video frame, else `null`. */
+  signCode: number | null;
+}
+
 export interface P2PQueueMessage {
   p2pCommandType: InternalP2PCommandType;
   p2pCommand: P2PCommand;

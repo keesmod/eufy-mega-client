@@ -101,6 +101,7 @@ import {
   RGBColor,
   StreamMetadata,
   StreamTimeoutOptions,
+  TransferCounts,
 } from "../p2p/interfaces";
 import { P2PClientProtocol } from "../p2p/session";
 import {
@@ -1051,6 +1052,16 @@ export class Station extends TypedEmitter<StationEvents> {
   /** Client addition: the session's key setup observation, see P2PClientProtocol. */
   public getKeySetupObservation(): KeySetupObservation | undefined {
     return this.p2pSession.getKeySetupObservation();
+  }
+
+  /** Client addition (ha-eufy-cam#403): see P2PClientProtocol.beginTransferCounts. */
+  public beginTransferCounts(): void {
+    this.p2pSession.beginTransferCounts();
+  }
+
+  /** Client addition (ha-eufy-cam#403): see P2PClientProtocol.endTransferCounts. */
+  public endTransferCounts(): TransferCounts | undefined {
+    return this.p2pSession.endTransferCounts();
   }
 
   /** Client addition: see P2PClientProtocol.pendingCommandData. */
