@@ -34,6 +34,8 @@ export interface P2PClientProtocolEvents {
   "download started": (channel: number, metadata: StreamMetadata, videoStream: Readable, audioStream: Readable) => void;
   "download finished": (channel: number) => void;
   "download complete": (channel: number) => void;
+  /** Client addition (ha-eufy-cam#403): a HomeBase 3 announced the file of a transfer and its size. */
+  "download announced": (totalBytes: number) => void;
   "livestream started": (
     channel: number,
     metadata: StreamMetadata,

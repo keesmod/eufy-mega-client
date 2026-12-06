@@ -78,6 +78,7 @@ const observationKeys = [
   'rowClasses',
   'sessionOpen',
   'stage',
+  'transfer',
   'unhandledReason',
   'unhandledReplies',
   'unhandledResultCode',
@@ -323,6 +324,7 @@ test('a standalone list reports its page, the ACK and the classes of its rows', 
         otherDay: 1,
         cipherId: 2,
       },
+      transfer: null,
     });
     assert.equal(r.closes(), 0);
     r.released();
@@ -404,6 +406,7 @@ test('history_rejected reports the answer and its result code', async () => {
         otherDay: 0,
         cipherId: 0,
       },
+      transfer: null,
     });
     assert.equal(r.closes(), 1);
     r.released();
@@ -449,6 +452,7 @@ test('a negative ACK without an answer keeps device_request_timeout and reports 
       unhandledReason: null,
       unhandledResultCode: null,
       rowClasses: null,
+      transfer: null,
     });
     assert.equal(r.sent.length, 1);
     assert.equal(r.closes(), 1);
@@ -583,6 +587,7 @@ test('admission refusals are reported before any connection or command', async (
       unhandledReason: null,
       unhandledResultCode: null,
       rowClasses: null,
+      transfer: null,
     });
     assert.equal(busy.sent.length, 0);
     assert.equal(busy.closes(), 0);
@@ -663,6 +668,7 @@ test('a failed connect reports its stage and forwards progress and lookup', asyn
       unhandledReason: null,
       unhandledResultCode: null,
       rowClasses: null,
+      transfer: null,
     });
     assert.equal(r.sent.length, 0);
   } finally {
@@ -726,6 +732,7 @@ test('a calendar reports its single page, and calendar_rejected its result code'
       unhandledReason: null,
       unhandledResultCode: null,
       rowClasses: null,
+      transfer: null,
     });
     r.released();
     observations.length = 0;
@@ -782,6 +789,7 @@ test('download and thumbnail refusals are observed at their stage', async () => 
       unhandledReason: null,
       unhandledResultCode: null,
       rowClasses: null,
+      transfer: null,
     });
     assert.equal(r.sent.length, sent);
     // ha-eufy-cam#175: a standalone thumbnail is refused before any image request.
@@ -822,6 +830,7 @@ test('download and thumbnail refusals are observed at their stage', async () => 
         unhandledReason: null,
         unhandledResultCode: null,
         rowClasses: null,
+        transfer: null,
       });
     }
     assert.deepEqual(images, []);
@@ -1387,6 +1396,7 @@ test('a standalone probe sends exactly one 10017 query for today and reports an 
       unhandledReason: null,
       unhandledResultCode: null,
       rowClasses: noClasses,
+      transfer: null,
     });
     assert.equal(r.closes(), 0);
     r.released();
@@ -1450,6 +1460,7 @@ test('a probe answered with rows counts them by class without identifiers or ref
         otherDay: 1,
         cipherId: 2,
       },
+      transfer: null,
     });
     // No recording ID, and the capability stays unavailable.
     assert.equal(r.transport.recordings.references.size, 0);
@@ -1486,6 +1497,7 @@ test('a probe answer with a non-zero result reports history_rejected and keeps t
       unhandledReason: null,
       unhandledResultCode: null,
       rowClasses: noClasses,
+      transfer: null,
     });
     // Unlike a list, the answered probe does not close the owner's session.
     assert.equal(r.closes(), 0);
@@ -1537,6 +1549,7 @@ test('a silent probe with ACK 0 times out after 15 seconds and sends nothing mor
       unhandledReason: null,
       unhandledResultCode: null,
       rowClasses: null,
+      transfer: null,
     });
     assert.equal(r.closes(), 1);
     t.mock.timers.tick(120000);
@@ -1656,6 +1669,7 @@ test('a probe connects a disconnected owner with progress and lookup and reports
       unhandledReason: null,
       unhandledResultCode: null,
       rowClasses: null,
+      transfer: null,
     });
     assert.deepEqual(progress, ['lookup', 'station_found']);
     assert.equal(lookups.length, 1);
@@ -1751,6 +1765,7 @@ test('a probe on a busy owner reports station_busy at admission without a reques
       unhandledReason: null,
       unhandledResultCode: null,
       rowClasses: null,
+      transfer: null,
     });
     // Only the list's request was sent.
     assert.equal(r.sent.length, 1);
@@ -2134,6 +2149,7 @@ test('a capped HomeBase 3 day pages through 10011 to a complete list with older 
         otherDay: 0,
         cipherId: 32,
       },
+      transfer: null,
     });
     const text = JSON.stringify([value, observation]);
     for (const marker of [FACE, PERSON, '/crop.jpg']) assert.equal(text.includes(marker), false);
@@ -2676,4 +2692,145 @@ test('the vendored Station sends a 10011 page only with a valid count and start'
   station.rawStation = { ...station.rawStation, device_type: 2 };
   assert.throws(() => station.databaseQueryHistory(start, end, 0, 50));
   assert.equal(sent.length, 2);
+});
+
+// ha-eufy-cam#403: a download reports what the HomeBase 3 answered to its
+// download command before the media started, through the session's own result
+// and CMD_CONVERT_MP4_OK handling.
+const transferKeys = [
+  'announcedBytes',
+  'announcedMs',
+  'resultCode',
+  'resultMs',
+  'startedMs',
+  'storageType',
+];
+const transferOf = (observation) => {
+  const { transfer } = observation;
+  assert.deepEqual(Object.keys(transfer).sort(), transferKeys);
+  for (const key of ['resultMs', 'announcedMs', 'startedMs'])
+    assert.ok(transfer[key] === null || int(transfer[key], 0, 3_600_000), key);
+  return transfer;
+};
+const isDownload = (entry) => entry.json.cmd === CommandType.CMD_DOWNLOAD_VIDEO;
+/** The HomeBase 3 announces a file of `bytes` on channel 255, as it does before its media. */
+const announce = (r, bytes) => {
+  const data = Buffer.alloc(5);
+  data.writeUInt32LE(bytes, 1);
+  r.session.handleDataControl({
+    commandId: CommandType.CMD_CONVERT_MP4_OK,
+    channel: 255,
+    signCode: 0,
+    type: 0,
+    seqNo: 0,
+    dataType: P2PDataType.CONTROL,
+    data,
+  });
+};
+
+test('a HomeBase 3 download that never starts reports its command result and storage type (ha-eufy-cam#403)', async () => {
+  for (const [storageType, expected, result] of [
+    [3, 3, 0],
+    ['2', null, null],
+  ]) {
+    const r = await rig('station');
+    try {
+      r.respond((entry) => {
+        if (!isDownload(entry))
+          r.reply(byDate([record(r.owner, r.camera, 1, { storage_type: storageType })]));
+        else if (result !== null) r.ack(entry, result);
+      });
+      const [{ id }] = (await r.transport.recordings.list(r.owner, DAY)).recordings;
+      r.station.cancelDownload = (camera) =>
+        setImmediate(() =>
+          r.station.emit('command result', r.station, {
+            command_type: CommandType.CMD_DOWNLOAD_CANCEL,
+            channel: camera.getChannel(),
+            return_code: 0,
+          }),
+        );
+      const observations = [];
+      const controller = new AbortController();
+      const download = settled(
+        r.transport.recordings.download(id, {
+          signal: controller.signal,
+          onObservation: (o) => observations.push(o),
+        }),
+      );
+      // The download command leaves, and its result, if any, arrives before the cancel.
+      while (!r.sent.some(isDownload)) await turn();
+      await turn();
+      await turn();
+      controller.abort();
+      assert.deepEqual(await download, { code: 'download_cancelled', remoteCode: undefined });
+      const observation = only(observations);
+      assert.equal(observation.stage, 'transfer');
+      const transfer = transferOf(observation);
+      assert.deepEqual(
+        { ...transfer, resultMs: transfer.resultMs === null ? null : 'ms' },
+        {
+          storageType: expected,
+          resultCode: result,
+          resultMs: result === null ? null : 'ms',
+          announcedMs: null,
+          announcedBytes: null,
+          startedMs: null,
+        },
+      );
+      r.released();
+      assert.equal(r.station.listenerCount('download announced'), 0);
+    } finally {
+      await r.done();
+    }
+  }
+});
+
+test('a HomeBase 3 download reports its result, announcement and start in order (ha-eufy-cam#403)', async () => {
+  const r = await rig('station');
+  try {
+    r.respond((entry) => {
+      if (!isDownload(entry))
+        return r.reply(byDate([record(r.owner, r.camera, 1, { storage_type: 2 })]));
+      r.ack(entry, 0);
+      setImmediate(() => {
+        announce(r, 1_234_567);
+        // A second announcement is not counted.
+        announce(r, 7);
+        const video = new PassThrough(),
+          audio = new PassThrough();
+        r.station.emit(
+          'download start',
+          r.station,
+          1,
+          { videoCodec: 1, audioCodec: 3, videoFPS: 15, videoWidth: 1920, videoHeight: 1080 },
+          video,
+          audio,
+        );
+        video.end(Buffer.from('v'));
+        audio.end();
+        r.station.emit('download finish', r.station, 1);
+        r.station.emit('download complete', r.station, 1);
+      });
+    });
+    const [{ id }] = (await r.transport.recordings.list(r.owner, DAY)).recordings;
+    const observations = [];
+    const download = await r.transport.recordings.download(id, {
+      onObservation: (o) => observations.push(o),
+    });
+    download.video.resume();
+    download.audio.resume();
+    assert.deepEqual(await download.completed, { complete: true, bytes: 1 });
+    const observation = only(observations);
+    assert.equal(observation.code, null);
+    const transfer = transferOf(observation);
+    assert.equal(transfer.storageType, 2);
+    assert.equal(transfer.resultCode, 0);
+    assert.equal(transfer.announcedBytes, 1_234_567);
+    assert.ok(transfer.resultMs <= transfer.announcedMs);
+    assert.ok(transfer.announcedMs <= transfer.startedMs);
+    r.released();
+    assert.equal(r.station.listenerCount('download announced'), 0);
+  } finally {
+    await r.done();
+  }
 });

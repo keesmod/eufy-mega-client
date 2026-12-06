@@ -43,6 +43,7 @@ export type {
   RecordingOperationStage,
   RecordingQueryPage,
   RecordingRowClasses,
+  RecordingTransferObservation,
   RecordingObservation,
   RecordingOperationOptions,
   RecordingDownloadOptions,

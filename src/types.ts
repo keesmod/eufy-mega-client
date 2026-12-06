@@ -730,6 +730,31 @@ export interface RecordingRowClasses {
   cipherId: number;
 }
 /**
+ * What a download saw of its transfer, from sending the download command until
+ * its media started or the operation ended. Every time counts from that command
+ * and is 0 to 3600000 ms. Since 0.31.12.
+ */
+export interface RecordingTransferObservation {
+  /**
+   * The recording's storage type as its owner listed it, 0 to 99. The vendored
+   * names are 1 eMMC, 2 hard drive and 3 SD card. `null` without one.
+   */
+  storageType: number | null;
+  /**
+   * Return code of the command result for the download command, clamped to
+   * -999999..999999. `null` when none arrived before the operation ended.
+   */
+  resultCode: number | null;
+  /** Milliseconds until that command result. `null` without one. */
+  resultMs: number | null;
+  /** Milliseconds until the owner announced the file, as a HomeBase 3 does. `null` without one. */
+  announcedMs: number | null;
+  /** The file size in that announcement, 0 to 4294967295 bytes. `null` without one. */
+  announcedBytes: number | null;
+  /** Milliseconds until the media started. `null` when it did not start. */
+  startedMs: number | null;
+}
+/**
  * What one recording operation saw, reported once when it resolves, fails or is
  * cancelled. No serial, DID, path, name or address, and every number is a
  * bounded integer. See docs/API.md, recording operation observation.
@@ -772,6 +797,11 @@ export interface RecordingObservation {
   unhandledResultCode: number | null;
   /** A list or probe, once an answer with a row array arrived. Otherwise `null`. */
   rowClasses: RecordingRowClasses | null;
+  /**
+   * A download once it sent its download command, otherwise `null`. Since
+   * 0.31.12.
+   */
+  transfer: RecordingTransferObservation | null;
 }
 export interface RecordingOperationOptions {
   signal?: AbortSignal;

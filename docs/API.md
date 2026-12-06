@@ -644,6 +644,7 @@ attaches no listener.
 | `unhandledReason`     | Of the latest such reply: `unknown_cmd` when it has no inner command the session handles, `parse_error` when the session could not parse it. `null` without one                                                                             |
 | `unhandledResultCode` | The database result code (mIntRet) of the latest such reply, `null` when it has none                                                                                                                                                        |
 | `rowClasses`          | A list or probe: counts over the rows of the latest answered page, once an answer with a row array arrived. Otherwise `null`                                                                                                                |
+| `transfer`            | Since 0.31.12. A download that reached the `transfer` stage: what it saw of its transfer, see below. Otherwise `null`                                                                                                                       |
 
 | Stage       | Meaning                                                                                                                                                                                                                   |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -680,6 +681,26 @@ pictures only has no history row, so one of the owner's cameras counts as
 | `invalidTime`     | A start or end time that is not a valid date. For a camera of this owner the list fails with `invalid_recording_date`                                                                                                                                            |
 | `otherDay`        | A valid start time on another day than the requested one. The list skips it                                                                                                                                                                                      |
 | `cipherId`        | A row with a cipher ID of any value, also 0 or `null`. A standalone owner refuses its download with `recording_cipher_unavailable`, before `standalone_recordings_unverified`. A probe creates no recording ID and counts the cipher ID of the 10017 history row |
+
+`transfer` covers a download from sending its download command until its media
+started or the operation ended. Each time counts from that command.
+
+| Field            | Meaning                                                                                                                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storageType`    | The recording's storage type from its list row, 0 to 99. The vendored names are 1 eMMC, 2 hard drive and 3 SD card. `null` without one                                                      |
+| `resultCode`     | The return code of the command result for the download command, matched by its command name. A download command still pending from earlier is not counted. `null` when none arrived in time |
+| `resultMs`       | Milliseconds until that command result. `null` without one                                                                                                                                  |
+| `announcedMs`    | Milliseconds until the owner announced the file, as a HomeBase 3 does before its media. Only the first announcement counts. `null` without one                                              |
+| `announcedBytes` | The file size in that announcement, 0 to 4294967295. `null` without one                                                                                                                     |
+| `startedMs`      | Milliseconds until the media started and the `RecordingDownload` was returned. `null` when it did not start                                                                                 |
+
+Some transfer readings. A `download_timeout` with `resultCode: null` got no
+command result within the transfer's 40 s. A command that the owner
+acknowledged without a result ends 30 s after the acknowledgement with -133 and
+`download_rejected`, so this owner acknowledged the command late or not at all.
+With `resultCode: 0` and `announcedMs: null` the owner accepted the command but
+did not announce the file. With an announcement and `startedMs: null` the file
+was announced but its media did not start for the camera.
 
 Every number is an integer. Times are bounded to one hour, counts of rows to
 10000, and codes are clamped to -999999 to 999999. The observation carries no

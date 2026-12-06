@@ -2098,6 +2098,31 @@ not observed. The type 10010 feature row below gains no H or P cells.
 
 [403-result]: https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7460989311
 
+## Reported C220 playback with client 0.31.12-beta.1, 2026-12-06
+
+The [reporter of ha-eufy-cam#403][403-2] installed bridge 0.8.57-beta.1 with
+client 0.31.12-beta.1 and integration 0.8.66-beta.1, with the same HomeBase 3
+and C220 cameras. Three C220 recordings in a row, two of one camera and one of
+the other, failed after 30 to 40 s, while the recordings list loaded. The first
+logged `download_timeout` at `transfer` after 40 s. The bridge leaves out an
+identical record within the same report, so the other two logged none. The
+HomeBase session closed at each failure and reconnected 5 to 17 s later. Right
+after the last C220 failure two Floodlight Cam E340 `T8425` recordings played,
+each starting in about 12 s. Before this beta the reporter found them failing
+until a bridge restart. Live video with audio and snapshots still worked, and
+no C220 event had arrived yet. These are reported results, not independently
+reproduced.
+
+A first frame between 20 and 40 s is therefore not the cause of the C220
+failures, or not the only one. The client closes the owner's session after
+every failed transfer, which accounts for the reconnects. The line could not
+show whether the HomeBase answered the download command or announced the file.
+0.31.12-beta.2 adds that to the download observation, see the
+[recording operation observation](API.md#recording-operation-observation-0301).
+The type 10010 feature row below gains no H or P cells.
+
+[403-2]: https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7463593941
+
 ## Integrated camera software evidence, 0.12.0
 
 [Issue #39][#39] adds [integrated camera software evidence](INTEGRATED_CAMERAS.md)
@@ -2382,7 +2407,7 @@ battery lifetime claim is made.
 | 10005 | T81A0 / H3 media, W descriptor                       | X         | X                   | X         | X               | X          | X          | X               | X             | [Wall-software], [Catalogue]                        | [#32], [#35], [#36], [#61]                      |
 | 10008 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-10008]                     | [403-request], [#142], [#143]                   |
 | 10009 | T8419 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [319-report]                     | [319-report], [#142], [#143]                    |
-| 10010 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-H3], [403-result]          | [403-request], [#142], [#143]                   |
+| 10010 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-H3], [403-result], [403-2] | [403-request], [#142], [#143]                   |
 | 10011 | T8419N per catalogue only / listed topologies        | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                   | [#23], [#24], [#57]                             |
 | 10031 | T817L / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C31-report]                     | [C31-report], [#35], [#36], [#57]               |
 | 10035 | T8110 / exact H3 profile                             | X         | X                   | X         | X               | X          | X          | X               | X             | [Integrated-software], [Catalogue]                  | [#39], [#35], [#36], [E2], [E6]                 |
