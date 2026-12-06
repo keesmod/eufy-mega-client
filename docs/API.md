@@ -512,8 +512,10 @@ gives `false`. It needs no Eufy notification
 ([ha-eufy-cam#400](https://github.com/keesmod/ha-eufy-cam/issues/400)). On the
 maintainer's HomeBase 3 both doorbell rings of one day carried 64 and every
 person or pet recording 4, see
-[ha-eufy-cam#354](https://github.com/keesmod/ha-eufy-cam/pull/354). 8 and 128
-and other owners and models are not yet confirmed on hardware.
+[ha-eufy-cam#354](https://github.com/keesmod/ha-eufy-cam/pull/354). Client
+0.31.11 marked ten recordings of that `T8213` in 17 days and none of the 693
+others, see [T8213 doorbell ring mark](MODEL_MATRIX.md#t8213-doorbell-ring-mark-2026-12-06).
+8 and 128 and other owners and models are not yet confirmed on hardware.
 
 Recording IDs are opaque, bound to this client and expire after 15 minutes.
 Refresh the list when they expire. Device paths and cipher identifiers are never
