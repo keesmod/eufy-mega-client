@@ -14,6 +14,13 @@ import {
   type RecordingFrameTiming,
 } from './types.js';
 
+/**
+ * The bound of one transfer from its request to its finish. The session's own
+ * start bound for a transfer is longer, so a late first frame within this bound
+ * still starts it (ha-eufy-cam#403).
+ */
+export const TRANSFER_DEADLINE_MS = 40000;
+
 /** Owns one device transfer until its real finish or cancel acknowledgement. */
 export function downloadRecording(
   station: Station,
@@ -214,7 +221,7 @@ export function downloadRecording(
         settle({ complete: false, bytes, reason: 'rejected', stopConfirmed: true });
       }
     };
-    const timer = setTimeout(() => void stop('timeout'), 40000);
+    const timer = setTimeout(() => void stop('timeout'), TRANSFER_DEADLINE_MS);
     const bufferCheck = setInterval(() => {
       if (
         source.reduce((n, s) => n + s.readableLength, video.readableLength + audio.readableLength) >

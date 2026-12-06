@@ -719,6 +719,13 @@ opt-in, the H3 and standalone H.264 and H.265 start envelopes with a real vendor
 station, stop, the refused pushes and the detection events. No physical C220
 was used for the change.
 
+On 2026-12-06 the reporter's two cameras appeared under the HomeBase 3 as type
+10010, with a snapshot, live video with audio and the recordings list working.
+Recording playback failed after the first recording, as recorded in the
+[model matrix](MODEL_MATRIX.md#reported-indoor-cam-c220-on-a-homebase-3-2026-12-06).
+0.31.12-beta.1 keeps a HomeBase 3 transfer whose first media arrives after 20 s,
+not yet confirmed on hardware.
+
 ## Remaining obligations
 
 [#143](https://github.com/keesmod/eufy-mega-client/issues/143) tracks other HomeBase

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.12 - Unreleased
+
+- A recording download from a HomeBase 3 that starts more than 20 seconds after the request now plays instead of failing with `download_timeout`, as reported for the Indoor Cam C220 `T8W11C` ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), not yet confirmed on hardware.
+
+Upgrade: no changes needed. Rollback: 0.31.11.
+
 ## 0.31.11 - 2026-12-06
 
 - Added the Indoor Cam C220 `T8W11C` on a HomeBase 3, and without a HomeBase with the experimental standalone option ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), not yet confirmed on hardware.

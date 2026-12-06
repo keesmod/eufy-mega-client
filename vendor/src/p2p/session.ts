@@ -169,6 +169,13 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   private readonly KEEPALIVE_INTERVAL = 2 * 1000;
   private readonly ESD_DISCONNECT_TIMEOUT = 30 * 1000;
   private readonly MAX_STREAM_DATA_WAIT = 5 * 1000;
+  // Client addition (ha-eufy-cam#403): a HomeBase 3 can send the first media of
+  // a recording transfer after the live start window. The download owner bounds
+  // that start itself and ends it with a cancel (src/download.ts), so this bound
+  // only clears a transfer whose owner is gone and must exceed the owner's. An
+  // earlier end reset the transfer to channel -1, and its late start was then
+  // announced for no camera.
+  private readonly MAX_DOWNLOAD_START_WAIT = 60 * 1000;
   private readonly RESEND_NOT_ACKNOWLEDGED_COMMAND = 100;
 
   private streamTimeouts = {
@@ -2651,7 +2658,11 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     // A recovering camera can acknowledge START after the usual stall window.
     // Initial media has its own bounded deadline; received media arms the
     // shorter ongoing-data timeout without extending that stall protection.
-    const timeout = sendStopCommand ? this.streamTimeouts.streamDataWait : this.streamTimeouts.streamStartWait;
+    const timeout = sendStopCommand
+      ? this.streamTimeouts.streamDataWait
+      : dataType === P2PDataType.BINARY
+        ? this.MAX_DOWNLOAD_START_WAIT
+        : this.streamTimeouts.streamStartWait;
     this.currentMessageState[dataType].p2pStreamingTimeout = setTimeout(() => {
       rootP2PLogger.info(
         `Stopping the station stream for the device ${this.deviceSNs[this.currentMessageState[dataType].p2pStreamChannel]?.sn}, because we haven't received any data for ${timeout / 1000} seconds`
