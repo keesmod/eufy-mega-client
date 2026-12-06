@@ -1165,3 +1165,28 @@ test('an owner with a camera on its switch route asks for device information eve
     }
   }
 });
+
+test('an owner with an accessory and a camera on its switch route gets one request a minute', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const f = transport();
+  // The accessory round's own owners, as with an admitted keypad.
+  f.t.accessories.hasStation = (id) => id === HB;
+  let asks = 0;
+  const ask = f.primary.getCameraInfo.bind(f.primary);
+  f.primary.getCameraInfo = () => {
+    asks++;
+    ask();
+  };
+  try {
+    t.mock.timers.tick(300_000);
+    // Five minute rounds and no second request when the accessory round is due.
+    assert.equal(asks, 5);
+    // Without a camera on its route the accessory round asks again every five minutes.
+    f.t.raw.get('CAM').device_model = 'T8213';
+    f.t.raw.get('CAM').device_type = 91;
+    t.mock.timers.tick(300_000);
+    assert.equal(asks, 6);
+  } finally {
+    await f.t.close();
+  }
+});

@@ -1040,8 +1040,9 @@ exactly one camera, a light camera, also sets its `Device.light`, see
 A parameter reads as on for 1 or true and as off for 0 or false. On the `data`
 route the session already reads the first byte as on when it is 1 and as off
 otherwise, so `other` stays 0 there. The client requests the device information
-when a session opens, when it reads the guard mode and in the accessory round.
-A `camera_info` count therefore shows that a reply carried the parameter, not
+when a session opens, when it reads the guard mode, in the accessory round and,
+since 0.31.11-beta.2, every minute for an owner with a camera on its
+[camera switch](#camera-switch-03111) route. A `camera_info` count therefore shows that a reply carried the parameter, not
 that the light changed.
 
 On 2026-12-05 a user reported that a T8425's `Device.light` follows a change
@@ -1187,8 +1188,9 @@ opens, when it reads the guard mode and in the accessory round. Since
 0.31.11-beta.2 it also requests it every 60 seconds on each open session of a
 connection owner with a camera on its camera switch route, except while a
 command, a recording operation, or a live start or stream on that session holds
-it. A HomeBase answers from its own state and wakes no camera. A change made in
-the Eufy app therefore shows within about a minute. A rejected or refused command leaves the
+it. On the bench a HomeBase 3 answered within 0.1 s, from its own state rather
+than by waking a camera. A change made in the Eufy app should therefore show
+within about a minute. That is not yet confirmed on hardware. A rejected or refused command leaves the
 state. A reply whose parameter reads as neither on nor off makes it `null`,
 because the camera may have changed in a form the client cannot read. A reply
 on a channel that two cameras of one owner share sets neither of them, as for

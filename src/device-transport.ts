@@ -2050,9 +2050,12 @@ export class DeviceTransport extends EventEmitter {
    */
   private refreshAccessories(): void {
     if (this.lifetime.signal.aborted) return;
+    // ha-eufy-cam#396: the camera switch round already asks these every minute.
+    const switchOwners = this.enableOwners();
     for (const [id, station] of this.stations) {
       if (
         !this.accessories.hasStation(id) ||
+        switchOwners.has(id) ||
         !station.isConnected() ||
         !this.encryption.has(id) ||
         this.lives.has(id) ||
@@ -2071,15 +2074,14 @@ export class DeviceTransport extends EventEmitter {
   /**
    * ha-eufy-cam#396: one device information request per open session of a
    * connection owner with a camera on its camera switch route, so a change
-   * made elsewhere reaches `Device.enabled`. A HomeBase answers from its own
-   * state and wakes no camera. A busy session waits for the next round. The
-   * reply takes the same path as the one after connect.
+   * made elsewhere reaches `Device.enabled`. A HomeBase 3 answered it within
+   * 0.1 s on the bench, from its own state rather than by waking a camera. A
+   * busy session waits for the next round. The reply takes the same path as
+   * the one after connect. It also serves the accessory round of that owner.
    */
   private refreshEnabled(): void {
     if (this.lifetime.signal.aborted) return;
-    const owners = new Set<string>();
-    for (const [id, camera] of this.cameras)
-      if (this.enableRoute(id)) owners.add(camera.getStationSerial());
+    const owners = this.enableOwners();
     for (const [id, station] of this.stations) {
       if (
         !owners.has(id) ||
@@ -2097,6 +2099,13 @@ export class DeviceTransport extends EventEmitter {
         /* the next round asks again */
       }
     }
+  }
+  /** ha-eufy-cam#396: the connection owners with a camera on its camera switch route. */
+  private enableOwners(): Set<string> {
+    const owners = new Set<string>();
+    for (const [id, camera] of this.cameras)
+      if (this.enableRoute(id)) owners.add(camera.getStationSerial());
+    return owners;
   }
   /**
    * ha-eufy-cam#349: every new session asks for the station's state. A HomeBase
