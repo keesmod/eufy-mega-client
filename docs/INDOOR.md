@@ -20,6 +20,7 @@ camera was used for these changes.
 | T8416  | 104           | Indoor Cam S350                         |
 | T8417  | 105           | Indoor Cam E30                          |
 | T8419  | 10009         | Indoor Cam C210, added in 0.31.6        |
+| T8W11C | 10010, 10008  | Indoor Cam C220, added in 0.31.11       |
 | T817L  | 10031         | Wired Cam C31, added in 0.28.0          |
 | T8404  | 314           | Window Camera E10, added in 0.31.2      |
 
@@ -33,12 +34,14 @@ An empty or self parent retains a camera descriptor and
 `standalone_transport_unverified`. It creates no station or working event/media
 route. The [experimental standalone T8410](#experimental-standalone-t8410-0291),
 since 0.30.0 the [standalone T8410C](#experimental-standalone-t8410c-0300),
-since 0.31.6 the [standalone T8419](#indoor-cam-c210-t8419-0316) and since
-0.31.8 the [standalone T8400](#experimental-standalone-t8400-0318) are the only
-opt-in exceptions. Other owners report `unsupported_station`. T8440, T8W11C,
-T8W11P and T8419N remain unadmitted because their exact matrix association or
-relevant topology is unresolved. C210/C220 subtypes are not inferred: only the
-received pair `T8419`/10009 is admitted. The T8410 and T8410C names
+since 0.31.6 the [standalone T8419](#indoor-cam-c210-t8419-0316), since
+0.31.8 the [standalone T8400](#experimental-standalone-t8400-0318) and since
+0.31.11 the [standalone T8W11C](#indoor-cam-c220-t8w11c-03111) are the only
+opt-in exceptions. Other owners report `unsupported_station`. T8440, T8W11P and
+T8419N remain unadmitted because their exact matrix association or relevant
+topology is unresolved. C210/C220 subtypes are not inferred: only the received
+pair `T8419`/10009 and the publicly reported pairs `T8W11C`/10010 and
+`T8W11C`/10008 are admitted. The T8410 and T8410C names
 follow Eufy's [HomeBase compatibility guide][HB-guide-EU], which names T8410
 "Indoor Cam E220" and T8410C "Indoor Cam Pan&Tilt 2K". Eufy's own
 [Indoor Cam comparison][Indoor] still names T8410 "Indoor Cam 2K Pan & Tilt"
@@ -170,8 +173,9 @@ T8410/type 31 with an empty or self parent as its own local owner, as described
 in [API.md](API.md#experimental-standalone-cameras). No other Indoor model or
 type-only match is admitted to this route, apart from the exact
 [T8410C](#experimental-standalone-t8410c-0300) since 0.30.0, the exact
-[T8419](#indoor-cam-c210-t8419-0316) since 0.31.6 and the exact
-[T8400](#experimental-standalone-t8400-0318) since 0.31.8. The camera is then the
+[T8419](#indoor-cam-c210-t8419-0316) since 0.31.6, the exact
+[T8400](#experimental-standalone-t8400-0318) since 0.31.8 and the exact
+[T8W11C](#indoor-cam-c220-t8w11c-03111) since 0.31.11. The camera is then the
 station of the reused Station operations. Its type 31 station table declares
 `downloadImage`, `databaseQueryLatestInfo`, `databaseQueryByDate` and
 `databaseCountByDate`, and its device table declares live start and stop and
@@ -659,6 +663,62 @@ and a real vendor Station and `IndoorCamera` without a socket. A focused
 rejected variants such as `T8400-C`, `T8400X`, `t8400`, `T8401`/30 and types 31
 and 34. No physical T8400 was used for the change.
 
+## Indoor Cam C220 T8W11C, 0.31.11
+
+[ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403) asks for
+two Indoor Cam C220 `T8W11C` on a HomeBase 3 `T8030`. The same reporter
+recorded them in
+[ha-eufy-cam#380](https://github.com/keesmod/ha-eufy-cam/issues/380) on camera
+firmware 2.2.1.7, next to a HomeBase 3 on firmware 3.8.8.0. Neither issue has
+a discovery row, so the numeric type of these cameras is not known. Public
+reports from other clients name two types for the model, as recorded in the
+[model matrix](MODEL_MATRIX.md#indoor-cam-c220-t8w11c-03111): type 10010 on
+firmware 2.2.1.3 under a HomeBase 3 and on firmware 2.1.0.7, and type 10008 on
+firmware 4.0.9.4 without a HomeBase. The pinned catalogue labels both,
+`INDOOR_PT_CAMERA_C220 = 10008` and `INDOOR_PT_CAMERA_C220_V2 = 10010`. Both
+types are in `isCamera`, `isIndoorCamera`, `isPanAndTiltCamera` and
+`isIndoorPanAndTiltCameraS350`, and type 10010 shares the property map and the
+device and station command tables of type 10008. No vendor source changes.
+
+0.31.11 admits exactly `T8W11C`/10010 and `T8W11C`/10008 in the indoor family
+with `h3-or-standalone` topology, the additional-H3 media policy and the
+`experimentalStandalone` flag. Type 10010 is the profile type and 10008 a
+reported type with the same policy. Any other type, and every other spelling
+such as `T8W11P`, `T8W11`, `t8w11c` or `T8W11C-Z`, stays `unsupported_device`.
+The camera behaves like the [T8419](#indoor-cam-c210-t8419-0316):
+
+- The `IndoorCamera` adapter reads the motion, person, pet, sound and crying
+  properties of the S350-shaped property map. Under a HomeBase 3 the
+  owner-aware H3 metadata adds vehicle and the other H3 detection properties.
+  Battery and availability stay null, as for the other mains models. A public
+  report describes the camera as mains powered.
+- Under a HomeBase 3 the camera takes the HomeBase-controlled type 31/S350 live
+  branch in the [table below](#h3-media-profile), because the vendored S350
+  predicate includes both types. Stored snapshots and recordings use the same
+  HomeBase database requests as the other H3 cameras.
+- With the client option `experimentalStandalone` an empty or self parent
+  becomes its own local owner. Live then takes the S350-family branch without
+  HomeBase control, the same envelope as a standalone T8419. Recordings report
+  `standalone_recordings_unverified`, pushes are counted but refused, and guard
+  mode stays off.
+- Without the option a standalone T8W11C keeps `standalone_transport_unverified`.
+- Pan and tilt, presets, talkback, settings and the
+  [camera switch](API.md#camera-switch-03111) stay outside this change. The
+  vendored camera switch would send the wrapped privacy command for this type,
+  and no hardware result exists for it.
+
+At the change no T8W11C had used either route through this client. Whether the
+reporter's cameras report type 10010 or 10008 is unknown. Their firmware 2.2.1.7
+is close to the type 10010 reports, 2.2.1.3 and 2.1.0.7, and far from the type
+10008 report, 4.0.9.4, which suggests type 10010. The [Indoor tests](../test/indoor.test.mjs), the
+[media profile](../test/fixtures/indoor-media.mjs), the
+[standalone tests](../test/standalone-experimental.test.mjs) and a focused
+[profile test](../test/device-profiles.test.mjs) cover both pairs, rejected
+variants and types, the H3 and standalone relationships with and without the
+opt-in, the H3 and standalone H.264 and H.265 start envelopes with a real vendor
+station, stop, the refused pushes and the detection events. No physical C220
+was used for the change.
+
 ## Remaining obligations
 
 [#143](https://github.com/keesmod/eufy-mega-client/issues/143) tracks other HomeBase
@@ -684,7 +744,9 @@ and owner firmware 3.8.7.4 from the ha-eufy-cam#149 type 31 rows, whose model is
 unconfirmed. The T8404 fixture uses camera firmware 1.0.5.4 and owner firmware
 3.8.8.0 from ha-eufy-cam#283. The T8419 fixture uses camera firmware 4.0.9.4
 from ha-eufy-cam#319 and owner firmware 3.8.9.4 from the T8030 on the same
-account, which is not that camera's parent. Admission is also checked at 2.0.9.7. Unknown, malformed
+account, which is not that camera's parent. Both T8W11C fixtures, types 10010
+and 10008, use camera firmware 2.2.1.7 and owner firmware 3.8.8.0 from
+ha-eufy-cam#380. Admission is also checked at 2.0.9.7. Unknown, malformed
 or earlier owner firmware returns `camera_media_unverified` before media starts.
 
 The existing attributed `vendor/src/http/station.ts` at commit
@@ -693,15 +755,16 @@ or protocol was changed for the nine original models. The C31 joins the second
 branch through the 0.28.0 addition described above. T8410C has type 31 and
 selects the second branch like T8410, without a vendor change. T8419 has type
 10009, which the vendored S350 predicate includes, so it selects the second
-branch like T8416, without a vendor change. The E10 has no
+branch like T8416, without a vendor change. T8W11C has type 10010 or 10008,
+which the same predicate includes, so it selects that branch too. The E10 has no
 Indoor live predicate and takes the generic HomeBase 3 branch.
 
-| Models                             | Existing live branch                | Full envelope distinction                                                                                                                                                  |
-| ---------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T8400, T8417                       | HomeBase-controlled Indoor base/E30 | `CMD_DOORBELL_SET_PAYLOAD`, `commandType=1000`, `accountId`, `camera_type=0`, `entrytype=0`, public `encryptkey`, codec 0/1                                                |
-| T8410, T8410C, T8416, T8419, T817L | HomeBase-controlled type 31/S350    | `CMD_SET_PAYLOAD`, `CMD_START_REALTIME_MEDIA`, actual `mChannel`, `mValue3`, `ClientOS`, both account fields, `camera_type=0`, `entrytype=0`, public `key`, codec 1/2      |
-| T8401, T8411, T8441, T8442, T8414  | Existing generic Indoor branch      | `CMD_DOORBELL_SET_PAYLOAD`, `commandType=1000`, `account_id`, public `encryptkey`, codec 0/1                                                                               |
-| T8404                              | Generic HomeBase 3 branch           | `CMD_SET_PAYLOAD`, `CMD_START_REALTIME_MEDIA`, `mValue3`, `ClientOS`, `account_id`, public `key`, codec 1/2, without `mChannel`, `camera_type`, `entrytype` or `accountId` |
+| Models                                     | Existing live branch                | Full envelope distinction                                                                                                                                                  |
+| ------------------------------------------ | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T8400, T8417                               | HomeBase-controlled Indoor base/E30 | `CMD_DOORBELL_SET_PAYLOAD`, `commandType=1000`, `accountId`, `camera_type=0`, `entrytype=0`, public `encryptkey`, codec 0/1                                                |
+| T8410, T8410C, T8416, T8419, T8W11C, T817L | HomeBase-controlled type 31/S350    | `CMD_SET_PAYLOAD`, `CMD_START_REALTIME_MEDIA`, actual `mChannel`, `mValue3`, `ClientOS`, both account fields, `camera_type=0`, `entrytype=0`, public `key`, codec 1/2      |
+| T8401, T8411, T8441, T8442, T8414          | Existing generic Indoor branch      | `CMD_DOORBELL_SET_PAYLOAD`, `commandType=1000`, `account_id`, public `encryptkey`, codec 0/1                                                                               |
+| T8404                                      | Generic HomeBase 3 branch           | `CMD_SET_PAYLOAD`, `CMD_START_REALTIME_MEDIA`, `mValue3`, `ClientOS`, `account_id`, public `key`, codec 1/2, without `mChannel`, `camera_type`, `entrytype` or `accountId` |
 
 The vendor predicate `isIndoorCamC24` in the second branch means protocol type
 31, T8410 and T8410C in this matrix. It does not mean marketing-name C24, T8441/type45.

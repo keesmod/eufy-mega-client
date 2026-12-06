@@ -1750,12 +1750,16 @@ start uses the vendored S350-family branch, see
 [INDOOR.md](INDOOR.md#indoor-cam-c210-t8419-0316). `T8400`/30, the Indoor Cam
 2K, has it since 0.31.8 for
 [ha-eufy-cam#352](https://github.com/keesmod/ha-eufy-cam/issues/352), see
-[INDOOR.md](INDOOR.md#experimental-standalone-t8400-0318).
+[INDOOR.md](INDOOR.md#experimental-standalone-t8400-0318). `T8W11C` with type
+10010 or 10008, the Indoor Cam C220, has it since 0.31.11 for
+[ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403). Its live
+start uses the same S350-family branch as the T8419, see
+[INDOOR.md](INDOOR.md#indoor-cam-c220-t8w11c-03111).
 
 - Discovery returns `{ kind: 'standalone', ownerId, transport: 'experimental', descriptor }`
   without an issue. Every other standalone row keeps
   `reason: 'standalone_transport_unverified'` and its issue. Under a HomeBase
-  the T84A1, T8400, T8410, T8410C and T8419 keep their H3 relationship and table
+  the T84A1, T8400, T8410, T8410C, T8419 and T8W11C keep their H3 relationship and table
   media policy, blocked for the T84A1 and H3 for the others. A T8424 under an H3
   parent keeps `unsupported_station`.
 - The camera's `stationId` is its own ID. `connectStation(id, { onProgress })`
@@ -1793,7 +1797,7 @@ start uses the vendored S350-family branch, see
   report its session only, with null modes and no alarm.
 - Since 0.30.1 a standalone T84A1 delivers motion and person events from its
   pushes, for [ha-eufy-cam#185](https://github.com/keesmod/ha-eufy-cam/issues/185).
-  T8400, T8410, T8410C, T8419 and T8424 pushes are counted but refused. Guard mode, alarm and microSD
+  T8400, T8410, T8410C, T8419, T8W11C and T8424 pushes are counted but refused. Guard mode, alarm and microSD
   pushes stay out of the route, and no event opens or wakes a connection or
   refreshes a snapshot. See
   [standalone events and push observation](#standalone-events-and-push-observation-0301).
@@ -1960,7 +1964,7 @@ refusal reason.
 An admitted push becomes a `motion` or `person` detection event with `source:
 'push'`, as for a HomeBase camera, and `startEvents` must be running. Guard
 mode, alarm, microSD, undecoded and every other push stay refused, as does every
-T8400, T8410, T8410C, T8419 and T8424 push. No standalone push reaches the vendored station or camera
+T8400, T8410, T8410C, T8419, T8W11C and T8424 push. No standalone push reaches the vendored station or camera
 push handler, so the camera gets no guard mode, alarm or microSD state from it,
 and no event image is loaded. No event sends the latest-info query 10013, issues
 a command or opens or wakes a connection, also when the camera's session is

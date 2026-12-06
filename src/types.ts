@@ -831,7 +831,7 @@ export interface EventStatus {
  * Each refused push counts once, under the first rule it failed, in this order.
  */
 export type StandalonePushRefusal =
-  /** The exact profile has no standalone events, such as every T8400, T8410, T8410C, T8419 and T8424 push. */
+  /** The exact profile has no standalone events, such as every T8400, T8410, T8410C, T8419, T8W11C and T8424 push. */
   | 'events_not_enabled'
   /** The camera is not initialised, or it or its session failed. */
   | 'owner_unavailable'

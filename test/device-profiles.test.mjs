@@ -66,9 +66,11 @@ test('ha-eufy-cam#396: only six exact models offer the camera switch, each on on
     assert.equal(deviceProfiles[model].experimentalStandalone, true, model);
 });
 
-test('only T8224 admits a reported type, and only for that exact pair', () => {
+test('only T8224 and T8W11C admit a reported type, and only for those exact pairs', () => {
   for (const [model, profile] of Object.entries(deviceProfiles))
-    if (model !== 'T8224') assert.equal(profile.reportedTypes, undefined, model);
+    if (!['T8224', 'T8W11C'].includes(model)) assert.equal(profile.reportedTypes, undefined, model);
+  // ha-eufy-cam#403: the T8W11C pairs are covered in its own test below.
+  assert.deepEqual(deviceProfiles.T8W11C.reportedTypes, [10008]);
   const c30 = deviceProfiles.T8224;
   assert.deepEqual(c30.reportedTypes, [96]);
   assert.equal(Object.isFrozen(c30.reportedTypes), true);
@@ -1127,6 +1129,134 @@ test('T8419 admits only the reported Indoor Cam C210 pair, H3 or behind the stan
     );
   } finally {
     await f.close();
+  }
+});
+
+// ha-eufy-cam#403: the Indoor Cam C220. Public reports name T8W11C/10010 under a T8030 and
+// T8W11C/10008 on Wi-Fi without a HomeBase. The issue's reporter runs two on a HomeBase 3, firmware
+// 2.2.1.7, next to a T8030 on 3.8.8.0 (ha-eufy-cam#380). Their type is not in the report.
+test('T8W11C admits only the reported Indoor Cam C220 pairs, H3 or behind the standalone opt-in', async () => {
+  const profile = deviceProfiles.T8W11C;
+  const { experimentalStandalone, reportedTypes, ...h3 } = profile;
+  assert.equal(experimentalStandalone, true);
+  assert.deepEqual(reportedTypes, [10008]);
+  assert.equal(Object.isFrozen(profile), true);
+  assert.equal(Object.isFrozen(reportedTypes), true);
+  assert.deepEqual(
+    { ...h3, features: { ...h3.features } },
+    {
+      type: 10010,
+      kind: 'camera',
+      family: 'indoor',
+      topology: 'h3-or-standalone',
+      features: h3Policy,
+    },
+  );
+  // No camera switch: the vendored command sends another envelope for this type.
+  assert.equal(profile.enable, undefined);
+  for (const device_type of [10010, 10008])
+    assert.equal(exactDeviceProfile({ device_model: 'T8W11C', device_type }), profile);
+  for (const [device_model, device_type] of [
+    ['T8W11C', 10009],
+    ['T8W11C', 10011],
+    ['T8W11C', 10031],
+    ['T8W11C', 104],
+    ['T8W11C', 31],
+    ['T8W11C', '10010'],
+    ['T8W11C', '10008'],
+    ['T8W11P', 10010],
+    ['T8W11P', 10008],
+    ['T8W11', 10010],
+    ['T8W11C-Z', 10010],
+    ['T8W11CC', 10010],
+    ['t8w11c', 10010],
+    ['T8W11C ', 10010],
+    [' T8W11C', 10008],
+    ['T8419', 10010],
+    ['T8419N', 10008],
+  ])
+    assert.equal(exactDeviceProfile({ device_model, device_type }), undefined, device_model);
+  const owner = { ...reportedOwner, main_sw_version: '3.8.8.0' };
+  for (const device_type of [10010, 10008]) {
+    const camera = {
+      category: 'eufy_security',
+      device_sn: 'CAM',
+      device_model: 'T8W11C',
+      device_type,
+      parent_sn: owner.device_sn,
+      main_sw_version: '2.2.1.7',
+    };
+    const result = discover([owner, camera]);
+    assert.deepEqual(result.relationships.get('CAM'), {
+      kind: 'station',
+      ownerId: owner.device_sn,
+    });
+    assert.equal(result.result.devices[1].model, 'T8W11C');
+    assert.equal(result.result.devices[1].firmware, '2.2.1.7');
+    assert.deepEqual(result.result.issues, []);
+    assertH3OwnerGates(camera, owner);
+    // An empty or self parent keeps the unverified descriptor without the opt-in, and
+    // becomes its own experimental owner with it, as for the T8419.
+    const descriptor = { did: false, license: false, adminUser: false, lanAddress: false };
+    for (const parent_sn of ['', 'CAM']) {
+      const standalone = discover([owner, { ...camera, parent_sn }]);
+      assert.deepEqual(standalone.relationships.get('CAM'), {
+        kind: 'standalone',
+        ownerId: 'CAM',
+        reason: 'standalone_transport_unverified',
+        descriptor,
+      });
+      const optedIn = discover([owner, { ...camera, parent_sn }], { experimentalStandalone: true });
+      assert.deepEqual(optedIn.relationships.get('CAM'), {
+        kind: 'standalone',
+        ownerId: 'CAM',
+        transport: 'experimental',
+        descriptor,
+      });
+      assert.deepEqual(optedIn.owners.get('CAM'), {
+        id: 'CAM',
+        kind: 'standalone',
+        transport: 'lan-experimental',
+      });
+      assert.deepEqual(optedIn.result.issues, []);
+      for (const feature of ['snapshot', 'live', 'recordings'])
+        assert.equal(hasCameraMedia({ ...camera, parent_sn }, owner, feature), false, feature);
+    }
+  }
+  for (const id of ['indoor-T8W11C-h3', 'indoor-T8W11C-10008-h3']) {
+    const f = await mediaFixture(indoorMedia.find((p) => p.id === id));
+    try {
+      const sdk = f.transport.cameras.get(f.camera.device_sn);
+      assert.equal(sdk.constructor, IndoorCamera, id);
+      assert.equal(sdk.isCamera(), true);
+      assert.equal(sdk.isIndoorCamera(), true);
+      assert.equal(sdk.isPanAndTiltCamera(), true);
+      assert.equal(sdk.isIndoorPanAndTiltCameraS350(), true);
+      // Mains powered: battery stays null like the other Indoor cameras.
+      assert.equal(sdk.hasBattery(), false);
+      for (const command of [
+        CommandName.DeviceStartLivestream,
+        CommandName.DeviceStopLivestream,
+        CommandName.DeviceStartDownload,
+        CommandName.DeviceCancelDownload,
+      ])
+        assert.equal(sdk.hasCommand(command), true, command);
+      const capabilities = f.transport.cameraCapabilities(f.camera.device_sn);
+      for (const key of ['presets', 'light', 'enable'])
+        assert.deepEqual(
+          capabilities[key],
+          { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },
+          key,
+        );
+      assert.deepEqual(
+        ['motion', 'person', 'ring', 'vehicle', 'pet', 'crying', 'sound'].filter((kind) =>
+          f.transport.supportsEvent(f.camera.device_sn, kind),
+        ),
+        ['motion', 'person', 'vehicle', 'pet', 'crying', 'sound'],
+      );
+    } finally {
+      await f.close();
+    }
   }
 });
 

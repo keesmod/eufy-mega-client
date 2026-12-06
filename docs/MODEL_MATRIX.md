@@ -1620,7 +1620,9 @@ the T8419 these states stay separate:
   [Reported T8419 result, 2026-11-29](#reported-t8419-result-2026-11-29).
 
 The type 10009 feature row below covers an H3 owner only and gains no H or P
-cells. `T8W11P` and the other C210 and C220 types stay catalogue-only.
+cells. `T8W11P` and type 10011 stay catalogue-only. 0.31.11 admitted the
+`T8W11C` with types 10008 and 10010, see
+[below](#indoor-cam-c220-t8w11c-03111).
 
 [319-report]: https://github.com/keesmod/ha-eufy-cam/issues/319
 [C210-QSG]: https://service.eufy.com/article-description/T8419-Indoor-Cam-C210-EU-QSG
@@ -1945,6 +1947,54 @@ switch made elsewhere only in its next device information. Client
 
 [396-result]: https://github.com/keesmod/ha-eufy-cam/issues/396#issuecomment-7457692831
 
+## Indoor Cam C220 T8W11C, 0.31.11
+
+On 2026-12-06 [ha-eufy-cam#403][403-request] asked for two Indoor Cam C220
+`T8W11C` on a HomeBase 3 `T8030`, with integration 0.8.64-beta.2, bridge
+0.8.55-beta.3 and HA 2026.12.0. The same reporter recorded them in
+[Camera-380] on camera firmware 2.2.1.7 next to a HomeBase 3 on firmware
+3.8.8.0. The cameras record to that HomeBase, but neither issue has a discovery
+row, so their numeric type and parent field were not received. Public reports
+from other clients name the model with two types:
+
+- [C220-H3], opened on 2026-10-04, records `T8W11C` with type 10010 under a
+  HomeBase 3 `T8030`, and on 2026-10-05 camera firmware 2.2.1.3 and live view
+  through the HomeBase.
+- [C220-10010], opened on 2025-11-03, records `T8W11C` with type 10010 on
+  firmware 2.1.0.7. Its topology is not stated.
+- [C220-10008], opened on 2026-10-21, records `T8W11C` with type 10008 on
+  firmware 4.0.9.4, connected to Wi-Fi without a HomeBase, with the type given
+  on 2026-10-23.
+- [C220-mains], opened on 2026-12-04, records a `T8W11C` with type 10010 under
+  a HomeBase 3 as mains powered.
+
+These are third-party reports, not observations through this client. The
+pinned catalogue labels `INDOOR_PT_CAMERA_C220 = 10008` "T8W11C" and
+`INDOOR_PT_CAMERA_C220_V2 = 10010` "T8W11C (Type 10010)". 0.31.11 admits
+exactly `T8W11C`/10010 and `T8W11C`/10008 in the indoor family with the
+additional-H3 media policy and the experimental standalone flag, as described in
+[INDOOR.md](INDOOR.md#indoor-cam-c220-t8w11c-03111). For the T8W11C these
+states stay separate:
+
+- Recognition: the two exact pairs since 0.31.11, from public reports. No
+  `T8W11C` row had been received through this client.
+- Experimental software coverage: the H3 route and, with
+  `experimentalStandalone`, the standalone route since 0.31.11, with synthetic
+  rows only.
+- Confirmed hardware support: none. At the change no T8W11C had used either
+  route through this client. Whether the reporter's cameras report type 10010
+  or 10008 is unknown. Their firmware 2.2.1.7 is close to the type 10010
+  reports, 2.2.1.3 and 2.1.0.7, and far from the type 10008 report, 4.0.9.4.
+
+The type 10008 and 10010 feature rows below cover an H3 owner only and gain no
+H or P cells. `T8W11P` and type 10011 stay catalogue-only.
+
+[403-request]: https://github.com/keesmod/ha-eufy-cam/issues/403
+[C220-H3]: https://github.com/mscodemonkey/eufy-mega-security/issues/295
+[C220-10010]: https://github.com/bropat/eufy-security-client/issues/698
+[C220-10008]: https://github.com/mscodemonkey/eufy-mega-security/issues/468
+[C220-mains]: https://github.com/mega-yfue/eufy-sdk/issues/734
+
 ## Integrated camera software evidence, 0.12.0
 
 [Issue #39][#39] adds [integrated camera software evidence](INTEGRATED_CAMERAS.md)
@@ -2116,9 +2166,9 @@ evidence section. Every row also has a separate feature row below.
 | 301           | `CAMERA_POE_S4`                        | T8E00                                        | PoE Cam S4 / Bullet-PTZ Cam                                                   | nvr        | N. H2/H3 excluded                           | [NVR-setup], [NVR-HB], [Display]                                      | C           |
 | 314           | `WINDOW_CAMERA_E10`                    | T8404                                        | Window Camera E10, plug-in                                                    | indoor     | W, H3. HM and T9000 candidates              | [E10], [283-report], [E10-1524], [E10-627]                            | R           |
 | 10005         | `WALL_LIGHT_CAM_81A0`                  | T81A0                                        | Solar Wall Light Cam S120                                                     | wall       | W candidate, H3, HM candidate               | [Catalogue], [Display], [HB-guide]                                    | R           |
-| 10008         | `INDOOR_PT_CAMERA_C220`                | T8W11C candidate                             | Indoor Cam C220. Subtype mapping unresolved                                   | indoor     | W candidate, H3. HM disputed                | [Catalogue], [Display], [HB-guide], [HB-DE]                           | C           |
+| 10008         | `INDOOR_PT_CAMERA_C220`                | T8W11C admitted in 0.31.11                   | Indoor Cam C220                                                               | indoor     | W, H3. HM disputed                          | [Catalogue], [Display], [HB-guide], [HB-DE], [C220-10008]             | R           |
 | 10009         | `INDOOR_PT_CAMERA_C210`                | T8419 admitted in 0.31.6. T8W11P candidate   | Indoor Cam C210. T8W11P alias unverified                                      | indoor     | W, H3. HM disputed                          | [Catalogue], [Display], [HB-guide], [HB-DE], [C210-QSG], [319-report] | R           |
-| 10010         | `INDOOR_PT_CAMERA_C220_V2`             | T8W11C candidate                             | Indoor Cam C220. V2 mapping unresolved                                        | indoor     | W candidate, H3. HM disputed                | [Catalogue], [Display], [HB-guide], [HB-DE]                           | C           |
+| 10010         | `INDOOR_PT_CAMERA_C220_V2`             | T8W11C admitted in 0.31.11                   | Indoor Cam C220, V2 type                                                      | indoor     | H3, W candidate. HM disputed                | [Catalogue], [Display], [HB-guide], [HB-DE], [C220-H3], [C220-10010]  | R           |
 | 10011         | `INDOOR_PT_CAMERA_C220_V3`             | T8419N per catalogue only                    | Unresolved C220 V3 label. No primary model-name confirmation                  | indoor     | Unknown. Do not inherit C210/C220 topology  | [Catalogue]                                                           | C           |
 | 10031         | `WIRED_CAM_C31`                        | T817L                                        | Wired Cam C31                                                                 | indoor     | W, H3, HM. Not H2                           | [C31], [C31-report], [C31-standalone]                                 | R           |
 | 10035         | `CAMERA_C35`                           | T8110                                        | eufyCam C35                                                                   | cam        | H3, HM candidate. W unresolved              | [Catalogue], [Display], [HB-guide]                                    | R           |
@@ -2128,7 +2178,10 @@ HomeBase guide confirm product names, but not the enum's variant numbering.
 The catalogue comment for 10011 says T8419N, while the primary guide lists
 T8418N under C220. There is no basis here to correct the enum or merge the rows.
 0.31.6 admits only the received pair `T8419`/10009, see
-[below](#reported-t8419-indoor-cam-c210-0316).
+[below](#reported-t8419-indoor-cam-c210-0316). 0.31.11 admits the publicly
+reported pairs `T8W11C`/10010 and `T8W11C`/10008, see
+[below](#indoor-cam-c220-t8w11c-03111). Types 10008 and 10010 both carry the
+`T8W11C` label, and no evidence merges the enum rows.
 `CAMERA_GARAGE_T8453_COMMON` likewise is not proof of a separate retail model.
 T8212 type 7 and T8220/T8221/T8222 type 16 remain candidate associations to the
 two generic enum branches. Their exact inventory types remain a matrix
@@ -2224,9 +2277,9 @@ battery lifetime claim is made.
 | 301   | T8E00 / listed topologies                            | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue], [NVR-research]                   | [#38], [E2], [E6]                               |
 | 314   | T8404 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [283-report]                     | [283-report], [#142], [#143]                    |
 | 10005 | T81A0 / H3 media, W descriptor                       | X         | X                   | X         | X               | X          | X          | X               | X             | [Wall-software], [Catalogue]                        | [#32], [#35], [#36], [#61]                      |
-| 10008 | T8W11C candidate / listed topologies                 | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                   | [#23], [#24], [#57]                             |
+| 10008 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-10008]                     | [403-request], [#142], [#143]                   |
 | 10009 | T8419 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [319-report]                     | [319-report], [#142], [#143]                    |
-| 10010 | T8W11C candidate / listed topologies                 | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                   | [#23], [#24], [#57]                             |
+| 10010 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-H3]                        | [403-request], [#142], [#143]                   |
 | 10011 | T8419N per catalogue only / listed topologies        | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                   | [#23], [#24], [#57]                             |
 | 10031 | T817L / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C31-report]                     | [C31-report], [#35], [#36], [#57]               |
 | 10035 | T8110 / exact H3 profile                             | X         | X                   | X         | X               | X          | X          | X               | X             | [Integrated-software], [Catalogue]                  | [#39], [#35], [#36], [E2], [E6]                 |
