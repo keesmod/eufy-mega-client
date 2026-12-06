@@ -1891,6 +1891,10 @@ rows are unchanged and this section records the coverage:
   and the [follow-up of a change made elsewhere](#t8160-camera-switch-follow-up-2026-12-06).
 - Unconfirmed implementation: the `T8114-Z`, `T8214` and `T8425` under a
   HomeBase 3, and the `T8400` and `T8410` on the experimental standalone route.
+- Reported without a per-model result: switching from Home Assistant and the
+  follow-up of a change made in the Eufy app, by the owner of all six models,
+  see [reported camera switch](#reported-camera-switch-2026-12-06) and its
+  [follow-up](#reported-camera-switch-follow-up-2026-12-06).
 
 [Camera-396]: https://github.com/keesmod/ha-eufy-cam/issues/396
 
@@ -1965,6 +1969,21 @@ itself was not used, so whether the app's own route changes the HomeBase state
 in the same way is inferred, not shown. Client 0.31.11 and bridge 0.8.56
 contain the same request.
 
+## Reported camera switch follow-up, 2026-12-06
+
+Later on 2026-12-06 the [reporter of Camera-396][396-follow-up] wrote "working
+in both directions now" and closed the issue. The maintainer had asked to
+update to integration 0.8.65 with bridge 0.8.56 and client 0.31.11, to switch a
+camera in the Eufy app and to name the models tried. The reply names no
+version, models, delay or firmware. Integration 0.8.65-beta.2 with bridge
+0.8.56-beta.2 and client 0.31.11-beta.2 already had the 60-second device
+information request, so the build was one of these two, inferred. A change
+made in the Eufy app is therefore recorded as reported to reach Home Assistant
+for the household's cameras, without a per-model result. This is a reported
+result, not independently reproduced.
+
+[396-follow-up]: https://github.com/keesmod/ha-eufy-cam/issues/396#issuecomment-7462483718
+
 ## Indoor Cam C220 T8W11C, 0.31.11
 
 On 2026-12-06 [ha-eufy-cam#403][403-request] asked for two Indoor Cam C220
@@ -2033,6 +2052,22 @@ recording carried was not read. Other doorbells, such as the `T8214`, are not
 confirmed.
 
 [400-request]: https://github.com/keesmod/ha-eufy-cam/issues/400
+
+## Reported T8214 doorbell ring mark, 2026-12-06
+
+Later on 2026-12-06 the [reporter of ha-eufy-cam#400][400-result] wrote
+"confirmed to be working" and closed the issue. The maintainer had asked to
+update to integration 0.8.65 with bridge 0.8.56 and client 0.31.11, to press
+the doorbell once and to check that its recording shows the bell and appears
+under the **Doorbell pressed** filter. The same owner listed the cameras of the
+household in [Camera-396]. Its only doorbell is a Video Doorbell E340
+`T8214`/94 under a HomeBase 3, so the result is recorded for that model,
+inferred because the reply names no model. The reply names no version or
+firmware either. Integration 0.8.65-beta.2 with bridge 0.8.56-beta.2 and client
+0.31.11-beta.2 already had the mark. Which trigger type the recording carried
+is not known. This is a reported result, not independently reproduced.
+
+[400-result]: https://github.com/keesmod/ha-eufy-cam/issues/400#issuecomment-7462476387
 
 ## Reported Indoor Cam C220 on a HomeBase 3, 2026-12-06
 
