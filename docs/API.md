@@ -515,7 +515,9 @@ person or pet recording 4, see
 [ha-eufy-cam#354](https://github.com/keesmod/ha-eufy-cam/pull/354). Client
 0.31.11 marked ten recordings of that `T8213` in 17 days and none of the 693
 others, see [T8213 doorbell ring mark](MODEL_MATRIX.md#t8213-doorbell-ring-mark-2026-12-06).
-8 and 128 and other owners and models are not yet confirmed on hardware.
+The owner of a `T8214` reported the mark working, see
+[reported T8214 doorbell ring mark](MODEL_MATRIX.md#reported-t8214-doorbell-ring-mark-2026-12-06).
+8 and 128 and other models are not yet confirmed on hardware.
 
 Recording IDs are opaque, bound to this client and expire after 15 minutes.
 Refresh the list when they expire. Device paths and cipher identifiers are never
@@ -1196,7 +1198,9 @@ answers from its own state without waking a camera, see the
 should therefore show within about a minute. On the bench a `T8160` followed a
 change made through a second HomeBase session after 12 and 31 seconds, see the
 [model matrix](MODEL_MATRIX.md#t8160-camera-switch-follow-up-2026-12-06). A
-change in the Eufy app itself was not tested. A rejected or refused command leaves the
+change in the Eufy app itself was not tested on the bench. The owner of the six
+models reported that the state follows the Eufy app, without models or a delay,
+see the [model matrix](MODEL_MATRIX.md#reported-camera-switch-follow-up-2026-12-06). A rejected or refused command leaves the
 state. A reply whose parameter reads as neither on nor off makes it `null`,
 because the camera may have changed in a form the client cannot read. A reply
 on a channel that two cameras of one owner share sets neither of them, as for
