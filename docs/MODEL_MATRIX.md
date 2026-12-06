@@ -2164,6 +2164,13 @@ transfer, see the
 [recording operation observation](API.md#recording-operation-observation-0301).
 The type 10010 feature row below gains no H or P cells.
 
+On 2026-12-07 the bench HomeBase 3 ran bridge 0.8.57-beta.3 with client
+0.31.12-beta.3. A `T8160` download cancelled after 300 ms counted 136 BINARY
+datagrams, all idle, and no header, message or frame. Its result and
+announcement came after 14 ms. The cancel had ended the stream before the first
+media datagram arrived, so the media after it counted as idle. Five recordings
+of `T8160` and `T8213` cameras played in 2.5 to 4.9 s.
+
 [403-3]: https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7465775320
 
 ## Integrated camera software evidence, 0.12.0
