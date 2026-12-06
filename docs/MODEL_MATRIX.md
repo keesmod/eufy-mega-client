@@ -2131,6 +2131,13 @@ the timing, not observed.
 [recording operation observation](API.md#recording-operation-observation-0301).
 The type 10010 feature row below gains no H or P cells.
 
+On 2026-12-06 the bench HomeBase 3 `T8030` with firmware 3.8.9.4 gave a
+reference with bridge 0.8.57-beta.2 and client 0.31.12-beta.2. A `T8160`
+download cancelled after 300 ms reported storage type 2, result 0 after 518 ms
+and the file announcement with its size 1 ms later, before its media started.
+Five recordings of `T8160` and `T8213` cameras played in 2.6 to 4.8 s. A C220
+download that ends without such an announcement differs from this reference.
+
 [403-2]: https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7463593941
 
 ## Integrated camera software evidence, 0.12.0
