@@ -723,9 +723,12 @@ On 2026-12-06 the reporter's two cameras appeared under the HomeBase 3 as type
 10010, with a snapshot, live video with audio and the recordings list working.
 Recording playback failed after the first recording, as recorded in the
 [model matrix](MODEL_MATRIX.md#reported-indoor-cam-c220-on-a-homebase-3-2026-12-06).
-0.31.12-beta.1 keeps a HomeBase 3 transfer whose first media arrives after 20 s
-until the 40 s transfer deadline. Whether that is the cause for the C220 is not
-yet confirmed on hardware.
+With 0.31.12-beta.1 the C220 recordings still failed after 40 s, while the
+other cameras' recordings kept playing after such a failure, see the
+[model matrix](MODEL_MATRIX.md#reported-c220-playback-with-client-03112-beta1-2026-12-06).
+0.31.12-beta.2 reports what the HomeBase answered to the download command, see
+the [recording operation observation](API.md#recording-operation-observation-0301),
+so the next report can show where the transfer stops.
 
 ## Remaining obligations
 

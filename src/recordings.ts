@@ -22,6 +22,7 @@ import {
   type RecordingDownloadOptions,
   type RecordingOperationStage,
   type RecordingRowClasses,
+  type RecordingTransferObservation,
   type StationConnectionProgress,
   type StationLookupObservation,
 } from './types.js';
@@ -189,6 +190,16 @@ interface Page {
   resultCode: number | null;
   rows: number | null;
 }
+/** A download's transfer as its observation records it. Times are performance.now() values. */
+interface Transfer {
+  sent: number;
+  storageType: number | null;
+  resultAt?: number;
+  resultCode: number | null;
+  announcedAt?: number;
+  announcedBytes: number | null;
+  startedAt?: number;
+}
 /**
  * Counts the rows of one list or probe answer by the checks the list applies,
  * without throwing. A row that is not an object counts as another device.
@@ -252,6 +263,20 @@ function probeRows(records: unknown): unknown {
   });
 }
 
+/** The reported fields of a transfer. A time not reached by `now` is `null`. */
+function transferFields(transfer: Transfer, now: number): RecordingTransferObservation {
+  const since = (at: number | undefined) =>
+    at === undefined || at > now ? null : elapsed(transfer.sent, at);
+  return {
+    storageType: transfer.storageType,
+    resultCode: transfer.resultCode,
+    resultMs: since(transfer.resultAt),
+    announcedMs: since(transfer.announcedAt),
+    announcedBytes: transfer.announcedBytes,
+    startedMs: since(transfer.startedAt),
+    endedMs: elapsed(transfer.sent, now),
+  };
+}
 /**
  * Records one recording operation for its consumer's onObservation. Without that
  * callback it attaches no listener and reports nothing. It never throws into the
@@ -269,6 +294,7 @@ class Observation {
   private unhandledReason: RecordingObservation['unhandledReason'] = null;
   private unhandledResultCode: number | null = null;
   private classes: RecordingRowClasses | null = null;
+  private transfer: Transfer | null = null;
   private release = () => {};
   private reported = false;
   constructor(
@@ -302,17 +328,29 @@ class Observation {
     // the same custom data object it was sent with, so their results are skipped.
     // Other results are matched in send order to the pages sent with their name, so
     // a 10006 result never counts for a 10011 page and the other way round.
+    // A download's command result is matched the same way, by its command name.
+    const names =
+      this.operation === 'download'
+        ? [...this.commands, CommandName.DeviceStartDownload]
+        : this.commands;
     const earlier: Set<unknown> = new Set();
     try {
-      for (const name of this.commands)
+      for (const name of names)
         for (const data of station.pendingCommandData(name)) earlier.add(data);
     } catch {
       // Observation only.
     }
     const result = (_station: Station, command: CommandResult) => {
       const name = command?.customData?.command?.name;
-      if (name === undefined || !this.commands.includes(name)) return;
+      if (name === undefined || !names.includes(name)) return;
       if (earlier.has(command.customData)) return;
+      if (name === CommandName.DeviceStartDownload) {
+        const transfer = this.transfer;
+        if (!transfer || transfer.resultAt !== undefined) return;
+        transfer.resultAt = performance.now();
+        transfer.resultCode = bounded(command.return_code);
+        return;
+      }
       const page = this.pages.find((p) => !p.acked && p.name === name);
       if (!page) return;
       page.acked = true;
@@ -326,12 +364,46 @@ class Observation {
         info?.reason === 'unknown_cmd' || info?.reason === 'parse_error' ? info.reason : null;
       this.unhandledResultCode = bounded(info?.resultCode);
     };
+    // One transfer runs per owner at a time, so an announcement belongs to it.
+    // A HomeBase 3 sends it on channel 255, not the camera's.
+    const announced = (_station: Station, totalBytes: number) => {
+      const transfer = this.transfer;
+      if (!transfer || transfer.announcedAt !== undefined) return;
+      transfer.announcedAt = performance.now();
+      transfer.announcedBytes =
+        Number.isInteger(totalBytes) && totalBytes >= 0 && totalBytes <= 0xffffffff
+          ? totalBytes
+          : null;
+    };
     station.on('command result', result);
     station.on('database unhandled', unhandled);
+    station.on('download announced', announced);
     this.release = () => {
       station.off('command result', result);
       station.off('database unhandled', unhandled);
+      station.off('download announced', announced);
     };
+  }
+  /** A download is about to send its download command for a row with this storage type. */
+  transferSend(storageType: unknown): void {
+    if (!this.enabled) return;
+    this.transfer = {
+      sent: performance.now(),
+      storageType:
+        typeof storageType === 'number' &&
+        Number.isInteger(storageType) &&
+        storageType >= 0 &&
+        storageType <= 99
+          ? storageType
+          : null,
+      resultCode: null,
+      announcedBytes: null,
+    };
+  }
+  /** The download's media started. */
+  transferStarted(): void {
+    if (this.transfer && this.transfer.startedAt === undefined)
+      this.transfer.startedAt = performance.now();
   }
   /** Sends one query page. Pages are sequential. A send that throws leaves no page. */
   send(command: number, name: CommandName, limit: number, issue: () => void): void {
@@ -417,6 +489,7 @@ class Observation {
       unhandledReason: this.unhandledReason,
       unhandledResultCode: this.unhandledResultCode,
       rowClasses: this.classes && { ...this.classes },
+      transfer: this.transfer && transferFields(this.transfer, now),
     };
     try {
       this.callback!(observation);
@@ -854,6 +927,7 @@ export class RecordingAccess {
       );
       observation.watch(station);
       observation.stage = 'transfer';
+      observation.transferSend(ref.row.storage_type);
       const transfer = await downloadRecording(
         station,
         camera,
@@ -861,6 +935,7 @@ export class RecordingAccess {
         abort,
         settings.onFrameTiming,
       );
+      observation.transferStarted();
       const cleanup = transfer.completed
         .then(async (result) => {
           if (!result.complete) await station?.close();

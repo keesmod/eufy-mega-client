@@ -226,6 +226,8 @@ export interface StationEvents {
   ) => void;
   "download finish": (station: Station, channel: number) => void;
   "download complete": (station: Station, channel: number) => void;
+  /** Client addition (ha-eufy-cam#403): see P2PClientProtocolEvents "download announced". */
+  "download announced": (station: Station, totalBytes: number) => void;
   "livestream start": (
     station: Station,
     channel: number,

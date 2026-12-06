@@ -3141,6 +3141,9 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           if (message.channel !== 255) {
             this.currentMessageState[P2PDataType.BINARY].p2pStreamChannel = message.channel;
           }
+          // Client addition (ha-eufy-cam#403): a download observation records the
+          // announcement. It changes nothing above.
+          this.emit("download announced", totalBytes);
           break;
         case CommandType.CMD_WIFI_CONFIG:
           const rssi = data.readInt32LE();
