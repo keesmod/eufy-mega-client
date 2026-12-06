@@ -1884,7 +1884,8 @@ hardware has shown yet. The feature table has no camera switch column, so its
 rows are unchanged and this section records the coverage:
 
 - Confirmed behavior: the `T8160` under a HomeBase 3 on firmware 3.8.9.4, see
-  [T8160 camera switch](#t8160-camera-switch-2026-12-06).
+  [T8160 camera switch](#t8160-camera-switch-2026-12-06) and
+  [through Home Assistant](#t8160-camera-switch-through-home-assistant-2026-12-06).
 - Unconfirmed implementation: the `T8114-Z`, `T8214` and `T8425` under a
   HomeBase 3, and the `T8400` and `T8410` on the experimental standalone route.
 
@@ -1904,6 +1905,22 @@ was off. The three other cameras of that HomeBase kept 1035 at 0. The camera
 was on again at the end. This confirms the command, its result and the reported
 parameter for this camera and firmware. It does not show what the camera did
 while off, and `setEnabled` itself was not part of the probe.
+
+## T8160 camera switch through Home Assistant, 2026-12-06
+
+Later that day the same bench ran client 0.31.11-beta.1 in bridge
+0.8.56-beta.1 with integration 0.8.65-beta.1. Discovery reported the `enable`
+capability available for its three `T8160`/19 under the HomeBase 3 on firmware
+3.8.9.4, and unsupported with `operation_outside_hardware_scope` for its
+`T8213`/91. Each `T8160` showed `enabled` true from the cloud inventory. The
+Home Assistant **Camera** switch of one `T8160` sent off through `setEnabled`,
+which the HomeBase accepted, and the service call returned after 1.0 s. On
+followed and returned after 2.0 s. The switch showed off and on, the bridge
+counted two accepted commands and no other outcome, and Home Assistant logged no
+error for the integration. The camera was on again at the end. This confirms
+`setEnabled` and the accepted state through the bridge and Home Assistant for
+this camera and firmware. A report of a change made in the Eufy app was not
+part of the test.
 
 ## Integrated camera software evidence, 0.12.0
 
