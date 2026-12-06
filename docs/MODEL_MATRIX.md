@@ -2013,6 +2013,27 @@ H or P cells. `T8W11P` and type 10011 stay catalogue-only.
 [C220-10008]: https://github.com/mscodemonkey/eufy-mega-security/issues/468
 [C220-mains]: https://github.com/mega-yfue/eufy-sdk/issues/734
 
+## T8213 doorbell ring mark, 2026-12-06
+
+On 2026-12-06 the maintainer bench ran client 0.31.11 in bridge 0.8.56 with
+integration 0.8.65 and HA 2026.12.0, on a HomeBase 3 `T8030` with firmware
+3.8.9.4 and a `T8213`/91 with firmware 0.2.1.8. A read-only check listed the
+recordings of its four cameras for 2026-11-20 to 2026-12-06, 703 in all.
+`Recording.ring` was true for ten of them, all of the `T8213`. The Home
+Assistant recorder held the doorbell's ring notifications from 2026-11-26 07:20
+local time, seven in all. Each of the seven had exactly one marked recording,
+which started 1 to 8 s before the notification, and no marked recording of that
+period lacked a notification. The three marked recordings before it, on
+2026-11-21, 11-22 and 11-24, could not be compared. For 2026-11-24 to 12-06 the
+integration's events list labelled exactly the marked recordings **Doorbell
+pressed**, including the one of 2026-11-24, whose notification the recorder no
+longer held. This confirms `ring` for the presses of this doorbell and firmware
+([ha-eufy-cam#400][400-request]). Which of the trigger types 8, 64 and 128 each
+recording carried was not read. Other doorbells, such as the `T8214`, are not
+confirmed.
+
+[400-request]: https://github.com/keesmod/ha-eufy-cam/issues/400
+
 ## Integrated camera software evidence, 0.12.0
 
 [Issue #39][#39] adds [integrated camera software evidence](INTEGRATED_CAMERAS.md)
