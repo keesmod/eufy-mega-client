@@ -8,7 +8,7 @@ import { listenFrameTiming, recordFrameTiming } from '../dist/vendor/p2p/frame-t
 import { DeviceTransport } from '../dist/device-transport.js';
 import { EufyMegaClient } from '../dist/index.js';
 import { Station } from '../dist/vendor/http/index.js';
-import { downloadRecording } from '../dist/download.js';
+import { downloadRecording, TRANSFER_DEADLINE_MS } from '../dist/download.js';
 
 const HEADER = 22;
 // One CMD_VIDEO_FRAME payload: the 22 byte header, then `body`.
@@ -382,6 +382,69 @@ test('a real Station hands the download audio of the session and its timing to d
       { kind: 'audio', offset: 0, bytes: 71, timestampMs: 1000 },
       { kind: 'audio', offset: 71, bytes: 90, timestampMs: 1030 },
     ]);
+  } finally {
+    // Ends the transfer whatever failed, so no timer keeps the file running.
+    station.emit('close', station);
+    await session.dispose();
+  }
+});
+
+test('a HomeBase 3 transfer whose first frame comes late in the deadline starts for its camera (ha-eufy-cam#403)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const station = await Station.getInstance(
+    {},
+    {
+      station_sn: 'T8030_FIXTURE',
+      device_type: 18,
+      app_conn: '',
+      devices: [],
+      member: { admin_user_id: 'test' },
+    },
+  );
+  const session = station.p2pSession;
+  // A connected session whose datagrams go nowhere, so the real HomeBase 3
+  // envelope of Station.startDownload passes the real send path.
+  session.connected = true;
+  session.connectAddress = { host: '127.0.0.1', port: 1 };
+  session.sendMessage = async () => {};
+  const camera = {
+    getSerial: () => 'CAM',
+    getChannel: () => 3,
+    getStationSerial: () => 'T8030_FIXTURE',
+    hasCommand: () => true,
+  };
+  const pending = downloadRecording(
+    station,
+    camera,
+    { storage_path: '/fixture' },
+    new AbortController().signal,
+  );
+  let handle, failure;
+  pending.then(
+    (h) => (handle = h),
+    (error) => (failure = error),
+  );
+  const frame = (commandId, data) =>
+    session.handleDataBinaryAndVideo({
+      dataType: P2PDataType.BINARY,
+      commandId,
+      // A HomeBase 3 sends its transfer on the broadcast channel.
+      channel: 255,
+      signCode: 0,
+      data,
+    });
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    // Past the 20 s live start window, inside the transfer's own deadline.
+    t.mock.timers.tick(TRANSFER_DEADLINE_MS - 1000);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(failure, undefined, 'the transfer is still waiting for its start');
+    frame(CommandType.CMD_VIDEO_FRAME, videoFrame(slice(0x65, 40), { key: true, timestamp: 1000 }));
+    frame(CommandType.CMD_AUDIO_FRAME, eldFrame(Buffer.alloc(71, 0x5a), 1000));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(failure, undefined);
+    assert.ok(handle, 'the late start reached the transfer of its camera');
+    assert.equal(handle.deviceId, 'CAM');
   } finally {
     // Ends the transfer whatever failed, so no timer keeps the file running.
     station.emit('close', station);

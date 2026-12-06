@@ -2034,6 +2034,35 @@ confirmed.
 
 [400-request]: https://github.com/keesmod/ha-eufy-cam/issues/400
 
+## Reported Indoor Cam C220 on a HomeBase 3, 2026-12-06
+
+The [reporter of ha-eufy-cam#403][403-result] ran client 0.31.11 in bridge
+0.8.56 with integration 0.8.65, on a HomeBase 3 `T8030` with firmware 3.8.8.0
+and two Indoor Cam C220 `T8W11C` with firmware 2.2.1.7. Before the update the
+bridge logged both as `unsupported_device` with type 10010. After it, both
+appeared under the HomeBase 3 with a stored snapshot after a refresh, live video
+with audio in H.265, and the recordings list of the day.
+
+Recording playback failed. The first C220 recording played as a remux. Every
+later one ended with `download_timeout` after 40 s, with no media start, or with
+`download_cancelled`, and the HomeBase session closed after each. Recordings
+of a Floodlight Cam E340 `T8425` on the same HomeBase then failed the same way
+until the bridge restarted. After the restart two `T8425` recordings played,
+and the next C220 recording timed out again. No C220 event had arrived yet.
+These are reported results, not independently reproduced.
+
+The client gave a HomeBase 3 transfer 20 s for its first media, while its own
+deadline for the whole transfer is 40 s. A first frame after 20 s would arrive
+for no camera, and the transfer would wait until its deadline. Client
+0.31.12-beta.1 keeps the transfer until its deadline, see the
+[changelog](../CHANGELOG.md). A transfer must still start and finish within
+40 s. One whose media never arrives ends with `download_timeout`, or with
+`download_rejected` when the HomeBase refuses it or leaves it unanswered for
+30 s. Whether the C220 transfers start that late is inferred from the timeouts,
+not observed. The type 10010 feature row below gains no H or P cells.
+
+[403-result]: https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7460989311
+
 ## Integrated camera software evidence, 0.12.0
 
 [Issue #39][#39] adds [integrated camera software evidence](INTEGRATED_CAMERAS.md)
@@ -2318,7 +2347,7 @@ battery lifetime claim is made.
 | 10005 | T81A0 / H3 media, W descriptor                       | X         | X                   | X         | X               | X          | X          | X               | X             | [Wall-software], [Catalogue]                        | [#32], [#35], [#36], [#61]                      |
 | 10008 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-10008]                     | [403-request], [#142], [#143]                   |
 | 10009 | T8419 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [319-report]                     | [319-report], [#142], [#143]                    |
-| 10010 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-H3]                        | [403-request], [#142], [#143]                   |
+| 10010 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-H3], [403-result]          | [403-request], [#142], [#143]                   |
 | 10011 | T8419N per catalogue only / listed topologies        | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                   | [#23], [#24], [#57]                             |
 | 10031 | T817L / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C31-report]                     | [C31-report], [#35], [#36], [#57]               |
 | 10035 | T8110 / exact H3 profile                             | X         | X                   | X         | X               | X          | X          | X               | X             | [Integrated-software], [Catalogue]                  | [#39], [#35], [#36], [E2], [E6]                 |

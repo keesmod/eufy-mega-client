@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.12 - Unreleased
+
+- A HomeBase 3 recording download now waits for its first media up to the 40-second transfer limit, instead of losing a later start after 20 seconds ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), not yet confirmed on hardware.
+
+Upgrade: no changes needed. Rollback: 0.31.11.
+
 ## 0.31.11 - 2026-12-06
 
 - Added the Indoor Cam C220 `T8W11C` on a HomeBase 3, and without a HomeBase with the experimental standalone option ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), not yet confirmed on hardware.
