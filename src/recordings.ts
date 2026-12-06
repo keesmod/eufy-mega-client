@@ -274,6 +274,7 @@ function transferFields(transfer: Transfer, now: number): RecordingTransferObser
     announcedMs: since(transfer.announcedAt),
     announcedBytes: transfer.announcedBytes,
     startedMs: since(transfer.startedAt),
+    endedMs: elapsed(transfer.sent, now),
   };
 }
 /**

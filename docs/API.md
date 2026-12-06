@@ -694,15 +694,18 @@ counts from that start.
 | `announcedMs`    | Milliseconds until the owner announced the file, as a HomeBase 3 does before its media. Only the first announcement counts. `null` without one                                              |
 | `announcedBytes` | The file size in that announcement, 0 to 4294967295. `null` without one                                                                                                                     |
 | `startedMs`      | Milliseconds until the media started and the `RecordingDownload` was returned. `null` when it did not start                                                                                 |
+| `endedMs`        | Milliseconds until the operation ended, at its media start, failure or cancellation. Unlike `elapsedMs` it leaves out the connect stage                                                     |
 
 Some transfer readings. A `download_timeout` with `resultCode: null` got no
 command result within the transfer's 40 s. A command that the owner
 acknowledged without a result ends 30 s after the acknowledgement with -133 and
 `download_rejected`, so this owner acknowledged the command late or not at all.
-The elapsed time tells these apart. The session sends nothing while a command
-waits for its acknowledgement, the cancel after 40 s included. A timeout at
-about 40 s had its cancel answered, so the download command was acknowledged.
-One at about 45 s ended at the 5 s bound after the cancel without an answer.
+`endedMs` narrows that. The session sends no other command while one waits for
+its acknowledgement, the cancel after 40 s included. A timeout that ended at
+about 40 s had its cancel answered, or its session closed right then, so the
+download command was acknowledged. One that ended at about 45 s reached the
+5 s bound after the cancel: the download command was never acknowledged, or the
+cancel got no answer.
 With `resultCode: 0` and `announcedMs: null` the owner accepted the command but
 did not announce the file. With an announcement and `startedMs: null` the file
 was announced but its media did not start for the camera.

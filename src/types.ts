@@ -753,6 +753,11 @@ export interface RecordingTransferObservation {
   announcedBytes: number | null;
   /** Milliseconds until the media started. `null` when it did not start. */
   startedMs: number | null;
+  /**
+   * Milliseconds until the operation ended, at its media start, failure or
+   * cancellation. Unlike `elapsedMs` it leaves out the connect stage.
+   */
+  endedMs: number;
 }
 /**
  * What one recording operation saw, reported once when it resolves, fails or is

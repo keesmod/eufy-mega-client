@@ -2700,6 +2700,7 @@ test('the vendored Station sends a 10011 page only with a valid count and start'
 const transferKeys = [
   'announcedBytes',
   'announcedMs',
+  'endedMs',
   'resultCode',
   'resultMs',
   'startedMs',
@@ -2710,6 +2711,9 @@ const transferOf = (observation) => {
   assert.deepEqual(Object.keys(transfer).sort(), transferKeys);
   for (const key of ['resultMs', 'announcedMs', 'startedMs'])
     assert.ok(transfer[key] === null || int(transfer[key], 0, 3_600_000), key);
+  assert.ok(int(transfer.endedMs, 0, 3_600_000));
+  for (const key of ['resultMs', 'announcedMs', 'startedMs'])
+    assert.ok(transfer[key] === null || transfer[key] <= transfer.endedMs, key);
   return transfer;
 };
 const isDownload = (entry) => entry.json.cmd === CommandType.CMD_DOWNLOAD_VIDEO;
@@ -2767,7 +2771,7 @@ test('a HomeBase 3 download that never starts reports its command result and sto
       assert.equal(observation.stage, 'transfer');
       const transfer = transferOf(observation);
       assert.deepEqual(
-        { ...transfer, resultMs: transfer.resultMs === null ? null : 'ms' },
+        { ...transfer, resultMs: transfer.resultMs === null ? null : 'ms', endedMs: 'ms' },
         {
           storageType: expected,
           resultCode: result,
@@ -2775,6 +2779,7 @@ test('a HomeBase 3 download that never starts reports its command result and sto
           announcedMs: null,
           announcedBytes: null,
           startedMs: null,
+          endedMs: 'ms',
         },
       );
       r.released();
