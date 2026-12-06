@@ -742,8 +742,10 @@ The counts tell where such media stopped. Each count is 0 to 99999.
 - `videoFrames` above 0 with `discarded`: the session dropped the stream for its
   AES key. Such a frame does not start the transfer.
 - `videoFrames` above 0 without `discarded` and without a start: the first frame
-  came within about 3 s of the deadline, or the owner finished the transfer or
-  the operation ended during the session's wait for audio.
+  came within about 3 s of the deadline, or the operation ended during the
+  session's wait for audio. Before 0.31.12-beta.4 a finish within that wait, or a
+  start on a channel the announcement moved the transfer to, also left it
+  unstarted.
 
 A transfer without audio waits up to about 3 s for audio before it starts. Since
 0.31.12-beta.4 one that the owner finishes within that wait starts at the

@@ -3316,3 +3316,112 @@ test('a HomeBase 3 transfer that its announcement moves to another channel start
     await r.done();
   }
 });
+
+/** An AAC-ELD audio frame of 10 bytes, as its media header and data. */
+const audioFrame = () => {
+  const frame = Buffer.alloc(16 + 10);
+  frame.writeUInt32LE(10, 0);
+  frame.writeUInt8(7, 5);
+  return frame;
+};
+
+test('a HomeBase 3 finish before any video, or after an audio start, starts nothing more (ha-eufy-cam#403)', async () => {
+  for (const withMedia of [false, true]) {
+    const r = await rig('station');
+    try {
+      const from = { address: '192.0.2.1', port: 32108 };
+      const starts = [];
+      r.station.on('download start', (_station, channel) => starts.push(channel));
+      r.respond((entry) => {
+        if (!isDownload(entry))
+          return r.reply(byDate([record(r.owner, r.camera, 1, { storage_type: 2 })]));
+        r.ack(entry, 0);
+        announce(r, 1_000);
+        r.session.currentMessageState[P2PDataType.BINARY].p2pStreamChannel = 1;
+        if (withMedia) {
+          // Audio and video start the transfer at once, so the finish only ends it.
+          const binary = P2PDataTypeHeader.BINARY;
+          r.session.handleMsg(datagram(binary, 0, CommandType.CMD_AUDIO_FRAME, audioFrame()), from);
+          r.session.handleMsg(datagram(binary, 1, CommandType.CMD_VIDEO_FRAME, plainFrame()), from);
+        }
+        finish(r);
+      });
+      const [{ id }] = (await r.transport.recordings.list(r.owner, DAY)).recordings;
+      cancelling(r);
+      const observations = [];
+      const controller = new AbortController();
+      const download = settled(
+        r.transport.recordings.download(id, {
+          signal: controller.signal,
+          onObservation: (o) => observations.push(o),
+        }),
+      );
+      while (!r.sent.some(isDownload)) await turn();
+      await turn();
+      if (withMedia) {
+        const { value } = await within(download, 1500);
+        value.video.resume();
+        value.audio.resume();
+        assert.deepEqual(await within(value.completed, 1500), { complete: true, bytes: 40 });
+        assert.deepEqual(starts, [1]);
+        assert.equal(value.metadata.audioCodec, 'aac-eld');
+      } else {
+        // A finish before any video leaves nothing to start, so the download waits as before.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        assert.deepEqual(starts, []);
+        controller.abort();
+        assert.deepEqual(await download, { code: 'download_cancelled', remoteCode: undefined });
+      }
+      assert.equal(transferOf(only(observations)).finishedBeforeStart, false);
+    } finally {
+      await r.done();
+    }
+  }
+});
+
+test('a HomeBase 3 transfer moved to another channel that finishes within the audio wait delivers all its video (ha-eufy-cam#403)', async () => {
+  const r = await rig('station');
+  try {
+    const from = { address: '192.0.2.1', port: 32108 };
+    r.respond((entry) => {
+      if (!isDownload(entry))
+        return r.reply(byDate([record(r.owner, r.camera, 1, { storage_type: 2 })]));
+      r.ack(entry, 0);
+      r.session.currentMessageState[P2PDataType.BINARY].p2pStreamChannel = 1;
+      r.session.handleDataControl({
+        commandId: CommandType.CMD_CONVERT_MP4_OK,
+        channel: 7,
+        signCode: 0,
+        type: 0,
+        seqNo: 0,
+        dataType: P2PDataType.CONTROL,
+        data: Buffer.from([0, 60, 0, 0, 0]),
+      });
+      for (let seq = 0; seq < 2; seq++)
+        r.session.handleMsg(
+          datagram(P2PDataTypeHeader.BINARY, seq, CommandType.CMD_VIDEO_FRAME, plainFrame()),
+          from,
+        );
+      finish(r);
+    });
+    const [{ id }] = (await r.transport.recordings.list(r.owner, DAY)).recordings;
+    const observations = [];
+    const download = await within(
+      r.transport.recordings.download(id, { onObservation: (o) => observations.push(o) }),
+      1500,
+    );
+    const chunks = [];
+    const video = new Promise((resolve) => {
+      download.video.on('data', (chunk) => chunks.push(chunk));
+      download.video.on('end', resolve);
+    });
+    download.audio.resume();
+    assert.deepEqual(await within(download.completed, 1500), { complete: true, bytes: 60 });
+    await within(video, 1500);
+    assert.equal(Buffer.concat(chunks).length, 60);
+    const transfer = transferOf(only(observations));
+    assert.deepEqual([transfer.finishedBeforeStart, transfer.channelMoved], [true, true]);
+  } finally {
+    await r.done();
+  }
+});
