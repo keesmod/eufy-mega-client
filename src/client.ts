@@ -28,6 +28,7 @@ import {
   type StandalonePushObservation,
   type PresetMoveResult,
   type LightSwitchResult,
+  type EnableSwitchResult,
   type LightReportObservation,
   type Accessory,
   type AccessoryObservation,
@@ -305,6 +306,21 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
    */
   async setLight(cameraId: string, on: boolean, signal?: AbortSignal): Promise<LightSwitchResult> {
     return (await this.deviceTransport()).setLight(cameraId, on, signal);
+  }
+  /**
+   * ha-eufy-cam#396: switches an admitted camera itself on (`true`) or off
+   * (`false`): a T8114-Z, T8160, T8214 or T8425 under a HomeBase 3, or a T8400
+   * or T8410 on the experimental standalone route. Resolves when the
+   * connection owner accepts the command, which is not proof of the camera's
+   * state. The accepted value becomes the camera's `Device.enabled`. Never
+   * retried. See docs/API.md, camera switch. Since 0.31.11.
+   */
+  async setEnabled(
+    cameraId: string,
+    enabled: boolean,
+    signal?: AbortSignal,
+  ): Promise<EnableSwitchResult> {
+    return (await this.deviceTransport()).setEnabled(cameraId, enabled, signal);
   }
   /**
    * `options` is an abort signal or {@link RecordingOperationOptions}, which can

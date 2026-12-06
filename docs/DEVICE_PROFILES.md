@@ -126,6 +126,24 @@ admission above. See [API.md](API.md#preset-moves-0303).
 T8425 also offers an experimental light switch, on and off, only with the H3 media
 owner admission above. See [API.md](API.md#floodlight-light-0319).
 
+T8400 also offers an experimental camera switch, on and off, only on the experimental
+standalone route. See [API.md](API.md#camera-switch-03111).
+
+T8410 also offers an experimental camera switch, on and off, only on the experimental
+standalone route. See [API.md](API.md#camera-switch-03111).
+
+T8114-Z also offers an experimental camera switch, on and off, only with the H3 media
+owner admission above. See [API.md](API.md#camera-switch-03111).
+
+T8160 also offers an experimental camera switch, on and off, only with the H3 media
+owner admission above. See [API.md](API.md#camera-switch-03111).
+
+T8214 also offers an experimental camera switch, on and off, only with the H3 media
+owner admission above. See [API.md](API.md#camera-switch-03111).
+
+T8425 also offers an experimental camera switch, on and off, only with the H3 media
+owner admission above. See [API.md](API.md#camera-switch-03111).
+
 T8404 detection pushes that name the camera as its own station go to its HomeBase 3.
 See [INDOOR.md](INDOOR.md#e10-events-0313).
 

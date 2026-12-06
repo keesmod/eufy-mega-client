@@ -1869,6 +1869,42 @@ result, not independently reproduced. The type 47 feature cells are unchanged.
 [388-result]: https://github.com/keesmod/ha-eufy-cam/issues/388#issuecomment-7437928810
 [388-motion]: https://github.com/keesmod/ha-eufy-cam/issues/388#issuecomment-7441172623
 
+## Camera switch, 0.31.11
+
+[Camera-396] asks to switch cameras themselves on and off, as in the Eufy app,
+for the `T8160`, `T8400`, `T8410`, `T8425`, `T8114-Z` and `T8214` of one
+household. Client 0.31.11 adds the [camera switch](API.md#camera-switch-03111)
+for exactly these profiles: `T8114-Z`/9, `T8160`/19, `T8214`/94 and
+`T8425`/47 under an admitted HomeBase 3, and `T8400`/30 and `T8410`/31 on the
+experimental standalone route. It reuses the unchanged vendored command, which
+sends `CMD_DEVS_SWITCH` (1035) for all six. The four HomeBase 3 profiles send
+the same inverted value as the T8160 below. The standalone indoor cameras send
+1 for on and read true or false in the open-device parameter 2001, which no
+hardware has shown yet. The feature table has no camera switch column, so its
+rows are unchanged and this section records the coverage:
+
+- Confirmed behavior: the `T8160` under a HomeBase 3 on firmware 3.8.9.4, see
+  [T8160 camera switch](#t8160-camera-switch-2026-12-06).
+- Unconfirmed implementation: the `T8114-Z`, `T8214` and `T8425` under a
+  HomeBase 3, and the `T8400` and `T8410` on the experimental standalone route.
+
+[Camera-396]: https://github.com/keesmod/ha-eufy-cam/issues/396
+
+## T8160 camera switch, 2026-12-06
+
+On 2026-12-06 a bounded probe on the maintainer bench sent the vendored
+`Station.enableDevice` of client 0.31.10 for one `T8160`/19 on channel 1 of a
+HomeBase 3 `T8030` on firmware 3.8.9.4, through the bridge app's own stored
+session while the app was stopped. The HomeBase accepted off with result 0
+after 0.8 s and on after 3.2 s. It sent no report of its own after either
+command. Its device information reply 15 s after each command showed parameter
+1035 as 1 after off and 0 after on, and the cloud inventory showed the same
+within 6 s. The device status parameter 1131 stayed 1, online, while the camera
+was off. The three other cameras of that HomeBase kept 1035 at 0. The camera
+was on again at the end. This confirms the command, its result and the reported
+parameter for this camera and firmware. It does not show what the camera did
+while off, and `setEnabled` itself was not part of the probe.
+
 ## Integrated camera software evidence, 0.12.0
 
 [Issue #39][#39] adds [integrated camera software evidence](INTEGRATED_CAMERAS.md)

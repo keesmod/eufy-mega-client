@@ -58,6 +58,13 @@ export interface CameraCapabilities {
    * HomeBase 3.
    */
   readonly light?: CameraMediaCapability;
+  /**
+   * Since 0.31.11, ha-eufy-cam#396: switches the camera itself on or off. This
+   * client always sets it. Available only for an admitted T8114-Z, T8160,
+   * T8214 or T8425 under a HomeBase 3, and for a T8400 or T8410 on the
+   * experimental standalone route.
+   */
+  readonly enable?: CameraMediaCapability;
 }
 /**
  * A preset move the HomeBase accepted. Acceptance is not proof that the camera
@@ -77,6 +84,17 @@ export interface LightSwitchResult {
   /** The requested state that the HomeBase accepted. */
   readonly on: boolean;
   /** Time from the send to the HomeBase result. */
+  readonly elapsedMs: number;
+}
+/**
+ * Since 0.31.11, ha-eufy-cam#396: a camera switch command that the connection
+ * owner accepted. Acceptance is not proof that the camera is on or off. See
+ * docs/API.md, camera switch.
+ */
+export interface EnableSwitchResult {
+  /** The requested state that the connection owner accepted. */
+  readonly enabled: boolean;
+  /** Time from the send to the result. */
   readonly elapsedMs: number;
 }
 /**
@@ -137,6 +155,17 @@ export interface Device {
    * Discovery rows always give `null`. Absent on every other device.
    */
   light?: boolean | null;
+  /**
+   * Since 0.31.11, ha-eufy-cam#396: whether the camera itself is switched on,
+   * only on a camera whose exact profile has the camera switch. The value of
+   * its enabled parameter that the connection owner last reported in its
+   * device information, or the state it last accepted as a camera switch
+   * command, whichever came last. Before either, the value of that parameter
+   * in the cloud inventory. `null` while unknown, after a camera switch
+   * command without a result until the next report, and on a route without
+   * the switch. Absent on every other device.
+   */
+  enabled?: boolean | null;
 }
 /**
  * Which connection fields a standalone inventory row carries. Presence only, never

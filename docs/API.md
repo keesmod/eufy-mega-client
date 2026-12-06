@@ -1091,6 +1091,103 @@ a HomeBase 3, see the
 [model matrix](MODEL_MATRIX.md#reported-t8425-light-state-2026-12-05). Which
 route carries it is unknown.
 
+## Camera switch, 0.31.11
+
+`setEnabled(cameraId, enabled, signal?)` switches a camera itself on (`true`) or
+off (`false`), as the camera switch in the Eufy app does, for
+[ha-eufy-cam#396](https://github.com/keesmod/ha-eufy-cam/issues/396). The result is an
+`EnableSwitchResult` with `enabled`, the state its connection owner accepted,
+and `elapsedMs`, the time from the send to that result.
+
+Only these exact profiles have the operation, each on one route. The `enable`
+field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
+
+| Route                                          | Models and types                                | Admission                                                                                                               |
+| ---------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| HomeBase 3                                     | `T8114-Z`/9, `T8160`/19, `T8214`/94, `T8425`/47 | The same owner admission as camera media: the actual `T8030` parent, its serial prefix and firmware at or above 2.0.9.7 |
+| [Standalone](#experimental-standalone-cameras) | `T8400`/30, `T8410`/31                          | The camera on the experimental standalone route, with `experimentalStandalone`                                          |
+
+A `T8400` or `T8410` under a HomeBase 3, a HomeBase 3 profile on the standalone
+route and every other model are refused with `operation_outside_hardware_scope`.
+The vendored command sends another envelope for some of them, for example the
+wrapped privacy command of an indoor camera behind a HomeBase 3, and no
+hardware result exists for those.
+
+The command is the unchanged vendored `Station.enableDevice` from
+bropat/eufy-security-client 4.1.1-1, commit
+`d75e7996d4cbce3839a6075bed95b752ccc3ee43`, under the MIT license in
+[NOTICE.md](../NOTICE.md). For every admitted profile it sends one
+`CMD_DEVS_SWITCH` (1035) with the camera's channel and the account's
+administrator user ID, and the result arrives as command 1035 on the camera's
+channel. Under a HomeBase 3 the value is inverted: 1 switches the camera off and
+0 switches it on. On a standalone indoor camera 1 switches it on and 0 off. A
+standalone session that continued without a command key sends it unencrypted,
+see [experimental standalone cameras](#experimental-standalone-cameras).
+
+The command follows the rules of the [floodlight light](#floodlight-light-0319)
+on the primary session of the camera's connection owner, which is the camera
+itself on the standalone route. It fails with `station_busy` and is never queued
+while a station command, a recording operation, or a live start or stream on
+that session holds it, so with the default `maxLiveStreamsPerStation` of 1 it
+fails during live view. The client sends it once and never replays it. The
+vendored session can repeat it, but on and off are absolute values. An
+unconfirmed command without `remoteCode` closes the session, so a copy of an
+older command never arrives after a newer one.
+
+| Code                                                    | Phase           | Meaning                                                                    |
+| ------------------------------------------------------- | --------------- | -------------------------------------------------------------------------- |
+| `operation_outside_hardware_scope`                      | Before the send | The camera is not admitted for the camera switch on its route.             |
+| `unknown_camera`, `unknown_station` or a stored failure | Before the send | As for other camera operations.                                            |
+| `invalid_enable_value`                                  | Before the send | `enabled` is not a boolean.                                                |
+| `station_busy`                                          | Before the send | Another operation holds the primary session.                               |
+| `connection_busy` or another connection error           | Before the send | Another caller is opening the session, or the connection failed.           |
+| `cancelled`                                             | Before the send | The signal was aborted before the send.                                    |
+| `enable_switch_failed`                                  | Before the send | The protocol layer refused the command. Nothing was sent.                  |
+| `enable_switch_rejected`                                | After the send  | The connection owner answered with the non-zero code in `remoteCode`.      |
+| `enable_switch_unconfirmed`                             | After the send  | No acceptance arrived. The camera may still have switched or switch later. |
+
+### Camera state, 0.31.11
+
+`Device.enabled` is whether the camera is on, `true`, or off, `false`. Only a
+camera whose exact profile has the camera switch has the field, also while the
+switch is unavailable. It is `null` while unknown and when the camera is not on
+its profile's route. Every other device leaves it out. The availability field
+does not show it: a HomeBase 3 keeps reporting a camera that is off as online.
+
+The state is the camera's enabled parameter: 1035 under a HomeBase 3, where 0
+reads as on and 1 as off, and the open-device parameter 2001 on the standalone
+route, where true reads as on and false as off, the form the vendored property
+reads. No hardware has shown that parameter, so a number there stays unknown.
+Anything else is unknown too. Whichever of these comes last sets it:
+
+| Source                                                                                  | Value                       |
+| --------------------------------------------------------------------------------------- | --------------------------- |
+| The parameter in a device information reply (`CMD_CAMERA_INFO`) of the connection owner | The reported on or off      |
+| A `setEnabled` that the connection owner accepted                                       | The accepted value          |
+| A `setEnabled` that ends with `enable_switch_unconfirmed`                               | `null` until the next reply |
+
+Before either, the parameter of the camera's cloud inventory row gives the
+state. Discovery rows, from `discoverDevices` and `listDevices`, carry that
+cloud value too. A HomeBase 3 sends no report of its own after a switch. Its
+device information carries the parameter for every camera on every reply,
+also without a change, and the client requests it when a session opens, when it
+reads the guard mode and in the accessory round. A change made in the Eufy app
+therefore shows with the next reply. A rejected or refused command leaves the
+state. A reply whose parameter reads as neither on nor off makes it `null`,
+because the camera may have changed in a form the client cannot read. A reply
+on a channel that two cameras of one owner share sets neither of them, as for
+the light. A camera that a new discovery replaces, for example
+because its owner or channel changed, starts again from its cloud parameter.
+Reading the state sends nothing.
+
+On 2026-12-06 a HomeBase 3 on firmware 3.8.9.4 accepted the vendored command
+for a T8160 off in 0.8 s and on in 3.2 s, and its device information and the
+cloud inventory then showed the parameter 1035 as 1 and 0, see the
+[model matrix](MODEL_MATRIX.md#t8160-camera-switch-2026-12-06). The other
+profiles send the same command but have no hardware result. Whether a
+standalone indoor camera accepts the command and reports the parameter 2001 is
+unknown.
+
 ## Errors and shutdown
 
 Catch `EufyError` and use its stable `code`; `remoteCode` is an optional numeric

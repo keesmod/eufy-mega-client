@@ -30,7 +30,13 @@ records decisions and working rules, not a second backlog.
   HomeBase 3 through
   [ha-eufy-cam#360](https://github.com/keesmod/ha-eufy-cam/issues/360), as an
   experimental feature. Brightness, motion-activated light, the light enable
-  setting and the lights of other models remain outside.
+  setting and the lights of other models remain outside. On 2026-12-06 the
+  owner selected switching cameras themselves on and off through
+  [ha-eufy-cam#396](https://github.com/keesmod/ha-eufy-cam/issues/396), as an
+  experimental feature, for the exact `T8114-Z`, `T8160`, `T8214` and `T8425`
+  behind an admitted HomeBase 3 and the exact `T8400` and `T8410` on the
+  experimental standalone route. Privacy angles, schedules and the camera
+  switch of other models remain outside.
 - On 2026-11-19 the owner accepted the HomeBase 3 accessories of
   [ha-eufy-cam#275](https://github.com/keesmod/ha-eufy-cam/issues/275) in
   their own categories, never as camera or station: the Entry Sensor T8900 and
