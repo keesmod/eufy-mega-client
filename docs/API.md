@@ -730,7 +730,8 @@ The counts tell where such media stopped. Each count is 0 to 99999.
 - `staleDatagrams` or `queuedDatagrams` above 0: datagrams counted as already
   processed, or waited for an earlier sequence number.
 - `idleDatagrams` above 0: datagrams arrived while the session did not count the
-  transfer as streaming, and were dropped.
+  transfer as streaming, and were dropped. Sending a cancel, such as the one at
+  the deadline, ends that state, so datagrams after it count here too.
 - `unframedDatagrams` above 0: data that did not start with a message header,
   discarded.
 - `messageHeaders` above `binaryMessages` without a start: a message that had
