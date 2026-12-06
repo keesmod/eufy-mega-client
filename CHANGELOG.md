@@ -4,7 +4,7 @@
 
 - Added the Indoor Cam C220 `T8W11C` on a HomeBase 3, and without a HomeBase with the experimental standalone option ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), not yet confirmed on hardware.
 - Added `setEnabled`, `Device.enabled` and the `enable` capability, which switch a camera itself on or off and tell its state, for the `T8114-Z`, `T8160`, `T8214` and `T8425` on a HomeBase 3 and the `T8400` and `T8410` without a HomeBase ([ha-eufy-cam#396](https://github.com/keesmod/ha-eufy-cam/issues/396)), experimental, switching confirmed on hardware for the `T8160` only.
-- `Device.enabled` of a camera on a HomeBase 3 follows a change made in the Eufy app within about a minute ([ha-eufy-cam#396](https://github.com/keesmod/ha-eufy-cam/issues/396)), not yet confirmed on hardware.
+- `Device.enabled` of a camera on a HomeBase 3 follows a change made elsewhere, such as in the Eufy app, within about a minute ([ha-eufy-cam#396](https://github.com/keesmod/ha-eufy-cam/issues/396)), confirmed on hardware for the `T8160` only.
 - Added `Recording.ring`, which tells that a doorbell press started the recording ([ha-eufy-cam#400](https://github.com/keesmod/ha-eufy-cam/issues/400)), not yet confirmed on hardware.
 
 Upgrade: no changes needed. Rollback: 0.31.10.
