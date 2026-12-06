@@ -146,6 +146,13 @@ const sessionFailure = (error: unknown, sessionError: unknown): unknown =>
  * arrives only there, and the HomeBase sends no update when it changes.
  */
 const ACCESSORY_REFRESH_MS = 300_000;
+/**
+ * ha-eufy-cam#396: how often an open session of a connection owner with a
+ * camera on its camera switch route asks for device information again. A
+ * HomeBase 3 sends no report when a camera is switched elsewhere, for example
+ * in the Eufy app, only the parameter in its next device information.
+ */
+const ENABLED_REFRESH_MS = 60_000;
 /** Per-stream upper bound: 120 seconds unless a start asks for more, up to the ceiling. */
 const DEFAULT_LIVE_BOUND_MS = 120000;
 /** ha-eufy-cam#293: a requested snapshot picture without a reply by then counts as no_reply. */
@@ -255,6 +262,8 @@ export class DeviceTransport extends EventEmitter {
   private accessoryRows = new Map<string, AccessoryRow>();
   /** ha-eufy-cam#286: the device information round, see refreshAccessories. */
   private readonly accessoryRefresh: NodeJS.Timeout;
+  /** ha-eufy-cam#396: the device information round, see refreshEnabled. */
+  private readonly enabledRefresh: NodeJS.Timeout;
   private readonly lifetime = new AbortController();
   readonly recordings = new RecordingAccess(
     {
@@ -324,6 +333,8 @@ export class DeviceTransport extends EventEmitter {
     }
     this.accessoryRefresh = setInterval(() => this.refreshAccessories(), ACCESSORY_REFRESH_MS);
     this.accessoryRefresh.unref();
+    this.enabledRefresh = setInterval(() => this.refreshEnabled(), ENABLED_REFRESH_MS);
+    this.enabledRefresh.unref();
   }
   private liveBound(maxDurationMs?: number): number {
     if (maxDurationMs === undefined) return DEFAULT_LIVE_BOUND_MS;
@@ -2058,6 +2069,36 @@ export class DeviceTransport extends EventEmitter {
     }
   }
   /**
+   * ha-eufy-cam#396: one device information request per open session of a
+   * connection owner with a camera on its camera switch route, so a change
+   * made elsewhere reaches `Device.enabled`. A HomeBase answers from its own
+   * state and wakes no camera. A busy session waits for the next round. The
+   * reply takes the same path as the one after connect.
+   */
+  private refreshEnabled(): void {
+    if (this.lifetime.signal.aborted) return;
+    const owners = new Set<string>();
+    for (const [id, camera] of this.cameras)
+      if (this.enableRoute(id)) owners.add(camera.getStationSerial());
+    for (const [id, station] of this.stations) {
+      if (
+        !owners.has(id) ||
+        !station.isConnected() ||
+        !this.encryption.has(id) ||
+        this.lives.has(id) ||
+        this.starting.has(id) ||
+        this.recordings.busy(id) ||
+        this.commands.has(id)
+      )
+        continue;
+      try {
+        station.getCameraInfo();
+      } catch {
+        /* the next round asks again */
+      }
+    }
+  }
+  /**
    * ha-eufy-cam#349: every new session asks for the station's state. A HomeBase
    * session must answer within the session bound, also a session that the
    * vendored station reopened on its own after an unexpected close. Any answer
@@ -2369,6 +2410,7 @@ export class DeviceTransport extends EventEmitter {
   async close(): Promise<void> {
     this.lifetime.abort();
     clearInterval(this.accessoryRefresh);
+    clearInterval(this.enabledRefresh);
     await this.recordings.close();
     await Promise.allSettled([...this.pendingStarts]);
     for (const timer of this.refreshTimers.values()) clearTimeout(timer);

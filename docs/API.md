@@ -1179,11 +1179,16 @@ Anything else is unknown too. Whichever of these comes last sets it:
 
 Before either, the parameter of the camera's cloud inventory row gives the
 state. Discovery rows, from `discoverDevices` and `listDevices`, carry that
-cloud value too. A HomeBase 3 sends no report of its own after a switch. Its
-device information carries the parameter for every camera on every reply,
-also without a change, and the client requests it when a session opens, when it
-reads the guard mode and in the accessory round. A change made in the Eufy app
-therefore shows with the next reply. A rejected or refused command leaves the
+cloud value too. A HomeBase 3 sends no report of its own after a switch, also
+not to its other sessions when another client, such as the Eufy app, switches
+the camera. Its device information carries the parameter for every camera on
+every reply, also without a change. The client requests it when a session
+opens, when it reads the guard mode and in the accessory round. Since
+0.31.11-beta.2 it also requests it every 60 seconds on each open session of a
+connection owner with a camera on its camera switch route, except while a
+command, a recording operation, or a live start or stream on that session holds
+it. A HomeBase answers from its own state and wakes no camera. A change made in
+the Eufy app therefore shows within about a minute. A rejected or refused command leaves the
 state. A reply whose parameter reads as neither on nor off makes it `null`,
 because the camera may have changed in a form the client cannot read. A reply
 on a channel that two cameras of one owner share sets neither of them, as for

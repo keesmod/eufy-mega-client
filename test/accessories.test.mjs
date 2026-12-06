@@ -1084,6 +1084,8 @@ test('an open HomeBase session with accessories asks for device information ever
         command.channel === Station.CHANNEL,
     ).length;
   const r = await rig();
+  // ha-eufy-cam#396: the T8214 also gets the camera switch round, tested in enable.test.mjs.
+  r.transport.refreshEnabled = () => {};
   try {
     r.cameraInfo([param(CHANNELS[KEYPAD], 1655, '2')]);
     r.events.length = 0;
@@ -1127,6 +1129,7 @@ test('an open HomeBase session with accessories asks for device information ever
   assert.equal(requests(r), 2);
   // A HomeBase without accessories gets no extra requests.
   const plain = await rig(withoutAccessories(reportedInventory()));
+  plain.transport.refreshEnabled = () => {};
   try {
     t.mock.timers.tick(300_000);
     assert.equal(requests(plain), 0);

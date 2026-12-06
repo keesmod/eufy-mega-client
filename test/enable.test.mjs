@@ -1096,3 +1096,72 @@ test('EufyMegaClient exposes the camera switch and its state without opening a c
     await client.close();
   }
 });
+
+test('an owner with a camera on its switch route asks for device information every minute', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const counted = (f) => {
+    let asks = 0;
+    const ask = f.primary.getCameraInfo.bind(f.primary);
+    f.primary.getCameraInfo = () => {
+      asks++;
+      ask();
+    };
+    return () => asks;
+  };
+  for (const make of [() => transport(), () => standaloneIndoor()]) {
+    const f = make();
+    const asks = counted(f);
+    try {
+      t.mock.timers.tick(59_999);
+      assert.equal(asks(), 0);
+      t.mock.timers.tick(1);
+      assert.equal(asks(), 1);
+      // The reply sets the state, here a change made in the Eufy app.
+      const key = f.stationId === HB ? SWITCH : 2001;
+      f.primary.emit('raw device property changed', 'CAM', {
+        [key]: { value: f.stationId === HB ? '1' : 'false', source: 'p2p' },
+      });
+      assert.equal(f.t.device('CAM').enabled, false);
+      // A busy or disconnected session waits for the next round.
+      const id = f.stationId;
+      const holds = [
+        [() => f.t.lives.set(id, {}), () => f.t.lives.delete(id)],
+        [() => f.t.starting.set(id, 0), () => f.t.starting.delete(id)],
+        [() => f.t.recordings.operations.add(id), () => f.t.recordings.operations.delete(id)],
+        [() => f.t.commands.add(id), () => f.t.commands.delete(id)],
+        [() => f.t.encryption.delete(id), () => f.t.encryption.set(id, 'lan-derived')],
+      ];
+      for (const [hold, release] of holds) {
+        hold();
+        t.mock.timers.tick(60_000);
+        release();
+        assert.equal(asks(), 1);
+      }
+      t.mock.timers.tick(60_000);
+      assert.equal(asks(), 2);
+      await f.primary.close();
+      t.mock.timers.tick(60_000);
+      assert.equal(asks(), 2);
+    } finally {
+      await f.t.close();
+    }
+    // A closed transport asks nothing.
+    t.mock.timers.tick(60_000);
+    assert.equal(asks(), 2);
+  }
+  // Other models, and a profile off its route, get no extra requests.
+  for (const options of [
+    { model: 'T8213', type: 91 },
+    { model: 'T8400', type: 30 },
+    { model: 'T8425', type: 47, standalone: true },
+  ]) {
+    const f = transport(options);
+    const asks = counted(f);
+    try {
+      t.mock.timers.tick(120_000);
+      assert.equal(asks(), 0, options.model);
+    } finally {
+      await f.t.close();
+    }
+  }
+});
