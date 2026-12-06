@@ -1188,8 +1188,9 @@ opens, when it reads the guard mode and in the accessory round. Since
 0.31.11-beta.2 it also requests it every 60 seconds on each open session of a
 connection owner with a camera on its camera switch route, except while a
 command, a recording operation, or a live start or stream on that session holds
-it. On the bench a HomeBase 3 answered within 0.1 s, from its own state rather
-than by waking a camera. A change made in the Eufy app should therefore show
+it. On the bench a HomeBase 3 answered within 0.1 s, which suggests that it
+answers from its own state without waking a camera, see the
+[model matrix](MODEL_MATRIX.md#t8160-camera-switch-2026-12-06). A change made in the Eufy app should therefore show
 within about a minute. That is not yet confirmed on hardware. A rejected or refused command leaves the
 state. A reply whose parameter reads as neither on nor off makes it `null`,
 because the camera may have changed in a form the client cannot read. A reply
@@ -1711,6 +1712,8 @@ doorbell chime T8026. They are read-only and not yet confirmed on hardware.
 - Since 0.31.3 an open session of a HomeBase with an admitted accessory reads
   the HomeBase's device information about every 5 minutes, skipped while that
   session is busy, so a keypad's charging state follows while it stays open.
+  Since 0.31.11-beta.2 that is every minute when the HomeBase also has a camera
+  on its [camera switch](#camera-switch-03111) route.
 
 See [HomeBase accessories](ACCESSORIES.md) for admission, delivery and the
 observation keys.

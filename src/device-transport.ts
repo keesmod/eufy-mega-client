@@ -2075,8 +2075,8 @@ export class DeviceTransport extends EventEmitter {
    * ha-eufy-cam#396: one device information request per open session of a
    * connection owner with a camera on its camera switch route, so a change
    * made elsewhere reaches `Device.enabled`. A HomeBase 3 answered it within
-   * 0.1 s on the bench, from its own state rather than by waking a camera. A
-   * busy session waits for the next round. The reply takes the same path as
+   * 0.1 s on the bench, which suggests it answers from its own state without
+   * waking a camera. A busy session waits for the next round. The reply takes the same path as
    * the one after connect. It also serves the accessory round of that owner.
    */
   private refreshEnabled(): void {
