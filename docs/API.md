@@ -739,8 +739,8 @@ The counts tell where such media stopped. Each count is 0 to 99999.
 - `videoFrames` above 0 with `discarded`: the session dropped the stream for its
   AES key. Such a frame does not start the transfer.
 - `videoFrames` above 0 without `discarded` and without a start: the first frame
-  came within about 3 s of the deadline, or the owner finished the transfer
-  during the session's wait for audio.
+  came within about 3 s of the deadline, or the owner finished the transfer or
+  the operation ended during the session's wait for audio.
 
 Every number is an integer. Times are bounded to one hour, counts of rows to
 10000, a storage type to 99 and an announced size to 4294967295, and codes are
