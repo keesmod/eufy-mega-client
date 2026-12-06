@@ -3,7 +3,8 @@
 ## 0.31.12 - Unreleased
 
 - A HomeBase 3 recording download now waits for its first media up to the 40-second transfer limit instead of 20 seconds ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), reported on hardware to keep other cameras' recordings playing after a failed one.
-- A recording download observation now reports the storage type, what the HomeBase answered before the media started and what reached the session ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), checked on a HomeBase 3 bench.
+- A recording download observation now reports the storage type and what the HomeBase answered before the media started ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), checked on a HomeBase 3 bench.
+- A recording download observation now also counts what reached the session during the transfer ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), not yet confirmed on hardware.
 - Known problem: Indoor Cam C220 recordings on a HomeBase 3 still do not play ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)).
 
 Upgrade: no changes needed. Rollback: 0.31.11.

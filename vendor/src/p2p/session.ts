@@ -2144,10 +2144,13 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   }
 
   private parseDataMessage(message: P2PMessage): void {
+    // Client addition (ha-eufy-cam#403): BINARY data of an observed transfer.
+    const transfer = message.type === P2PDataType.BINARY ? this.transferCounts : undefined;
     if (
       (message.type === P2PDataType.BINARY || message.type === P2PDataType.VIDEO) &&
       !this.currentMessageState[message.type].p2pStreaming
     ) {
+      if (transfer !== undefined) transfer.idleDatagrams = transferCount(transfer.idleDatagrams);
       rootP2PLogger.trace(`Parsing message - DATA ${P2PDataType[message.type]} - Stream not started ignore this data`, {
         stationSN: this.rawStation.station_sn,
         seqNo: message.seqNo,
@@ -2183,6 +2186,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           header.type = data.subarray(14, 15).readUInt8();
 
           this.currentMessageBuilder[message.type].header = header;
+          if (transfer !== undefined) transfer.messageHeaders = transferCount(transfer.messageHeaders);
 
           data = data.subarray(this.P2P_DATA_HEADER_BYTES);
 
@@ -2223,6 +2227,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
               }
             );
             data = Buffer.from([]);
+            if (transfer !== undefined) transfer.unframedDatagrams = transferCount(transfer.unframedDatagrams);
           } else if (
             this.currentMessageBuilder[message.type].header.bytesToRead -
               this.currentMessageBuilder[message.type].bytesRead <=
@@ -2696,7 +2701,11 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
 
   private handleDataBinaryAndVideo(message: P2PDataMessage): void {
     // Client addition (ha-eufy-cam#403): BINARY messages of an observed transfer.
-    const transfer = message.dataType === P2PDataType.BINARY ? this.transferCounts : undefined;
+    // Discarded unframed data completes an empty message with command 0, which is not counted.
+    const transfer =
+      message.dataType === P2PDataType.BINARY && (message.commandId !== 0 || message.data.length > 0)
+        ? this.transferCounts
+        : undefined;
     if (transfer !== undefined) transfer.binaryMessages = transferCount(transfer.binaryMessages);
     if (!this.currentMessageState[message.dataType].invalidStream) {
       switch (message.commandId) {
@@ -3057,12 +3066,6 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     }
   }
 
-  /**
-   * Client addition: the custom data of every sent command with this command name
-   * whose result the session has not reported yet. Each is reported later as at
-   * most one "command" event carrying the same object, with the device's result or
-   * the session's own timeout. A close clears them without one.
-   */
   /** Client addition (ha-eufy-cam#403): starts the counts of a recording transfer. Observation only. */
   public beginTransferCounts(): void {
     this.transferCounts = {
@@ -3070,6 +3073,9 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
       videoDatagrams: 0,
       staleDatagrams: 0,
       queuedDatagrams: 0,
+      idleDatagrams: 0,
+      unframedDatagrams: 0,
+      messageHeaders: 0,
       binaryMessages: 0,
       videoFrames: 0,
       otherCommand: null,
@@ -3085,6 +3091,12 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     return counts === undefined ? undefined : { ...counts };
   }
 
+  /**
+   * Client addition: the custom data of every sent command with this command name
+   * whose result the session has not reported yet. Each is reported later as at
+   * most one "command" event carrying the same object, with the device's result or
+   * the session's own timeout. A close clears them without one.
+   */
   public pendingCommandData(name: string): CustomData[] {
     const pending: CustomData[] = [];
     for (const state of this.messageStates.values())

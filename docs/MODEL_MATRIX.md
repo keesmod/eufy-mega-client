@@ -2154,10 +2154,12 @@ recordings still play through the bridge. These are reported results, not
 independently reproduced.
 
 So the HomeBase accepts the download and prepares the file as for the bench
-cameras, and the transfer stops after that inside the session. Its media never
-reached a video frame that the session handled, because one such frame starts
-the transfer within seconds. Client 0.31.12-beta.3 counts what reaches the
-session during a transfer, see the
+cameras, and the transfer stops after that inside the session. A video frame
+that the session handles and can decrypt starts the transfer within about 3 s,
+so no such frame arrived in the first 37 s. The record cannot show whether
+media arrived and was dropped earlier, for example for its sequence number or
+its AES key. Client 0.31.12-beta.3 counts what reaches the session during a
+transfer, see the
 [recording operation observation](API.md#recording-operation-observation-0301).
 The type 10010 feature row below gains no H or P cells.
 

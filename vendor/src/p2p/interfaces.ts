@@ -103,9 +103,15 @@ export interface TransferCounts {
   videoDatagrams: number;
   /** BINARY datagrams dropped because their sequence number counted as already processed. */
   staleDatagrams: number;
-  /** The largest number of BINARY messages waiting for an earlier sequence number. */
+  /** The largest number of BINARY datagrams waiting for an earlier sequence number. */
   queuedDatagrams: number;
-  /** BINARY messages that reached media handling in sequence order. */
+  /** BINARY datagrams in sequence order that arrived while the session did not count the transfer as streaming. */
+  idleDatagrams: number;
+  /** BINARY data without a message header that the parser discarded. */
+  unframedDatagrams: number;
+  /** BINARY message headers the parser read. One above the complete messages is a message that never completed. */
+  messageHeaders: number;
+  /** Complete BINARY messages that reached media handling, without the empty one discarded data leaves. */
   binaryMessages: number;
   /** BINARY video frames among those. */
   videoFrames: number;

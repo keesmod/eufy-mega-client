@@ -769,9 +769,15 @@ export interface RecordingTransferObservation {
   videoDatagrams: number | null;
   /** BINARY datagrams dropped because their sequence number counted as already processed. */
   staleDatagrams: number | null;
-  /** The largest number of BINARY messages that waited for an earlier sequence number. */
+  /** The largest number of BINARY datagrams that waited for an earlier sequence number. */
   queuedDatagrams: number | null;
-  /** BINARY messages that reached media handling in sequence order. */
+  /** BINARY datagrams in sequence order that arrived while the session did not count the transfer as streaming. */
+  idleDatagrams: number | null;
+  /** BINARY data without a message header that the parser discarded. */
+  unframedDatagrams: number | null;
+  /** BINARY message headers the parser read. One above `binaryMessages` is a message that never completed. */
+  messageHeaders: number | null;
+  /** Complete BINARY messages that reached media handling. */
   binaryMessages: number | null;
   /** BINARY video frames among those. */
   videoFrames: number | null;
