@@ -2146,8 +2146,8 @@ test('a capped HomeBase 3 day pages through 10011 to a complete list with older 
 });
 
 test('a recording is a doorbell ring when its row carries a ring trigger flag (ha-eufy-cam#400)', async () => {
-  // 8 ring, 64 missed ring, 128 answered ring, and a combination. 4 marked person and
-  // pet recordings on the bench HomeBase 3. Malformed values are never a ring.
+  // Exactly 8 ring, 64 missed ring or 128 answered ring. The type is no set of flags,
+  // so 72 is not a ring. 4 marked person and pet recordings on the bench HomeBase 3.
   const triggers = {
     1: 64,
     2: 8,
@@ -2173,7 +2173,7 @@ test('a recording is a doorbell ring when its row carries a ring trigger flag (h
     const { value } = await listed(r, []);
     assert.deepEqual(
       value.recordings.map((recording) => [recording.start, recording.ring]),
-      descending(13).map((id, i) => [starts380([id])[0], id <= 4]),
+      descending(13).map((id) => [starts380([id])[0], id <= 3]),
     );
     r.released();
   } finally {
