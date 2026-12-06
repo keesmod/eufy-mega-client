@@ -1947,6 +1947,21 @@ switch made elsewhere only in its next device information. Client
 
 [396-result]: https://github.com/keesmod/ha-eufy-cam/issues/396#issuecomment-7457692831
 
+## T8160 camera switch made elsewhere, 2026-12-06
+
+Later that day the maintainer bench ran client 0.31.11-beta.2 in bridge
+0.8.56-beta.2 with integration 0.8.65-beta.2 on the HomeBase 3 `T8030` with
+firmware 3.8.9.4 of the [first test](#t8160-camera-switch-2026-12-06). While
+the bridge ran, a bounded probe opened a second HomeBase session of its own,
+as another app would, and switched one `T8160`/19 off and, after 100 s, on
+again. The HomeBase accepted both. The Home Assistant **Camera** switch showed
+off 12 s after the off and on 31 s after the on, through the client's
+60-second device information round. The camera was on again at the end. This
+confirms for this camera and firmware that `Device.enabled` follows a switch
+made elsewhere within the round. The Eufy app itself was not used, so whether
+the app's own route changes the HomeBase state in the same way is inferred, not
+shown.
+
 ## Indoor Cam C220 T8W11C, 0.31.11
 
 On 2026-12-06 [ha-eufy-cam#403][403-request] asked for two Indoor Cam C220
