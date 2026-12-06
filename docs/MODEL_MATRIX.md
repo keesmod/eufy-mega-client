@@ -2140,6 +2140,32 @@ download that ends without such an announcement differs from this reference.
 
 [403-2]: https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7463593941
 
+## Reported C220 transfer with client 0.31.12-beta.2, 2026-12-06
+
+With bridge 0.8.57-beta.2, client 0.31.12-beta.2 and integration
+0.8.66-beta.3, the [reporter of ha-eufy-cam#403][403-3] played one recording of
+a C220. It failed with `download_timeout` after 40.5 s on an open session. The
+record named `camera_model` `T8W11C` with `storage_type` 2, the HomeBase's
+`transfer_result_code` 0 after 129 ms and its file announcement of 4172011
+bytes after 130 ms. No media started, and the transfer ended after 40497 ms.
+Neither C220 has a microSD card, and both store only events on the HomeBase.
+The same recordings start in about 1 s in the Eufy app, and Floodlight Cam
+recordings still play through the bridge. These are reported results, not
+independently reproduced.
+
+So the HomeBase accepts the download and prepares the file as for the bench
+cameras, and the transfer stops after that inside the session. A video frame
+that the session handles and can decrypt starts the transfer within about 3 s,
+so no such frame arrived in the first 37 s, unless the HomeBase finished
+sending within that wait. The record cannot show whether
+media arrived and was dropped earlier, for example for its sequence number or
+its AES key. Client 0.31.12-beta.3 counts what reaches the session during a
+transfer, see the
+[recording operation observation](API.md#recording-operation-observation-0301).
+The type 10010 feature row below gains no H or P cells.
+
+[403-3]: https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7465775320
+
 ## Integrated camera software evidence, 0.12.0
 
 [Issue #39][#39] adds [integrated camera software evidence](INTEGRATED_CAMERAS.md)

@@ -758,6 +758,41 @@ export interface RecordingTransferObservation {
    * cancellation. Unlike `elapsedMs` it leaves out the connect stage.
    */
   endedMs: number;
+  /**
+   * What reached the owner's session during the transfer, since 0.31.12-beta.3.
+   * Each count is 0 to 99999, and every field is `null` when the session reported
+   * no counts. BINARY datagrams that arrived, repeats and out-of-order ones
+   * included.
+   */
+  binaryDatagrams: number | null;
+  /** VIDEO datagrams that arrived. A transfer sends its media as BINARY. */
+  videoDatagrams: number | null;
+  /** BINARY datagrams dropped because their sequence number counted as already processed. */
+  staleDatagrams: number | null;
+  /** The largest number of BINARY datagrams that waited for an earlier sequence number. */
+  queuedDatagrams: number | null;
+  /** BINARY datagrams in sequence order that arrived while the session did not count the transfer as streaming. */
+  idleDatagrams: number | null;
+  /** BINARY data that did not start with a message header, which the parser discarded. */
+  unframedDatagrams: number | null;
+  /**
+   * BINARY message headers the parser read. Each above `binaryMessages` is a
+   * message that had not completed when the counts ended.
+   */
+  messageHeaders: number | null;
+  /** Complete BINARY messages that reached media handling. */
+  binaryMessages: number | null;
+  /** BINARY video frames among those. */
+  videoFrames: number | null;
+  /** The command of the first BINARY message that media handling does not handle, 0 to 65535. */
+  otherCommand: number | null;
+  /**
+   * Why the session discarded the BINARY stream: `key_undecryptable` when a
+   * frame's AES key could not be decrypted, `key_missing` without an RSA key.
+   */
+  discarded: 'key_undecryptable' | 'key_missing' | null;
+  /** The sign code of the first BINARY video frame, 0 to 255. */
+  signCode: number | null;
 }
 /**
  * What one recording operation saw, reported once when it resolves, fails or is

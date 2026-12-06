@@ -7,7 +7,7 @@ import { discover } from '../dist/discovery.js';
 import { DeviceTransport } from '../dist/device-transport.js';
 import { Station } from '../dist/vendor/http/index.js';
 import { CommandName } from '../dist/vendor/http/types.js';
-import { CommandType, P2PDataType } from '../dist/vendor/p2p/types.js';
+import { CommandType, P2PDataType, P2PDataTypeHeader } from '../dist/vendor/p2p/types.js';
 
 // ha-eufy-cam#152: what a recording operation saw, for a standalone T8410 and a
 // HomeBase 3 owner. A real vendor Station and P2P session without a socket. Device
@@ -2700,11 +2700,34 @@ test('the vendored Station sends a 10011 page only with a valid count and start'
 const transferKeys = [
   'announcedBytes',
   'announcedMs',
+  'binaryDatagrams',
+  'binaryMessages',
+  'discarded',
   'endedMs',
+  'idleDatagrams',
+  'messageHeaders',
+  'otherCommand',
+  'queuedDatagrams',
   'resultCode',
   'resultMs',
+  'signCode',
+  'staleDatagrams',
   'startedMs',
   'storageType',
+  'unframedDatagrams',
+  'videoDatagrams',
+  'videoFrames',
+];
+const receivedCounts = [
+  'binaryDatagrams',
+  'videoDatagrams',
+  'staleDatagrams',
+  'queuedDatagrams',
+  'idleDatagrams',
+  'unframedDatagrams',
+  'messageHeaders',
+  'binaryMessages',
+  'videoFrames',
 ];
 const transferOf = (observation) => {
   const { transfer } = observation;
@@ -2714,6 +2737,10 @@ const transferOf = (observation) => {
   assert.ok(int(transfer.endedMs, 0, 3_600_000));
   for (const key of ['resultMs', 'announcedMs', 'startedMs'])
     assert.ok(transfer[key] === null || transfer[key] <= transfer.endedMs, key);
+  for (const key of receivedCounts) assert.ok(int(transfer[key], 0, 99999), key);
+  assert.ok(transfer.otherCommand === null || int(transfer.otherCommand, 0, 65535));
+  assert.ok(transfer.signCode === null || int(transfer.signCode, 0, 255));
+  assert.ok([null, 'key_undecryptable', 'key_missing'].includes(transfer.discarded));
   return transfer;
 };
 const isDownload = (entry) => entry.json.cmd === CommandType.CMD_DOWNLOAD_VIDEO;
@@ -2780,6 +2807,10 @@ test('a HomeBase 3 download that never starts reports its command result and sto
           announcedBytes: null,
           startedMs: null,
           endedMs: 'ms',
+          ...Object.fromEntries(receivedCounts.map((key) => [key, 0])),
+          otherCommand: null,
+          discarded: null,
+          signCode: null,
         },
       );
       r.released();
@@ -2893,6 +2924,269 @@ test('a HomeBase 3 download counts only its own command result, also a refusal (
     r.released();
   } finally {
     r.session.messageStates.delete(999);
+    await r.done();
+  }
+});
+
+/** A P2P DATA datagram of `type` with one whole message, as the session receives it. */
+const datagram = (type, seqNo, commandId, payload, signCode = 0) => {
+  const head = Buffer.alloc(16);
+  head.write('XZYH', 0, 'ascii');
+  head.writeUInt16LE(commandId, 4);
+  head.writeUInt32LE(payload.length, 6);
+  head.writeUInt8(255, 12);
+  head.writeUInt8(signCode, 13);
+  const body = Buffer.concat([head, payload]);
+  const msg = Buffer.alloc(8 + body.length);
+  msg.writeUInt16BE(0xf1d0, 0);
+  msg.writeUInt16BE(body.length + 4, 2);
+  type.copy(msg, 4);
+  msg.writeUInt16BE(seqNo, 6);
+  body.copy(msg, 8);
+  return msg;
+};
+
+for (const [discarded, rsaKey] of [
+  // Node can return a synthetic value for a wrong PKCS#1 block, so a refusal is stubbed.
+  [
+    'key_undecryptable',
+    {
+      decrypt() {
+        throw new Error('synthetic refusal');
+      },
+    },
+  ],
+  ['key_missing', null],
+])
+  test(`a HomeBase 3 transfer reports what reached its session, also a stream discarded for ${discarded} (ha-eufy-cam#403)`, async () => {
+    const r = await rig('station');
+    try {
+      const from = { address: '192.0.2.1', port: 32108 };
+      // A signed video frame whose 128-byte AES key the session cannot decrypt.
+      const frame = Buffer.alloc(200, 7);
+      frame.writeUInt32LE(160, 0);
+      frame.writeUInt8(1, 4);
+      r.respond((entry) => {
+        if (!isDownload(entry))
+          return r.reply(byDate([record(r.owner, r.camera, 1, { storage_type: 2 })]));
+        r.ack(entry, 0);
+        announce(r, 4_172_011);
+        r.session.currentMessageState[P2PDataType.BINARY].rsaKey = rsaKey;
+        const binary = P2PDataTypeHeader.BINARY;
+        r.session.handleMsg(datagram(binary, 0, 4321, Buffer.alloc(8)), from);
+        r.session.handleMsg(datagram(binary, 1, CommandType.CMD_VIDEO_FRAME, frame, 1), from);
+        // A repeat of a processed sequence number, then one after a gap.
+        r.session.handleMsg(datagram(binary, 1, CommandType.CMD_VIDEO_FRAME, frame, 1), from);
+        r.session.handleMsg(datagram(binary, 3, CommandType.CMD_VIDEO_FRAME, frame, 1), from);
+        r.session.handleMsg(
+          datagram(P2PDataTypeHeader.VIDEO, 0, CommandType.CMD_VIDEO_FRAME, frame),
+          from,
+        );
+      });
+      const [{ id }] = (await r.transport.recordings.list(r.owner, DAY)).recordings;
+      r.station.cancelDownload = (camera) =>
+        setImmediate(() =>
+          r.station.emit('command result', r.station, {
+            command_type: CommandType.CMD_DOWNLOAD_CANCEL,
+            channel: camera.getChannel(),
+            return_code: 0,
+          }),
+        );
+      const observations = [];
+      const controller = new AbortController();
+      const download = settled(
+        r.transport.recordings.download(id, {
+          signal: controller.signal,
+          onObservation: (o) => observations.push(o),
+        }),
+      );
+      while (!r.sent.some(isDownload)) await turn();
+      await turn();
+      controller.abort();
+      assert.deepEqual(await download, { code: 'download_cancelled', remoteCode: undefined });
+      const transfer = transferOf(only(observations));
+      assert.deepEqual(
+        Object.fromEntries(
+          [...receivedCounts, 'otherCommand', 'discarded', 'signCode', 'startedMs'].map((key) => [
+            key,
+            transfer[key],
+          ]),
+        ),
+        {
+          binaryDatagrams: 4,
+          videoDatagrams: 1,
+          staleDatagrams: 1,
+          queuedDatagrams: 1,
+          idleDatagrams: 0,
+          unframedDatagrams: 0,
+          messageHeaders: 2,
+          binaryMessages: 2,
+          videoFrames: 1,
+          otherCommand: 4321,
+          discarded,
+          signCode: 1,
+          startedMs: null,
+        },
+      );
+      // The counts end with the observation.
+      assert.equal(r.station.endTransferCounts(), undefined);
+    } finally {
+      await r.done();
+    }
+  });
+
+/** A P2P DATA datagram of `type` that carries `body` as it is, framed or not. */
+const raw = (type, seqNo, body) => {
+  const msg = Buffer.alloc(8 + body.length);
+  msg.writeUInt16BE(0xf1d0, 0);
+  msg.writeUInt16BE(body.length + 4, 2);
+  type.copy(msg, 4);
+  msg.writeUInt16BE(seqNo, 6);
+  body.copy(msg, 8);
+  return msg;
+};
+/** A message header declaring `bytes` for `commandId`, as a first datagram part starts. */
+const header = (commandId, bytes) => {
+  const head = Buffer.alloc(16);
+  head.write('XZYH', 0, 'ascii');
+  head.writeUInt16LE(commandId, 4);
+  head.writeUInt32LE(bytes, 6);
+  head.writeUInt8(255, 12);
+  return head;
+};
+/** Cancels a rig download through the station's cancel result. */
+const cancelling = (r) => {
+  r.station.cancelDownload = (camera) =>
+    setImmediate(() =>
+      r.station.emit('command result', r.station, {
+        command_type: CommandType.CMD_DOWNLOAD_CANCEL,
+        channel: camera.getChannel(),
+        return_code: 0,
+      }),
+    );
+};
+
+test('a HomeBase 3 transfer counts idle, unframed, split and incomplete BINARY data apart (ha-eufy-cam#403)', async () => {
+  const r = await rig('station');
+  try {
+    const from = { address: '192.0.2.1', port: 32108 };
+    const binary = P2PDataTypeHeader.BINARY;
+    r.respond((entry) => {
+      if (!isDownload(entry))
+        return r.reply(byDate([record(r.owner, r.camera, 1, { storage_type: 2 })]));
+      r.ack(entry, 0);
+      // Before the announcement this rig's session does not count the transfer as streaming.
+      r.session.handleMsg(datagram(binary, 0, 4321, Buffer.alloc(8)), from);
+      announce(r, 4_172_011);
+      // Data without a message header, then one message split over two datagrams.
+      r.session.handleMsg(raw(binary, 1, Buffer.alloc(40, 9)), from);
+      r.session.handleMsg(
+        raw(binary, 2, Buffer.concat([header(4321, 100), Buffer.alloc(60)])),
+        from,
+      );
+      r.session.handleMsg(raw(binary, 3, Buffer.alloc(40)), from);
+      // An empty message of a real command counts, unlike the one unframed data leaves.
+      r.session.handleMsg(raw(binary, 4, header(4322, 0)), from);
+      // A command-0 message with a payload counts as well.
+      r.session.handleMsg(raw(binary, 5, Buffer.concat([header(0, 4), Buffer.alloc(4)])), from);
+      // A message whose declared length never arrives.
+      r.session.handleMsg(
+        raw(binary, 6, Buffer.concat([header(CommandType.CMD_VIDEO_FRAME, 300), Buffer.alloc(50)])),
+        from,
+      );
+    });
+    const [{ id }] = (await r.transport.recordings.list(r.owner, DAY)).recordings;
+    cancelling(r);
+    const observations = [];
+    const controller = new AbortController();
+    const download = settled(
+      r.transport.recordings.download(id, {
+        signal: controller.signal,
+        onObservation: (o) => observations.push(o),
+      }),
+    );
+    while (!r.sent.some(isDownload)) await turn();
+    await turn();
+    controller.abort();
+    assert.deepEqual(await download, { code: 'download_cancelled', remoteCode: undefined });
+    const transfer = transferOf(only(observations));
+    assert.deepEqual(
+      Object.fromEntries(
+        [...receivedCounts, 'otherCommand', 'discarded', 'signCode'].map((key) => [
+          key,
+          transfer[key],
+        ]),
+      ),
+      {
+        binaryDatagrams: 7,
+        videoDatagrams: 0,
+        staleDatagrams: 0,
+        queuedDatagrams: 0,
+        idleDatagrams: 1,
+        unframedDatagrams: 1,
+        messageHeaders: 4,
+        binaryMessages: 3,
+        videoFrames: 0,
+        otherCommand: 4321,
+        discarded: null,
+        signCode: null,
+      },
+    );
+  } finally {
+    await r.done();
+  }
+});
+
+test('a HomeBase 3 transfer ends its counts when its media starts (ha-eufy-cam#403)', async () => {
+  const r = await rig('station');
+  try {
+    const from = { address: '192.0.2.1', port: 32108 };
+    const binary = P2PDataTypeHeader.BINARY;
+    // An unsigned H.264 frame: length 30, key frame, stream type 1, then the data.
+    const frame = Buffer.alloc(22 + 30);
+    frame.writeUInt32LE(30, 0);
+    frame.writeUInt8(1, 4);
+    frame.writeUInt8(1, 5);
+    Buffer.from([0, 0, 0, 1, 0x67]).copy(frame, 22);
+    r.session.streamTimeouts.audioCodecAnalyze = 20;
+    r.respond((entry) => {
+      if (!isDownload(entry))
+        return r.reply(byDate([record(r.owner, r.camera, 1, { storage_type: 2 })]));
+      r.ack(entry, 0);
+      announce(r, 1_000);
+      // The real send marks the transfer for the camera's channel, which this rig bypasses.
+      r.session.currentMessageState[P2PDataType.BINARY].p2pStreamChannel = 1;
+      r.session.handleMsg(datagram(binary, 0, CommandType.CMD_VIDEO_FRAME, frame), from);
+    });
+    const [{ id }] = (await r.transport.recordings.list(r.owner, DAY)).recordings;
+    cancelling(r);
+    const observations = [];
+    const download = await r.transport.recordings.download(id, {
+      onObservation: (o) => observations.push(o),
+    });
+    download.video.resume();
+    download.audio.resume();
+    const transfer = transferOf(only(observations));
+    assert.equal(observations[0].code, null);
+    assert.ok(transfer.startedMs !== null);
+    assert.deepEqual(
+      [
+        transfer.binaryDatagrams,
+        transfer.messageHeaders,
+        transfer.binaryMessages,
+        transfer.videoFrames,
+      ],
+      [1, 1, 1, 1],
+    );
+    assert.deepEqual(
+      [transfer.signCode, transfer.discarded, transfer.otherCommand],
+      [0, null, null],
+    );
+    // The counts ended with the observation, so later data is not counted.
+    r.session.handleMsg(datagram(binary, 1, CommandType.CMD_VIDEO_FRAME, frame), from);
+    assert.equal(r.station.endTransferCounts(), undefined);
+    await download.cancel();
+  } finally {
     await r.done();
   }
 });

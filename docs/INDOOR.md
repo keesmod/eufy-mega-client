@@ -727,8 +727,11 @@ With 0.31.12-beta.1 the C220 recordings still failed after 40 s, while the
 other cameras' recordings kept playing after such a failure, see the
 [model matrix](MODEL_MATRIX.md#reported-c220-playback-with-client-03112-beta1-2026-12-06).
 0.31.12-beta.2 reports what the HomeBase answered to the download command, see
-the [recording operation observation](API.md#recording-operation-observation-0301),
-so the next report can show where the transfer stops.
+the [recording operation observation](API.md#recording-operation-observation-0301).
+With it the HomeBase accepted a C220 download and announced its file, but no
+media started, see the
+[model matrix](MODEL_MATRIX.md#reported-c220-transfer-with-client-03112-beta2-2026-12-06).
+0.31.12-beta.3 counts what reaches the session during the transfer.
 
 ## Remaining obligations
 
