@@ -672,9 +672,9 @@ recorded them in
 firmware 2.2.1.7, next to a HomeBase 3 on firmware 3.8.8.0. Neither issue has
 a discovery row, so the numeric type of these cameras is not known. Public
 reports from other clients name two types for the model, as recorded in the
-[model matrix](MODEL_MATRIX.md#indoor-cam-c220-t8w11c-03111): type 10010 under
-a HomeBase 3 and on firmware 2.1.0.7, and type 10008 on firmware 4.0.9.4
-without a HomeBase. The pinned catalogue labels both,
+[model matrix](MODEL_MATRIX.md#indoor-cam-c220-t8w11c-03111): type 10010 on
+firmware 2.2.1.3 under a HomeBase 3 and on firmware 2.1.0.7, and type 10008 on
+firmware 4.0.9.4 without a HomeBase. The pinned catalogue labels both,
 `INDOOR_PT_CAMERA_C220 = 10008` and `INDOOR_PT_CAMERA_C220_V2 = 10010`. Both
 types are in `isCamera`, `isIndoorCamera`, `isPanAndTiltCamera` and
 `isIndoorPanAndTiltCameraS350`, and type 10010 shares the property map and the
@@ -709,8 +709,8 @@ The camera behaves like the [T8419](#indoor-cam-c210-t8419-0316):
 
 At the change no T8W11C had used either route through this client. Whether the
 reporter's cameras report type 10010 or 10008 is unknown. Their firmware 2.2.1.7
-is closer to the type 10010 report than to the type 10008 report, which suggests
-type 10010. The [Indoor tests](../test/indoor.test.mjs), the
+is close to the type 10010 reports, 2.2.1.3 and 2.1.0.7, and far from the type
+10008 report, 4.0.9.4, which suggests type 10010. The [Indoor tests](../test/indoor.test.mjs), the
 [media profile](../test/fixtures/indoor-media.mjs), the
 [standalone tests](../test/standalone-experimental.test.mjs) and a focused
 [profile test](../test/device-profiles.test.mjs) cover both pairs, rejected

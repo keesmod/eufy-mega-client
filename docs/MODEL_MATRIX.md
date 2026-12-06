@@ -1620,9 +1620,9 @@ the T8419 these states stay separate:
   [Reported T8419 result, 2026-11-29](#reported-t8419-result-2026-11-29).
 
 The type 10009 feature row below covers an H3 owner only and gains no H or P
-cells. `T8W11P` and the other C210 and C220 types stayed catalogue-only until
-0.31.11 admitted the
-[`T8W11C`](#indoor-cam-c220-t8w11c-03111).
+cells. `T8W11P` and type 10011 stay catalogue-only. 0.31.11 admitted the
+`T8W11C` with types 10008 and 10010, see
+[below](#indoor-cam-c220-t8w11c-03111).
 
 [319-report]: https://github.com/keesmod/ha-eufy-cam/issues/319
 [C210-QSG]: https://service.eufy.com/article-description/T8419-Indoor-Cam-C210-EU-QSG
@@ -1958,7 +1958,8 @@ row, so their numeric type and parent field were not received. Public reports
 from other clients name the model with two types:
 
 - [C220-H3], opened on 2026-10-04, records `T8W11C` with type 10010 under a
-  HomeBase 3 `T8030`, and on 2026-10-05 live view through the HomeBase.
+  HomeBase 3 `T8030`, and on 2026-10-05 camera firmware 2.2.1.3 and live view
+  through the HomeBase.
 - [C220-10010], opened on 2025-11-03, records `T8W11C` with type 10010 on
   firmware 2.1.0.7. Its topology is not stated.
 - [C220-10008], opened on 2026-10-21, records `T8W11C` with type 10008 on
@@ -1982,7 +1983,8 @@ states stay separate:
   rows only.
 - Confirmed hardware support: none. At the change no T8W11C had used either
   route through this client. Whether the reporter's cameras report type 10010
-  or 10008 is unknown. Their firmware is closer to the type 10010 report.
+  or 10008 is unknown. Their firmware 2.2.1.7 is close to the type 10010
+  reports, 2.2.1.3 and 2.1.0.7, and far from the type 10008 report, 4.0.9.4.
 
 The type 10008 and 10010 feature rows below cover an H3 owner only and gain no
 H or P cells. `T8W11P` and type 10011 stay catalogue-only.
@@ -2164,7 +2166,7 @@ evidence section. Every row also has a separate feature row below.
 | 301           | `CAMERA_POE_S4`                        | T8E00                                        | PoE Cam S4 / Bullet-PTZ Cam                                                   | nvr        | N. H2/H3 excluded                           | [NVR-setup], [NVR-HB], [Display]                                      | C           |
 | 314           | `WINDOW_CAMERA_E10`                    | T8404                                        | Window Camera E10, plug-in                                                    | indoor     | W, H3. HM and T9000 candidates              | [E10], [283-report], [E10-1524], [E10-627]                            | R           |
 | 10005         | `WALL_LIGHT_CAM_81A0`                  | T81A0                                        | Solar Wall Light Cam S120                                                     | wall       | W candidate, H3, HM candidate               | [Catalogue], [Display], [HB-guide]                                    | R           |
-| 10008         | `INDOOR_PT_CAMERA_C220`                | T8W11C admitted in 0.31.11                   | Indoor Cam C220                                                               | indoor     | W, H3 candidate. HM disputed                | [Catalogue], [Display], [HB-guide], [HB-DE], [C220-10008]             | R           |
+| 10008         | `INDOOR_PT_CAMERA_C220`                | T8W11C admitted in 0.31.11                   | Indoor Cam C220                                                               | indoor     | W, H3. HM disputed                          | [Catalogue], [Display], [HB-guide], [HB-DE], [C220-10008]             | R           |
 | 10009         | `INDOOR_PT_CAMERA_C210`                | T8419 admitted in 0.31.6. T8W11P candidate   | Indoor Cam C210. T8W11P alias unverified                                      | indoor     | W, H3. HM disputed                          | [Catalogue], [Display], [HB-guide], [HB-DE], [C210-QSG], [319-report] | R           |
 | 10010         | `INDOOR_PT_CAMERA_C220_V2`             | T8W11C admitted in 0.31.11                   | Indoor Cam C220, V2 type                                                      | indoor     | H3, W candidate. HM disputed                | [Catalogue], [Display], [HB-guide], [HB-DE], [C220-H3], [C220-10010]  | R           |
 | 10011         | `INDOOR_PT_CAMERA_C220_V3`             | T8419N per catalogue only                    | Unresolved C220 V3 label. No primary model-name confirmation                  | indoor     | Unknown. Do not inherit C210/C220 topology  | [Catalogue]                                                           | C           |

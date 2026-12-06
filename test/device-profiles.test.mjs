@@ -1133,7 +1133,7 @@ test('T8419 admits only the reported Indoor Cam C210 pair, H3 or behind the stan
 });
 
 // ha-eufy-cam#403: the Indoor Cam C220. Public reports name T8W11C/10010 under a T8030 and
-// T8W11C/10008 as its own parent. The issue's reporter runs two on a HomeBase 3, firmware
+// T8W11C/10008 on Wi-Fi without a HomeBase. The issue's reporter runs two on a HomeBase 3, firmware
 // 2.2.1.7, next to a T8030 on 3.8.8.0 (ha-eufy-cam#380). Their type is not in the report.
 test('T8W11C admits only the reported Indoor Cam C220 pairs, H3 or behind the standalone opt-in', async () => {
   const profile = deviceProfiles.T8W11C;

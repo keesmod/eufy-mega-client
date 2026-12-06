@@ -18,7 +18,7 @@ export type CameraFamily =
 export type CameraTopology = 'h3' | 'h3-or-standalone' | 'standalone';
 export interface DeviceProfile {
   readonly type: number;
-  // Received types beyond the catalogue type, each with a dated report in MODEL_MATRIX.md.
+  // Additional exact types for this model, each with a dated report in MODEL_MATRIX.md.
   readonly reportedTypes?: readonly number[];
   readonly kind: 'camera' | 'station';
   readonly family: CameraFamily | 'homebase';
@@ -111,7 +111,7 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
     experimentalStandalone: true,
   }),
   // ha-eufy-cam#403: Indoor Cam C220. Public reports name T8W11C/10010 under a T8030 and
-  // T8W11C/10008 as its own parent. Only these exact pairs. Standalone behind
+  // T8W11C/10008 on Wi-Fi without a HomeBase. Only these exact pairs. Standalone behind
   // experimentalStandalone, H3 media under a HomeBase 3.
   T8W11C: Object.freeze({
     ...camera(10010, 'indoor', 'h3-or-standalone', h3Media, [10008]),
