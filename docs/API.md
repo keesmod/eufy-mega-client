@@ -1183,8 +1183,11 @@ Reading the state sends nothing.
 On 2026-12-06 a HomeBase 3 on firmware 3.8.9.4 accepted the vendored command
 for a T8160 off in 0.8 s and on in 3.2 s, and its device information and the
 cloud inventory then showed the parameter 1035 as 1 and 0, see the
-[model matrix](MODEL_MATRIX.md#t8160-camera-switch-2026-12-06). The other
-profiles send the same command but have no hardware result. Whether a
+[model matrix](MODEL_MATRIX.md#t8160-camera-switch-2026-12-06). The same day
+`setEnabled` itself switched that camera off and on through the bridge and Home
+Assistant, see
+[through Home Assistant](MODEL_MATRIX.md#t8160-camera-switch-through-home-assistant-2026-12-06).
+The other profiles send the same command but have no hardware result. Whether a
 standalone indoor camera accepts the command and reports the parameter 2001 is
 unknown.
 
