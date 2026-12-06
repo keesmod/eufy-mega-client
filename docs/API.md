@@ -1173,8 +1173,10 @@ device information carries the parameter for every camera on every reply,
 also without a change, and the client requests it when a session opens, when it
 reads the guard mode and in the accessory round. A change made in the Eufy app
 therefore shows with the next reply. A rejected or refused command leaves the
-state. A reply on a channel that two cameras of one owner share sets neither of
-them, as for the light. A camera that a new discovery replaces, for example
+state. A reply whose parameter reads as neither on nor off makes it `null`,
+because the camera may have changed in a form the client cannot read. A reply
+on a channel that two cameras of one owner share sets neither of them, as for
+the light. A camera that a new discovery replaces, for example
 because its owner or channel changed, starts again from its cloud parameter.
 Reading the state sends nothing.
 

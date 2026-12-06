@@ -1304,7 +1304,9 @@ export class DeviceTransport extends EventEmitter {
    * ha-eufy-cam#396: the enabled parameter of a camera with the camera switch
    * in its connection owner's device information. Every reply carries it, also
    * without a change, so a change made elsewhere shows with the next reply. A
-   * value that reads as neither on nor off changes nothing. The vendored
+   * value that reads as neither on nor off makes the state unknown, because
+   * the camera's state may have changed in a form this client cannot read. A
+   * reply without the parameter changes nothing. The vendored
    * Station names the first camera on the reply's channel, so a channel that
    * two cameras of this owner share leaves the report without a camera, as for
    * the light (ha-eufy-cam#388).
@@ -1319,8 +1321,7 @@ export class DeviceTransport extends EventEmitter {
     if (named !== 1) return;
     const param = params[enableParameters[route]];
     if (param?.source !== 'p2p') return;
-    const enabled = enabledValue(route, param.value);
-    if (enabled !== null) this.enableState(id, enabled);
+    this.enableState(id, enabledValue(route, param.value));
   }
   /** ha-eufy-cam#360: synchronous, no I/O. Counts since this transport was created. */
   lightReportStatus(): LightReportObservation {

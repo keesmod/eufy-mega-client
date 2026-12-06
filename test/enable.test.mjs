@@ -658,8 +658,7 @@ test('the enabled state follows the cloud parameter, then reports and accepted c
     report('1');
     assert.equal(f.t.device('CAM').enabled, false);
     report('1');
-    // A value that reads as neither on nor off, another source or another key changes nothing.
-    report('x');
+    // Another source or another key changes nothing.
     report('0', 'http');
     f.primary.emit('raw device property changed', 'CAM', { 2001: { value: '1', source: 'p2p' } });
     assert.equal(f.t.device('CAM').enabled, false);
@@ -673,8 +672,11 @@ test('the enabled state follows the cloud parameter, then reports and accepted c
       [SWITCH]: { value: '0', source: 'p2p' },
     });
     assert.equal(f.t.device('CAM').enabled, false);
+    // A value that reads as neither on nor off makes the state unknown.
+    report('x');
+    assert.equal(f.t.device('CAM').enabled, null);
     report('0');
-    assert.deepEqual(emitted, [true, false, true]);
+    assert.deepEqual(emitted, [true, false, null, true]);
     // Reading a state never sends anything.
     assert.deepEqual(f.primary.enables, [true]);
   } finally {
@@ -684,9 +686,9 @@ test('the enabled state follows the cloud parameter, then reports and accepted c
   const s = standaloneIndoor('T8410', 31, { params: { 2001: 'true' } });
   try {
     assert.equal(s.t.device('CAM').enabled, true);
-    // A number stays unknown on this route, so it changes nothing.
+    // A number stays unknown on this route, so the camera's state is unknown.
     s.primary.emit('raw device property changed', 'CAM', { 2001: { value: '0', source: 'p2p' } });
-    assert.equal(s.t.device('CAM').enabled, true);
+    assert.equal(s.t.device('CAM').enabled, null);
     s.primary.emit('raw device property changed', 'CAM', {
       2001: { value: 'false', source: 'p2p' },
     });
