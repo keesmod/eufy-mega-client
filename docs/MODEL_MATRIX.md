@@ -1886,8 +1886,9 @@ hardware has shown yet. The feature table has no camera switch column, so its
 rows are unchanged and this section records the coverage:
 
 - Confirmed behavior: the `T8160` under a HomeBase 3 on firmware 3.8.9.4, see
-  [T8160 camera switch](#t8160-camera-switch-2026-12-06) and
-  [through Home Assistant](#t8160-camera-switch-through-home-assistant-2026-12-06).
+  [T8160 camera switch](#t8160-camera-switch-2026-12-06),
+  [through Home Assistant](#t8160-camera-switch-through-home-assistant-2026-12-06)
+  and the [follow-up of a change made elsewhere](#t8160-camera-switch-follow-up-2026-12-06).
 - Unconfirmed implementation: the `T8114-Z`, `T8214` and `T8425` under a
   HomeBase 3, and the `T8400` and `T8410` on the experimental standalone route.
 
@@ -1946,6 +1947,19 @@ switch made elsewhere only in its next device information. Client
 [camera state](API.md#camera-state-03111).
 
 [396-result]: https://github.com/keesmod/ha-eufy-cam/issues/396#issuecomment-7457692831
+
+## T8160 camera switch follow-up, 2026-12-06
+
+Later that day the same bench ran client 0.31.11-beta.2 in bridge 0.8.56-beta.2
+with integration 0.8.65-beta.2, while a second session on the HomeBase 3 on
+firmware 3.8.9.4 switched one `T8160` off and later on again. The HomeBase
+accepted both commands. The Home Assistant **Camera** switch of that camera
+followed after 12 and 31 seconds, without a service call from Home Assistant.
+The Home Assistant history shows it off at 14:07:14 UTC and on at 14:09:14 UTC.
+This confirms for this camera and firmware that the device information request
+every 60 seconds brings a change made elsewhere within about a minute. A change
+made in the Eufy app itself was not tested. Client 0.31.11 and bridge 0.8.56
+contain the same request.
 
 ## Indoor Cam C220 T8W11C, 0.31.11
 
