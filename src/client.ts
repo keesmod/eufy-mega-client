@@ -315,10 +315,10 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
   }
   /**
    * ha-eufy-cam#434 and #431: starts talkback through the speaker of an
-   * admitted T8170, T8160 or T8214 under a HomeBase 3, while the camera's own
-   * live stream runs. The session takes AAC ADTS frames and ends with the live
-   * stream at the latest. Never retried. See docs/API.md, talkback. Since
-   * 0.31.13.
+   * admitted T8170, T8160, T8214, T8425 or T8W11C under a HomeBase 3, while
+   * the camera's own live stream runs. The session takes AAC ADTS frames and
+   * ends with the live stream at the latest. Never retried. See docs/API.md,
+   * talkback. Since 0.31.13.
    */
   async startTalkback(cameraId: string, signal?: AbortSignal): Promise<TalkbackSession> {
     return (await this.deviceTransport()).startTalkback(cameraId, signal);

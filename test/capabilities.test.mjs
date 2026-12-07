@@ -42,11 +42,11 @@ for (const profile of [
               },
           key,
         );
-      // ha-eufy-cam#434 and #431: talkback only for the exact T8170, T8160 and T8214 under an
-      // admitted HomeBase 3.
+      // ha-eufy-cam#434 and #431: talkback only for the exact T8170, T8160, T8214, T8425 and
+      // T8W11C under an admitted HomeBase 3.
       assert.deepEqual(
         result.talkback,
-        ['T8170', 'T8160', 'T8214'].includes(profile.model)
+        ['T8170', 'T8160', 'T8214', 'T8425', 'T8W11C'].includes(profile.model)
           ? { available: true, status: 'experimental', reason: null }
           : { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },
       );

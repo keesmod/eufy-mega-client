@@ -47,15 +47,11 @@ test('ha-eufy-cam#430: only T8170 offers pan and tilt steps', () => {
     assert.equal(profile.panTilt, model === 'T8170' ? true : undefined, model);
 });
 
-test('ha-eufy-cam#434 and #431: only T8170, T8160 and T8214 offer talkback', () => {
+test('ha-eufy-cam#434 and #431: only T8170, T8160, T8214, T8425 and T8W11C offer talkback', () => {
+  const models = ['T8170', 'T8160', 'T8214', 'T8425', 'T8W11C'];
   for (const [model, profile] of Object.entries(deviceProfiles))
-    assert.equal(
-      profile.talkback,
-      ['T8170', 'T8160', 'T8214'].includes(model) ? true : undefined,
-      model,
-    );
-  assert.equal(Object.isFrozen(deviceProfiles.T8160), true);
-  assert.equal(Object.isFrozen(deviceProfiles.T8214), true);
+    assert.equal(profile.talkback, models.includes(model) ? true : undefined, model);
+  for (const model of models) assert.equal(Object.isFrozen(deviceProfiles[model]), true, model);
 });
 
 test('ha-eufy-cam#360: only T8425 offers the light switch', () => {
@@ -1154,8 +1150,10 @@ test('T8419 admits only the reported Indoor Cam C210 pair, H3 or behind the stan
 // 2.2.1.7, next to a T8030 on 3.8.8.0 (ha-eufy-cam#380). Their type is not in the report.
 test('T8W11C admits only the reported Indoor Cam C220 pairs, H3 or behind the standalone opt-in', async () => {
   const profile = deviceProfiles.T8W11C;
-  const { experimentalStandalone, reportedTypes, ...h3 } = profile;
+  const { experimentalStandalone, reportedTypes, talkback, ...h3 } = profile;
   assert.equal(experimentalStandalone, true);
+  // ha-eufy-cam#431: talkback, only under an admitted HomeBase 3.
+  assert.equal(talkback, true);
   assert.deepEqual(reportedTypes, [10008]);
   assert.equal(Object.isFrozen(profile), true);
   assert.equal(Object.isFrozen(reportedTypes), true);
@@ -1256,15 +1254,23 @@ test('T8W11C admits only the reported Indoor Cam C220 pairs, H3 or behind the st
         CommandName.DeviceStopLivestream,
         CommandName.DeviceStartDownload,
         CommandName.DeviceCancelDownload,
+        CommandName.DeviceStartTalkback,
+        CommandName.DeviceStopTalkback,
       ])
         assert.equal(sdk.hasCommand(command), true, command);
       const capabilities = f.transport.cameraCapabilities(f.camera.device_sn);
-      for (const key of ['presets', 'panTilt', 'talkback', 'light', 'enable'])
+      for (const key of ['presets', 'panTilt', 'light', 'enable'])
         assert.deepEqual(
           capabilities[key],
           { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },
           key,
         );
+      // ha-eufy-cam#431: talkback under the admitted HomeBase 3.
+      assert.deepEqual(capabilities.talkback, {
+        available: true,
+        status: 'experimental',
+        reason: null,
+      });
       assert.deepEqual(
         ['motion', 'person', 'ring', 'vehicle', 'pet', 'crying', 'sound'].filter((kind) =>
           f.transport.supportsEvent(f.camera.device_sn, kind),

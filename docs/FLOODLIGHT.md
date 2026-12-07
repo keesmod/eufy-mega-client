@@ -75,13 +75,24 @@ selection, preserved ownership, unknown state, standalone blocking, family
 isolation and event correlation. Synthetic events do not prove physical delivery.
 PTZ, talkback and settings are not enabled. Since 0.31.9 only the T8425 under an
 admitted HomeBase 3 can switch its light on and off, see
-[T8425 light switch](#t8425-light-switch-0319).
+[T8425 light switch](#t8425-light-switch-0319). Since 0.31.13 it also has
+talkback there, see [T8425 talkback](#t8425-talkback-03113).
 
 No physical test, consumer upgrade or publication is performed. The
 [community process](COMMUNITY_VALIDATION.md) records voluntary results per model,
 firmware, topology and feature. Missing hardware feedback alone does not block
 ordinary upgrades. There is no session-store migration. Keep the preceding
 package, lockfile and private store for rollback.
+
+## T8425 talkback, 0.31.13
+
+Since 0.31.13 the exact T8425/type 47 under an admitted HomeBase 3 has talkback
+during its own live view, for [ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431). The vendored type 47 command list registers
+`DeviceStartTalkback` and `DeviceStopTalkback`. Through `isFloodLightT8425`,
+`Station.startTalkback` and `stopTalkback` send `CMD_START_TALKBACK` and
+`CMD_STOP_TALKBACK` with the value 0, see [talkback](API.md#talkback-03113).
+This is a software path only. No hardware has shown that the floodlight plays
+the audio. Other floodlight models have no talkback.
 
 ## T8425 light switch, 0.31.9
 
