@@ -71,9 +71,9 @@ export interface CameraCapabilities {
    */
   readonly panTilt?: CameraMediaCapability;
   /**
-   * Since 0.31.13, ha-eufy-cam#434: talkback through the camera's speaker
-   * during its own live view. This client always sets it. Available only for
-   * an admitted T8170 or T8160 under a HomeBase 3.
+   * Since 0.31.13, ha-eufy-cam#434 and #431: talkback through the camera's
+   * speaker during its own live view. This client always sets it. Available
+   * only for an admitted T8170, T8160 or T8214 under a HomeBase 3.
    */
   readonly talkback?: CameraMediaCapability;
 }

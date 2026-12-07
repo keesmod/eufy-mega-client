@@ -8,11 +8,17 @@ import { openTalkback, closeTalkback, isAdtsFrame, resetTalkback } from '../dist
 import { hasCameraTalkback } from '../dist/camera-media.js';
 import { DeviceTransport } from '../dist/device-transport.js';
 import { discover } from '../dist/discovery.js';
-import { Station, SoloCamera, Camera, CommandName } from '../dist/vendor/http/index.js';
+import {
+  Station,
+  SoloCamera,
+  BatteryDoorbellCamera,
+  Camera,
+  CommandName,
+} from '../dist/vendor/http/index.js';
 import { CommandType, P2PDataType, P2PDataTypeHeader } from '../dist/vendor/p2p/types.js';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
 
-// ha-eufy-cam#434: talkback for the exact T8170 and T8160 under a HomeBase 3,
+// ha-eufy-cam#434 and #431: talkback for the exact T8170, T8160 and T8214 under a HomeBase 3,
 // during the camera's own live stream. Fake stations establish the client's
 // ownership rules only. Whether a HomeBase 3 plays the audio is not known from
 // hardware. All rows, DIDs and addresses are synthetic.
@@ -216,7 +222,7 @@ test('a reset ends only an ongoing local talkback, and never throws', () => {
   );
 });
 
-test('talkback admission needs the exact T8170 or T8160 under an admitted HomeBase 3', () => {
+test('talkback admission needs the exact T8170, T8160 or T8214 under an admitted HomeBase 3', () => {
   const homeBase = (extra = {}) => ({
     device_sn: 'T8030_OWNER',
     device_model: 'T8030',
@@ -236,10 +242,17 @@ test('talkback admission needs the exact T8170 or T8160 under an admitted HomeBa
     hasCameraTalkback(camera({ device_model: 'T8160', device_type: 19 }), homeBase()),
     true,
   );
+  assert.equal(
+    hasCameraTalkback(camera({ device_model: 'T8214', device_type: 94 }), homeBase()),
+    true,
+  );
   for (const [row, parent] of [
     [camera({ device_model: 'T8160-C', device_type: 19 }), homeBase()],
     [camera({ device_model: 'T8161', device_type: 23 }), homeBase()],
     [camera({ device_model: 'T8213', device_type: 91 }), homeBase()],
+    [camera({ device_model: 'T8214R', device_type: 94 }), homeBase()],
+    [camera({ device_model: 'T8214', device_type: 96 }), homeBase()],
+    [camera({ device_model: 'T8215', device_type: 97 }), homeBase()],
     [camera({ device_model: 'T8425', device_type: 47 }), homeBase()],
     [camera({ device_type: 19 }), homeBase()],
     [camera(), homeBase({ main_sw_version: '2.0.9.6' })],
@@ -737,47 +750,52 @@ const row = (model, type, channel) => ({
   params: [],
 });
 
-test('the vendored T8170 start and stop are the nested speak commands on its channel', async () => {
-  const t = new DeviceTransport();
-  try {
-    const s340 = row('T8170', 48, 2);
-    await t.load(new Map([[s340.device_sn, s340]]));
-    const camera = t.cameras.get(s340.device_sn);
-    assert.equal(camera.constructor, SoloCamera);
-    assert.ok(camera.hasCommand(CommandName.DeviceStartTalkback));
-    const sent = [];
-    const station = Object.create(Station.prototype);
-    station.rawStation = {
-      station_sn: 'T8030_OWNER',
-      device_type: 18,
-      main_sw_version: '3.8.9.4',
-      member: { admin_user_id: 'fixture' },
-    };
-    station.p2pSession = {
-      isLiveStreaming: () => true,
-      sendCommandWithStringPayload: (command, customData) => sent.push({ command, customData }),
-    };
-    station.startTalkback(camera);
-    station.stopTalkback(camera);
-    assert.deepEqual(
-      sent.map(({ command }) => command),
-      [
-        {
-          commandType: CommandType.CMD_DOORBELL_SET_PAYLOAD,
-          value: '{"commandType":1001}',
-          channel: 2,
-        },
-        {
-          commandType: CommandType.CMD_DOORBELL_SET_PAYLOAD,
-          value: '{"commandType":1002}',
-          channel: 2,
-        },
-      ],
-    );
-  } finally {
-    await t.close();
-  }
-});
+// ha-eufy-cam#431: the Video Doorbell E340 T8214 takes the same vendored branch as the T8170.
+for (const [model, type, channel, adapter] of [
+  ['T8170', 48, 2, SoloCamera],
+  ['T8214', 94, 3, BatteryDoorbellCamera],
+])
+  test(`the vendored ${model} start and stop are the nested speak commands on its channel`, async () => {
+    const t = new DeviceTransport();
+    try {
+      const device = row(model, type, channel);
+      await t.load(new Map([[device.device_sn, device]]));
+      const camera = t.cameras.get(device.device_sn);
+      assert.equal(camera.constructor, adapter);
+      assert.ok(camera.hasCommand(CommandName.DeviceStartTalkback));
+      const sent = [];
+      const station = Object.create(Station.prototype);
+      station.rawStation = {
+        station_sn: 'T8030_OWNER',
+        device_type: 18,
+        main_sw_version: '3.8.9.4',
+        member: { admin_user_id: 'fixture' },
+      };
+      station.p2pSession = {
+        isLiveStreaming: () => true,
+        sendCommandWithStringPayload: (command, customData) => sent.push({ command, customData }),
+      };
+      station.startTalkback(camera);
+      station.stopTalkback(camera);
+      assert.deepEqual(
+        sent.map(({ command }) => command),
+        [
+          {
+            commandType: CommandType.CMD_DOORBELL_SET_PAYLOAD,
+            value: '{"commandType":1001}',
+            channel,
+          },
+          {
+            commandType: CommandType.CMD_DOORBELL_SET_PAYLOAD,
+            value: '{"commandType":1002}',
+            channel,
+          },
+        ],
+      );
+    } finally {
+      await t.close();
+    }
+  });
 
 test('a T8160 frame travels the real session as one audio frame on the video channel', async () => {
   const t = new DeviceTransport();
@@ -830,66 +848,70 @@ test('a T8160 frame travels the real session as one audio frame on the video cha
   }
 });
 
-test('a T8170 start and stop through the real session settle on their nested results', async () => {
-  const t = new DeviceTransport();
-  const s340 = row('T8170', 48, 2);
-  const inventory = discover([homeBase, s340]);
-  await t.load(inventory.raw, inventory);
-  const station = t.stations.get('T8030_OWNER');
-  const session = station.p2pSession;
-  session.sendMessage = async () => {};
-  session.connected = true;
-  session.connectAddress = { host: '192.0.2.1', port: 32108 };
-  session.currentMessageState[P2PDataType.VIDEO].p2pStreaming = true;
-  session.currentMessageState[P2PDataType.VIDEO].p2pStreamChannel = 2;
-  const camera = t.cameras.get(s340.device_sn);
-  const order = [];
-  for (const event of ['command result', 'talkback started', 'talkback stopped'])
-    station.on(event, () => order.push(event));
-  /** The HomeBase's result for the latest command, through the session's own parser. */
-  const answer = (code) => {
-    const [sequence, state] = [...session.messageStates.entries()].at(-1);
-    const data = Buffer.alloc(4);
-    data.writeInt32LE(code);
-    session.handleData({
-      dataType: P2PDataType.DATA,
-      type: 1,
-      seqNo: sequence,
-      commandId: state.commandType,
-      bytesToRead: 4,
-      signCode: 0,
-      channel: 2,
-      data,
-    });
-  };
-  try {
-    let waiting = openTalkback(station, camera, new AbortController().signal);
-    await turn();
-    answer(0);
-    const stream = await waiting;
-    assert.ok(stream instanceof Writable);
-    // The nested result comes first, then the session's own start.
-    assert.deepEqual(order, ['command result', 'talkback started']);
-    assert.equal(station.isTalkbackOngoing(camera), true);
-    order.length = 0;
-    waiting = closeTalkback(station, camera, new AbortController().signal);
-    await turn();
-    answer(0);
-    assert.equal(await waiting, undefined);
-    assert.deepEqual(order, ['command result', 'talkback stopped']);
-    // A refused start stays refused, also with the talkback error that follows it.
-    waiting = settled(openTalkback(station, camera, new AbortController().signal));
-    await turn();
-    answer(-1);
-    assert.deepEqual(await waiting, { code: 'talkback_start_rejected' });
-    assert.equal(station.isTalkbackOngoing(camera), false);
-  } finally {
-    for (const state of session.messageStates.values()) clearTimeout(state.timeout);
-    session.messageStates.clear();
-    session.connected = false;
-    await t.close();
-  }
-});
+for (const [model, type, channel] of [
+  ['T8170', 48, 2],
+  ['T8214', 94, 3],
+])
+  test(`a ${model} start and stop through the real session settle on their nested results`, async () => {
+    const t = new DeviceTransport();
+    const device = row(model, type, channel);
+    const inventory = discover([homeBase, device]);
+    await t.load(inventory.raw, inventory);
+    const station = t.stations.get('T8030_OWNER');
+    const session = station.p2pSession;
+    session.sendMessage = async () => {};
+    session.connected = true;
+    session.connectAddress = { host: '192.0.2.1', port: 32108 };
+    session.currentMessageState[P2PDataType.VIDEO].p2pStreaming = true;
+    session.currentMessageState[P2PDataType.VIDEO].p2pStreamChannel = channel;
+    const camera = t.cameras.get(device.device_sn);
+    const order = [];
+    for (const event of ['command result', 'talkback started', 'talkback stopped'])
+      station.on(event, () => order.push(event));
+    /** The HomeBase's result for the latest command, through the session's own parser. */
+    const answer = (code) => {
+      const [sequence, state] = [...session.messageStates.entries()].at(-1);
+      const data = Buffer.alloc(4);
+      data.writeInt32LE(code);
+      session.handleData({
+        dataType: P2PDataType.DATA,
+        type: 1,
+        seqNo: sequence,
+        commandId: state.commandType,
+        bytesToRead: 4,
+        signCode: 0,
+        channel,
+        data,
+      });
+    };
+    try {
+      let waiting = openTalkback(station, camera, new AbortController().signal);
+      await turn();
+      answer(0);
+      const stream = await waiting;
+      assert.ok(stream instanceof Writable);
+      // The nested result comes first, then the session's own start.
+      assert.deepEqual(order, ['command result', 'talkback started']);
+      assert.equal(station.isTalkbackOngoing(camera), true);
+      order.length = 0;
+      waiting = closeTalkback(station, camera, new AbortController().signal);
+      await turn();
+      answer(0);
+      assert.equal(await waiting, undefined);
+      assert.deepEqual(order, ['command result', 'talkback stopped']);
+      // A refused start stays refused, also with the talkback error that follows it.
+      waiting = settled(openTalkback(station, camera, new AbortController().signal));
+      await turn();
+      answer(-1);
+      assert.deepEqual(await waiting, { code: 'talkback_start_rejected' });
+      assert.equal(station.isTalkbackOngoing(camera), false);
+    } finally {
+      for (const state of session.messageStates.values()) clearTimeout(state.timeout);
+      session.messageStates.clear();
+      session.connected = false;
+      await t.close();
+    }
+  });
 
 test('the slot stays taken until the start settles, also after the live stream ended', async () => {
   const f = transport({ options: { maxLiveStreamsPerStation: 1 } });

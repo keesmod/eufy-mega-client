@@ -1087,8 +1087,9 @@ in place, is not known.
 ## Talkback, 0.31.13
 
 `startTalkback(cameraId, signal?)` starts talkback through a camera's speaker,
-for [ha-eufy-cam#434](https://github.com/keesmod/ha-eufy-cam/issues/434). It
-resolves with a `TalkbackSession`. `write(frame)` sends one AAC ADTS frame to
+for [ha-eufy-cam#434](https://github.com/keesmod/ha-eufy-cam/issues/434) and,
+for the doorbell, [ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431).
+It resolves with a `TalkbackSession`. `write(frame)` sends one AAC ADTS frame to
 the camera, `stop()` ends talkback, and `ended` resolves with a
 `TalkbackStop`. A session takes AAC LC frames of 1024 samples, 16 kHz mono,
 one frame per `write`. The vendored session numbers the frames and adds 64
@@ -1097,8 +1098,9 @@ time. `write` returns false, and sends nothing, for anything that is not one
 whole ADTS frame of at most 2048 bytes with AAC LC, 16 kHz, one channel and one
 raw data block, and once the session ended.
 
-Only the exact SoloCam S340 `T8170`, type 48, and eufyCam 3 `T8160`, type 19,
-under a HomeBase 3 have this operation, with the owner admission of
+Only the exact SoloCam S340 `T8170`, type 48, eufyCam 3 `T8160`, type 19, and
+Video Doorbell E340 `T8214`, type 94, under a HomeBase 3 have this operation,
+with the owner admission of
 [preset moves](#preset-moves-0303). The `talkback` field of
 [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it. The `T8160` is
 admitted so the maintainer bench can test the path. Other models, the
@@ -1120,10 +1122,12 @@ Commands, such as a pan or tilt step, can run during talkback.
 The commands are the unchanged vendored `Station.startTalkback` and
 `Station.stopTalkback` from bropat/eufy-security-client 4.1.1-1, commit
 `d75e7996d4cbce3839a6075bed95b752ccc3ee43`, under the MIT license in
-[NOTICE.md](../NOTICE.md). For a `T8170` they send one
+[NOTICE.md](../NOTICE.md). For a `T8170` and a `T8214` they send one
 `CMD_DOORBELL_SET_PAYLOAD` (1700) on the camera's channel with
 `{"commandType":1001}` to start and `{"commandType":1002}` to stop, and the
-session starts or stops talkback when the HomeBase answers. For a `T8160`
+session starts or stops talkback when the HomeBase answers. Upstream selects
+that branch for the `T8214` through `isBatteryDoorbellDualE340`, before its
+branch for other battery doorbells. For a `T8160`
 upstream sends no command: the session starts and stops talkback by itself.
 Each frame goes to the HomeBase as `CMD_AUDIO_FRAME` (1301) on the session's
 video data channel. Upstream code is the only source for these paths.

@@ -1773,10 +1773,13 @@ rotation, other pan/tilt models and the standalone route have no step.
 [Camera-434] adds talkback during the camera's own live view for the exact
 T8170/type 48 and T8160/type 19 under an admitted HomeBase 3, see
 [talkback](API.md#talkback-03113). It reuses the unchanged vendored talkback
-commands and audio frames. The T8160 is admitted for the maintainer bench. At
-0.31.13 this is a software path only. No hardware has shown that a HomeBase 3
-plays the audio through either camera. The feature table has no talkback
-column, so the type 48 and type 19 rows list [Camera-434] as remaining work.
+commands and audio frames. The T8160 is admitted for the maintainer bench.
+[Camera-431] adds the exact T8214/type 94 under an admitted HomeBase 3 with the
+same nested speak commands as the T8170. At 0.31.13 this is a software path
+only. No hardware has shown that a HomeBase 3 plays the audio through any of
+these cameras. The feature table has no talkback column, so the type 48 and
+type 19 rows list [Camera-434] and the type 94 row lists [Camera-431] as
+remaining work.
 
 ## Floodlight Cam E340 light switch, 0.31.9
 
@@ -2504,7 +2507,7 @@ battery lifetime claim is made.
 | 90    | T8790 / exact H3 profile                             | X         | U                   | X         | X               | X          | X          | X               | X             | [Integrated-software]                                        | [#39], [#35], [#36], [E2], [E6]                 |
 | 91    | T8213 / H3 only                                      | H         | H                   | H         | H               | H          | H          | H ring          | H             | [H58], [H0], [C0]                                            | [#25], [#26], [#58]                             |
 | 93    | T8203 / standalone inventory only                    | X         | X inventory         | N/A       | B2/U            | B2/U       | B2/U       | B2/U            | B2/U          | [Wired-software], [Catalogue]                                | [#27], [#28], [#36], [#59]                      |
-| 94    | T8214 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [261-report], [381-result]               | [#113]                                          |
+| 94    | T8214 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [261-report], [381-result]               | [#113], [Camera-431]                            |
 | 95    | T8224 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [Catalogue]                              | [#114]                                          |
 | 96    | T8223 / T8224 / actual H3 owner only                 | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [Catalogue]                              | [#115]                                          |
 | 97    | T8215 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [252-report]                             | [252-report], [#143]                            |
@@ -2779,6 +2782,7 @@ S1 alone is not the discovery test. Review both files for the exact assertion.
 [Camera-229]: https://github.com/keesmod/ha-eufy-cam/issues/229
 [Camera-360]: https://github.com/keesmod/ha-eufy-cam/issues/360
 [Camera-430]: https://github.com/keesmod/ha-eufy-cam/issues/430
+[Camera-431]: https://github.com/keesmod/ha-eufy-cam/issues/431
 [Camera-434]: https://github.com/keesmod/ha-eufy-cam/issues/434
 [Live-tests]: https://github.com/keesmod/eufy-mega-client/blob/e69624d79cd43e810a216602cc39eff70a27d046/test/live.test.mjs
 [Recording-tests]: https://github.com/keesmod/eufy-mega-client/blob/e69624d79cd43e810a216602cc39eff70a27d046/test/recordings.test.mjs

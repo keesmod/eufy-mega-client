@@ -176,7 +176,12 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8210C: camera(7, 'battery-doorbell', 'h3', h3Media),
   T8213: camera(91, 'battery-doorbell', 'h3', establishedMedia),
   // ha-eufy-cam#396: with the camera switch under an admitted HomeBase 3.
-  T8214: Object.freeze({ ...camera(94, 'battery-doorbell', 'h3', h3Media), enable: 'h3' }),
+  // ha-eufy-cam#431: talkback under an admitted HomeBase 3.
+  T8214: Object.freeze({
+    ...camera(94, 'battery-doorbell', 'h3', h3Media),
+    enable: 'h3',
+    talkback: true,
+  }),
   // ha-eufy-cam#40: an inventory reports a C30 with the C31 type. Only this exact pair.
   T8224: camera(95, 'battery-doorbell', 'h3', h3Media, [96]),
   T8223: camera(96, 'battery-doorbell', 'h3', h3Media),
