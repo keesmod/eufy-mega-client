@@ -1,6 +1,7 @@
 import type { AccessoryCategory, WireDevice } from './types.js';
 
-// Explicit, so an optional capability such as presets, the light or the camera switch never enters MediaPolicy.
+// Explicit, so an optional capability such as presets, pan and tilt, the light or the camera
+// switch never enters MediaPolicy.
 export type CameraMediaFeature = 'snapshot' | 'live' | 'recordings';
 export type MediaAdmission = 'established' | 'h3' | 'blocked';
 export type MediaPolicy = Readonly<Record<CameraMediaFeature, MediaAdmission>>;
@@ -30,6 +31,8 @@ export interface DeviceProfile {
   readonly standaloneEvents?: true;
   // ha-eufy-cam#229: moves to a saved preset, only under an admitted HomeBase 3.
   readonly presets?: true;
+  // ha-eufy-cam#430: pan and tilt steps, only under an admitted HomeBase 3.
+  readonly panTilt?: true;
   // ha-eufy-cam#360: switches the floodlight light on or off, only under an admitted HomeBase 3.
   readonly light?: true;
   // ha-eufy-cam#396: switches the camera itself on or off, only on this route: under an
@@ -179,8 +182,13 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   'T8142-R': camera(15, 'eufycam', 'h3', h3Media),
   T8130: camera(32, 'solo', 'h3-or-standalone', h3Media),
   T8131: camera(33, 'solo', 'h3-or-standalone', h3Media),
-  // ha-eufy-cam#229: preset moves for the exact T8170 under an admitted HomeBase 3.
-  T8170: Object.freeze({ ...camera(48, 'solo', 'h3-or-standalone', h3Media), presets: true }),
+  // ha-eufy-cam#229, #430: preset moves and pan and tilt steps for the exact T8170 under an
+  // admitted HomeBase 3.
+  T8170: Object.freeze({
+    ...camera(48, 'solo', 'h3-or-standalone', h3Media),
+    presets: true,
+    panTilt: true,
+  }),
   T8122: camera(60, 'solo', 'h3-or-standalone', h3Media),
   T8123: camera(61, 'solo', 'h3-or-standalone', h3Media),
   T8124: camera(62, 'solo', 'h3-or-standalone', h3Media),

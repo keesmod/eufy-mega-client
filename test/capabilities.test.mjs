@@ -28,13 +28,20 @@ for (const profile of [
       const result = f.transport.cameraCapabilities(f.camera.device_sn);
       for (const key of media)
         assert.deepEqual(result[key], { available: true, status: 'experimental', reason: null });
-      // ha-eufy-cam#229: preset moves only for the exact T8170 under an admitted HomeBase 3.
-      assert.deepEqual(
-        result.presets,
-        profile.model === 'T8170'
-          ? { available: true, status: 'experimental', reason: null }
-          : { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },
-      );
+      // ha-eufy-cam#229, #430: preset moves and pan and tilt steps only for the exact T8170
+      // under an admitted HomeBase 3.
+      for (const key of ['presets', 'panTilt'])
+        assert.deepEqual(
+          result[key],
+          profile.model === 'T8170'
+            ? { available: true, status: 'experimental', reason: null }
+            : {
+                available: false,
+                status: 'unsupported',
+                reason: 'operation_outside_hardware_scope',
+              },
+          key,
+        );
       // ha-eufy-cam#360: the light switch only for the exact T8425 under an admitted HomeBase 3.
       assert.deepEqual(
         result.light,
@@ -52,10 +59,12 @@ for (const profile of [
         'invalid_connection_credentials',
       );
       if (profile.model === 'T8170')
-        assert.equal(
-          f.transport.cameraCapabilities(f.camera.device_sn).presets.reason,
-          'invalid_connection_credentials',
-        );
+        for (const key of ['presets', 'panTilt'])
+          assert.equal(
+            f.transport.cameraCapabilities(f.camera.device_sn)[key].reason,
+            'invalid_connection_credentials',
+            key,
+          );
       if (profile.model === 'T8425')
         assert.equal(
           f.transport.cameraCapabilities(f.camera.device_sn).light.reason,
@@ -70,6 +79,10 @@ for (const profile of [
         );
         assert.equal(
           f.transport.cameraCapabilities(f.camera.device_sn).presets.reason,
+          'operation_outside_hardware_scope',
+        );
+        assert.equal(
+          f.transport.cameraCapabilities(f.camera.device_sn).panTilt.reason,
           'operation_outside_hardware_scope',
         );
         assert.equal(

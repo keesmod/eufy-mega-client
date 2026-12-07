@@ -2,6 +2,7 @@ import {
   hasCameraEnable,
   hasCameraLight,
   hasCameraMedia,
+  hasCameraPanTilt,
   hasCameraPresets,
 } from './camera-media.js';
 import { exactDeviceProfile, type CameraMediaFeature } from './device-profiles.js';
@@ -28,6 +29,7 @@ import type { AccessoryRow } from './discovery.js';
 import type { ParamReport } from './vendor/p2p/param-report.js';
 import { CusPushEvent } from './vendor/push/types.js';
 import { movePreset } from './preset.js';
+import { isPanTiltDirection, stepPanTilt } from './pan-tilt.js';
 import { switchLight } from './light.js';
 import {
   cloudEnabled,
@@ -93,6 +95,8 @@ import {
   type UnroutedPush,
   type UnroutedPushReason,
   type PresetMoveResult,
+  type PanTiltDirection,
+  type PanTiltStepResult,
   type LightSwitchResult,
   type EnableSwitchResult,
   type LightReportObservation,
@@ -798,6 +802,14 @@ export class DeviceTransport extends EventEmitter {
       throw new EufyError('operation_outside_hardware_scope');
     return camera;
   }
+  /** ha-eufy-cam#430: an admitted T8170 under a HomeBase 3. Never the standalone route. */
+  private panTiltCamera(id: string): ProtocolDevice {
+    const camera = this.camera(id);
+    const raw = this.raw.get(id);
+    if (this.standalone.has(id) || !hasCameraPanTilt(raw, this.raw.get(this.ownerOf(raw) ?? '')))
+      throw new EufyError('operation_outside_hardware_scope');
+    return camera;
+  }
   /** ha-eufy-cam#360: an admitted T8425 under a HomeBase 3. Never the standalone route. */
   private lightCamera(id: string): ProtocolDevice {
     const camera = this.camera(id);
@@ -842,6 +854,7 @@ export class DeviceTransport extends EventEmitter {
       live: media('live'),
       recordings: media('recordings'),
       presets: capability(() => this.presetCamera(id)),
+      panTilt: capability(() => this.panTiltCamera(id)),
       light: capability(() => this.lightCamera(id)),
       enable: capability(() => this.enableCamera(id)),
     };
@@ -2292,12 +2305,56 @@ export class DeviceTransport extends EventEmitter {
     const camera = this.presetCamera(id);
     if (!Number.isInteger(preset) || preset < 0 || preset > 3)
       throw new EufyError('invalid_preset');
+    const elapsedMs = await this.cameraCommand(
+      id,
+      camera,
+      'preset_move_unconfirmed',
+      (station, abort) => movePreset(station, camera, preset, abort),
+      signal,
+    );
+    return { preset, elapsedMs };
+  }
+  /**
+   * ha-eufy-cam#430: one pan or tilt step on the primary session, under the
+   * same rules as a preset move. Never retried.
+   */
+  async panTiltStep(
+    id: string,
+    direction: PanTiltDirection,
+    signal?: AbortSignal,
+  ): Promise<PanTiltStepResult> {
+    const camera = this.panTiltCamera(id);
+    if (!isPanTiltDirection(direction)) throw new EufyError('invalid_pan_tilt_direction');
+    const elapsedMs = await this.cameraCommand(
+      id,
+      camera,
+      'pan_tilt_step_unconfirmed',
+      (station, abort) => stepPanTilt(station, camera, direction, abort),
+      signal,
+    );
+    return { direction, elapsedMs };
+  }
+  /**
+   * ha-eufy-cam#229, #430: one camera command on the primary session, refused
+   * rather than queued while the HomeBase is busy. A station command, a live
+   * start or a recording operation always holds the session. A live stream on
+   * it holds the session unless it is this camera's own running stream, which
+   * the command joins as the Eufy app does. A stream that is stopping holds
+   * it. Streams on extra sessions leave the primary session free.
+   */
+  private async cameraCommand(
+    id: string,
+    camera: ProtocolDevice,
+    unconfirmed: string,
+    send: (station: Station, abort: AbortSignal) => Promise<number>,
+    signal?: AbortSignal,
+  ): Promise<number> {
     const stationId = camera.getStationSerial(),
-      station = this.station(stationId);
-    // The guard mode rule. Streams on extra sessions leave the primary session free.
+      station = this.station(stationId),
+      live = this.lives.get(stationId);
     if (
       this.commands.has(stationId) ||
-      this.lives.has(stationId) ||
+      (live && (live.handle.deviceId !== id || live.stop || live.stopped)) ||
       this.starting.has(stationId) ||
       this.recordings.busy(stationId)
     )
@@ -2308,12 +2365,13 @@ export class DeviceTransport extends EventEmitter {
       // connect() closes its own failed attempt. connection_busy leaves the other attempt alone.
       await this.connect(stationId, abort);
       try {
-        return { preset, elapsedMs: await movePreset(station, camera, preset, abort) };
+        return await send(station, abort);
       } catch (error) {
-        // No result arrived for this move. Closing drops any queued copy, so none is sent late.
+        // No result arrived for this command. Closing drops any queued copy, so
+        // none is sent late. It also ends this camera's own stream on the session.
         if (
           error instanceof EufyError &&
-          error.code === 'preset_move_unconfirmed' &&
+          error.code === unconfirmed &&
           error.remoteCode === undefined
         )
           await station.close();
@@ -2335,7 +2393,8 @@ export class DeviceTransport extends EventEmitter {
     if (typeof on !== 'boolean') throw new EufyError('invalid_light_value');
     const stationId = camera.getStationSerial(),
       station = this.station(stationId);
-    // The preset rule. Streams on extra sessions leave the primary session free.
+    // The rule of preset moves before ha-eufy-cam#430: every live stream on the primary
+    // session holds it. Streams on extra sessions leave the primary session free.
     if (
       this.commands.has(stationId) ||
       this.lives.has(stationId) ||
@@ -2385,7 +2444,8 @@ export class DeviceTransport extends EventEmitter {
     if (typeof enabled !== 'boolean') throw new EufyError('invalid_enable_value');
     const stationId = camera.getStationSerial(),
       station = this.station(stationId);
-    // The preset rule. Streams on extra sessions leave the primary session free.
+    // The rule of preset moves before ha-eufy-cam#430: every live stream on the primary
+    // session holds it. Streams on extra sessions leave the primary session free.
     if (
       this.commands.has(stationId) ||
       this.lives.has(stationId) ||

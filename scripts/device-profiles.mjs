@@ -41,6 +41,13 @@ export async function renderDeviceProfiles(text) {
         'admission above. See [API.md](API.md#preset-moves-0303).',
       ]),
     ...Object.entries(deviceProfiles)
+      .filter(([, profile]) => profile.panTilt)
+      .flatMap(([model]) => [
+        '',
+        `${model} also offers experimental pan and tilt steps, only with the H3 media owner`,
+        'admission above. See [API.md](API.md#pan-and-tilt-steps-03113).',
+      ]),
+    ...Object.entries(deviceProfiles)
       .filter(([, profile]) => profile.light)
       .flatMap(([model]) => [
         '',
