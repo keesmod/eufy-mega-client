@@ -1779,9 +1779,9 @@ maintainer bench.
 [Camera-431] adds the exact T8214/type 94 under an admitted HomeBase 3 with the
 same nested speak commands as the T8170, and the exact T8425/type 47 and
 T8W11C/type 10010 or 10008 there with the vendored `CMD_START_TALKBACK` and
-`CMD_STOP_TALKBACK`. At 0.31.13 this is a software path. Only a probe has
-played audio through one of these cameras, a T8160, see below. The
-feature table has no talkback column, so the type 48 and type 19 rows list
+`CMD_STOP_TALKBACK`. Talkback through the bridge played speech on a T8160 on
+the maintainer bench, see below. No other of these cameras has a hardware
+result. The feature table has no talkback column, so the type 48 row lists
 [Camera-434] and the type 94, 47, 10008 and 10010 rows list [Camera-431] as
 remaining work.
 
@@ -1797,8 +1797,11 @@ acknowledged every frame each time. The vendored local start played nothing.
 `CMD_START_TALKBACK` (1005, value 0) and `CMD_DOORBELL_SET_PAYLOAD` with
 START_SPEAK (1001), the route of the T8170 and T8214, both played the speech, in
 a last comparison equally clearly and loudly. Since 0.31.13-beta.4 the client
-starts a T8160 with 1005 and stops it with 1006. Its type 19 row is unchanged
-until the bridge path plays audio on hardware too.
+starts a T8160 with 1005 and stops it with 1006. The same evening the owner
+heard spoken audio through the whole path: Home Assistant's talkback relay of
+integration 0.8.67-beta.3, bridge 0.8.58-beta.4 and client 0.31.13-beta.4,
+during the camera's live view on an extra session. The type 19 row no longer
+lists [Camera-434] as remaining work.
 
 ## Floodlight Cam E340 light switch, 0.31.9
 
@@ -2495,7 +2498,7 @@ battery lifetime claim is made.
 | 14    | T8140 / T8140-Z / H3 only                            | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#100], [327-report]                            |
 | 15    | T8142, T8142-Z and T8142-R / H3 only                 | X         | X                   | X         | X               | X          | X          | X               | X             | [S1], [C0]                                                   | [#101], [236-report], [315-report]              |
 | 16    | T8220 / T8221 / T8222 candidates / listed topologies | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                            | [#110], [#111], [#112]                          |
-| 19    | T8160 / H3 only. T8160-C reported, no H              | H         | H                   | H         | H               | H          | H          | H person        | H             | [H55], [H0], [C0]                                            | [#19], [#20], [#55], [149-report], [Camera-434] |
+| 19    | T8160 / H3 only. T8160-C reported, no H              | H         | H                   | H         | H               | H          | H          | H person        | H             | [H55], [H0], [C0]                                            | [#19], [#20], [#55], [149-report]               |
 | 23    | T8161 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#102]                                          |
 | 24    | T8600 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#103]                                          |
 | 26    | T8162 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#104]                                          |

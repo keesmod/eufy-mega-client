@@ -1105,11 +1105,10 @@ Cam C220 `T8W11C`, type 10010 or 10008, under a HomeBase 3 have this operation,
 with the owner admission of [preset moves](#preset-moves-0303). The `talkback`
 field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it. The
 `T8160` is admitted so the maintainer bench can test the path. Other models, the
-standalone route and talkback without live view are not provided. Only a probe
-with its own client session has played audio on hardware, through a `T8160` with
-`CMD_START_TALKBACK` and with `CMD_DOORBELL_SET_PAYLOAD` carrying START_SPEAK
-(1001). The 0.31.13-beta.4 path through the bridge has not been tested on
-hardware yet.
+standalone route and talkback without live view are not provided. Talkback
+through the bridge played speech on hardware for a `T8160` with 0.31.13-beta.4,
+see the [model matrix](MODEL_MATRIX.md#t8160-talkback-on-the-maintainer-bench-2026-12-07).
+No other model has a hardware result yet.
 
 Talkback needs the camera's own running live stream. The vendored station
 refuses it otherwise, and so does the client, with `live_not_running`. It runs
