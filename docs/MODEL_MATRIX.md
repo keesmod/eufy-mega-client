@@ -2173,6 +2173,32 @@ of `T8160` and `T8213` cameras played in 2.5 to 4.9 s.
 
 [403-3]: https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7465775320
 
+## Reported C220 transfer counts with client 0.31.12-beta.3, 2026-12-06
+
+With bridge 0.8.57-beta.3, client 0.31.12-beta.3 and integration
+0.8.66-beta.4, the [reporter of ha-eufy-cam#403][403-4] played one C220 motion
+recording. It failed with `download_timeout` after 40.3 s on an open session.
+The HomeBase accepted it after 383 ms and announced 4172011 bytes after 384 ms.
+The session counted 4349 BINARY datagrams, 849 message headers, 849 complete
+messages and 849 video frames, with sign code 1. Nothing was stale, queued,
+idle, unframed or discarded, no other command arrived, and no media started. A
+second C220 recording a minute later failed the same way, and a Floodlight Cam
+recording played right after. These are reported results, not independently
+reproduced.
+
+The whole announced file most likely arrived, at about 5 KB per frame, and it
+held no audio frame. A transfer without audio starts after the session's 3 s
+wait for audio, so the session reported no start to this download. Two causes
+fit. The HomeBase may have finished the transfer within that wait, which ended
+it unstarted. Or the announcement moved the transfer to another channel than
+the camera's, whose start and finish the download ignored. Which one is
+inferred, not observed. Client 0.31.12-beta.4 handles both and reports which
+one happened, see the
+[recording operation observation](API.md#recording-operation-observation-0301).
+The type 10010 feature row below gains no H or P cells.
+
+[403-4]: https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7467001894
+
 ## Integrated camera software evidence, 0.12.0
 
 [Issue #39][#39] adds [integrated camera software evidence](INTEGRATED_CAMERAS.md)

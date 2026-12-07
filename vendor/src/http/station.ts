@@ -242,7 +242,9 @@ export class Station extends TypedEmitter<StationEvents> {
     this.p2pSession.on("download finished", (channel: number) => this.onFinishDownload(channel));
     this.p2pSession.on("download complete", (channel: number) => this.emit("download complete", this, channel));
     // Client addition (ha-eufy-cam#403): observation only.
-    this.p2pSession.on("download announced", (totalBytes: number) => this.emit("download announced", this, totalBytes));
+    this.p2pSession.on("download announced", (totalBytes: number, channel: number) =>
+      this.emit("download announced", this, totalBytes, channel)
+    );
     this.p2pSession.on(
       "livestream started",
       (channel: number, metadata: StreamMetadata, videoStream: Readable, audioStream: Readable) =>

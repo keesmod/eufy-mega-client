@@ -686,27 +686,29 @@ pictures only has no history row, so one of the owner's cameras counts as
 the download command, until its media started or the operation ended. Each time
 counts from that start.
 
-| Field               | Meaning                                                                                                                                                                                     |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `storageType`       | The recording's storage type from its list row, 0 to 99. The vendored names are 1 eMMC, 2 hard drive and 3 SD card. `null` without one                                                      |
-| `resultCode`        | The return code of the command result for the download command, matched by its command name. A download command still pending from earlier is not counted. `null` when none arrived in time |
-| `resultMs`          | Milliseconds until that command result. `null` without one                                                                                                                                  |
-| `announcedMs`       | Milliseconds until the owner announced the file, as a HomeBase 3 does before its media. Only the first announcement counts. `null` without one                                              |
-| `announcedBytes`    | The file size in that announcement, 0 to 4294967295. `null` without one                                                                                                                     |
-| `startedMs`         | Milliseconds until the media started and the `RecordingDownload` was returned. `null` when it did not start                                                                                 |
-| `endedMs`           | Milliseconds until the operation ended, at its media start, failure or cancellation. Unlike `elapsedMs` it leaves out the connect stage                                                     |
-| `binaryDatagrams`   | Since 0.31.12-beta.3, BINARY datagrams that reached the session, repeats and out-of-order ones included. `null` without counts                                                              |
-| `videoDatagrams`    | VIDEO datagrams that reached the session. A transfer sends its media as BINARY                                                                                                              |
-| `staleDatagrams`    | BINARY datagrams dropped because their sequence number counted as already processed                                                                                                         |
-| `queuedDatagrams`   | The largest number of BINARY datagrams that waited for an earlier sequence number                                                                                                           |
-| `idleDatagrams`     | BINARY datagrams in sequence order that arrived while the session did not count the transfer as streaming                                                                                   |
-| `unframedDatagrams` | BINARY data that did not start with a message header, discarded by the parser                                                                                                               |
-| `messageHeaders`    | BINARY message headers the parser read. Each above `binaryMessages` had not completed when the counts ended                                                                                 |
-| `binaryMessages`    | Complete BINARY messages that reached media handling                                                                                                                                        |
-| `videoFrames`       | BINARY video frames among those                                                                                                                                                             |
-| `otherCommand`      | The command of the first BINARY message that media handling does not handle, 0 to 65535                                                                                                     |
-| `discarded`         | `key_undecryptable` or `key_missing` when the session dropped the BINARY stream for its AES key                                                                                             |
-| `signCode`          | The sign code of the first BINARY video frame, 0 to 255                                                                                                                                     |
+| Field                 | Meaning                                                                                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storageType`         | The recording's storage type from its list row, 0 to 99. The vendored names are 1 eMMC, 2 hard drive and 3 SD card. `null` without one                                                      |
+| `resultCode`          | The return code of the command result for the download command, matched by its command name. A download command still pending from earlier is not counted. `null` when none arrived in time |
+| `resultMs`            | Milliseconds until that command result. `null` without one                                                                                                                                  |
+| `announcedMs`         | Milliseconds until the owner announced the file, as a HomeBase 3 does before its media. Only the first announcement counts. `null` without one                                              |
+| `announcedBytes`      | The file size in that announcement, 0 to 4294967295. `null` without one                                                                                                                     |
+| `startedMs`           | Milliseconds until the media started and the `RecordingDownload` was returned. `null` when it did not start                                                                                 |
+| `endedMs`             | Milliseconds until the operation ended, at its media start, failure or cancellation. Unlike `elapsedMs` it leaves out the connect stage                                                     |
+| `binaryDatagrams`     | Since 0.31.12-beta.3, BINARY datagrams that reached the session, repeats and out-of-order ones included. `null` without counts                                                              |
+| `videoDatagrams`      | VIDEO datagrams that reached the session. A transfer sends its media as BINARY                                                                                                              |
+| `staleDatagrams`      | BINARY datagrams dropped because their sequence number counted as already processed                                                                                                         |
+| `queuedDatagrams`     | The largest number of BINARY datagrams that waited for an earlier sequence number                                                                                                           |
+| `idleDatagrams`       | BINARY datagrams in sequence order that arrived while the session did not count the transfer as streaming                                                                                   |
+| `unframedDatagrams`   | BINARY data that did not start with a message header, discarded by the parser                                                                                                               |
+| `messageHeaders`      | BINARY message headers the parser read. Each above `binaryMessages` had not completed when the counts ended                                                                                 |
+| `binaryMessages`      | Complete BINARY messages that reached media handling                                                                                                                                        |
+| `videoFrames`         | BINARY video frames among those                                                                                                                                                             |
+| `otherCommand`        | The command of the first BINARY message that media handling does not handle, 0 to 65535                                                                                                     |
+| `discarded`           | `key_undecryptable` or `key_missing` when the session dropped the BINARY stream for its AES key                                                                                             |
+| `signCode`            | The sign code of the first BINARY video frame, 0 to 255                                                                                                                                     |
+| `finishedBeforeStart` | Since 0.31.12-beta.4. Whether the owner finished the transfer while the session still waited for audio, so the session started it with its video then. `null` without counts                |
+| `channelMoved`        | Since 0.31.12-beta.4. Whether the announcement moved the transfer to another channel than the camera's. The download follows such a move. `null` without an announcement                    |
 
 Some transfer readings. A `download_timeout` with `resultCode: null` got no
 command result within the transfer's 40 s. A command that the owner
@@ -740,8 +742,17 @@ The counts tell where such media stopped. Each count is 0 to 99999.
 - `videoFrames` above 0 with `discarded`: the session dropped the stream for its
   AES key. Such a frame does not start the transfer.
 - `videoFrames` above 0 without `discarded` and without a start: the first frame
-  came within about 3 s of the deadline, or the owner finished the transfer or
-  the operation ended during the session's wait for audio.
+  came within about 3 s of the deadline, or the operation ended during the
+  session's wait for audio. Before 0.31.12-beta.4 a finish within that wait, or a
+  start on a channel the announcement moved the transfer to, also left it
+  unstarted.
+
+A transfer without audio waits up to about 3 s for audio before it starts. Since
+0.31.12-beta.4 one that the owner finishes within that wait starts at the
+finish with the video it received, with `finishedBeforeStart: true`. Before, it
+ended unstarted and the download failed with `download_timeout`. With
+`channelMoved: true` the session reported the transfer on the announced
+channel, which the download follows since 0.31.12-beta.4.
 
 Every number is an integer. Times are bounded to one hour, counts of rows to
 10000, a storage type to 99 and an announced size to 4294967295, and codes are
