@@ -1108,7 +1108,8 @@ operation, with the owner admission of
 admitted so the maintainer bench can test the path. Other models, the
 standalone route and talkback without live view are not provided. Only a probe
 with its own client session has played audio on hardware, through a `T8160`
-with `CMD_START_TALKBACK`. The client and bridge path has not been heard yet.
+with `CMD_START_TALKBACK` and with the nested START_SPEAK. The 0.31.13-beta.4
+path through the bridge has not been tested on hardware yet.
 
 Talkback needs the camera's own running live stream. The vendored station
 refuses it otherwise, and so does the client, with `live_not_running`. It runs
@@ -1141,7 +1142,8 @@ by itself. On the maintainer bench a HomeBase 3 then acknowledged every audio
 frame, but the camera played nothing. Since 0.31.13-beta.4 the client therefore
 sends a `T8160` the same `CMD_START_TALKBACK` and `CMD_STOP_TALKBACK` as a
 `T8425`, through the vendored session's own `sendCommandWithInt`. With these
-the bench camera played the audio, see the
+commands a probe with its own client session made the bench camera play the
+audio, see the
 [model matrix](MODEL_MATRIX.md#t8160-talkback-on-the-maintainer-bench-2026-12-07). Every other model keeps the
 vendored station's choice.
 
