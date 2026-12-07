@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.13 - Unreleased
+
+- New `panTiltStep` turns a SoloCam S340 `T8170` on a HomeBase 3 one step left, right, up or down ([ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, not yet confirmed on hardware.
+- A preset move or step during the camera's own live view now goes through instead of failing with `station_busy` ([ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
+
+Upgrade: no changes needed. Rollback: 0.31.12.
+
 ## 0.31.12 - 2026-12-07
 
 - Indoor Cam C220 `T8W11C` recording downloads on a HomeBase 3 now start instead of failing after 40 seconds ([ha-eufy-cam#403](https://github.com/keesmod/ha-eufy-cam/issues/403)), reported working on hardware.

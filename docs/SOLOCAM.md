@@ -128,7 +128,9 @@ T8170/T8171/T8173 branch also sends `camera_type=0` and `entrytype=0`. Tests ass
 both full envelopes and the actual channel for every model and codec. These
 names describe existing wire formats, not new adapters. Since 0.30.3 only the
 T8170 under an admitted HomeBase 3 can move to a preset saved in the app, see
-[preset moves](API.md#preset-moves-0303). Other pan/tilt control is not provided.
+[preset moves](API.md#preset-moves-0303). Since 0.31.13 it can also turn one
+pan or tilt step, see [pan and tilt steps](API.md#pan-and-tilt-steps-03113).
+Other pan/tilt control is not provided.
 
 Snapshots query the latest HomeBase cover and download it through
 `CMD_DATABASE_IMAGE`. They do not wake the camera for a fresh image. Recording

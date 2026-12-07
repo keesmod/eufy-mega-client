@@ -347,7 +347,7 @@ test('a move connects the primary session, sends once and reports the accepted p
   }
 });
 
-test('a move is refused while a command, a primary live, a start or a recording holds the HomeBase', async () => {
+test("a move is refused while a command, another camera's primary live, a start or a recording holds the HomeBase", async () => {
   const f = transport({ options: { maxLiveStreamsPerStation: 1 } });
   try {
     const busy = async () => {
@@ -363,17 +363,38 @@ test('a move is refused while a command, a primary live, a start or a recording 
     f.t.recordings.operations.add(HB);
     await busy();
     f.t.recordings.operations.delete(HB);
+    // ha-eufy-cam#430: another camera's stream on the primary session still holds it.
+    f.t.lives.set(HB, { channel: 3, handle: { deviceId: 'OTHER' }, stopped: false });
+    await busy();
+    f.t.lives.delete(HB);
+    await f.t.moveToPreset('CAM', 0);
+    assert.deepEqual(f.primary.moves, [0]);
+    assert.equal(f.primary.closes, 0);
+  } finally {
+    await f.t.close();
+  }
+});
+
+test("ha-eufy-cam#430: a move joins the camera's own running live view on the primary session", async () => {
+  const f = transport({ options: { maxLiveStreamsPerStation: 1 } });
+  try {
     // The default limit of one stream runs live view on the primary session.
     const opening = f.t.startLive('CAM');
     await turn();
     const live = await opening;
-    await busy();
-    const stopping = live.stop();
-    f.primary.ack(2);
-    await stopping;
-    await f.t.moveToPreset('CAM', 0);
-    assert.deepEqual(f.primary.moves, [0]);
+    assert.equal(f.t.lives.get(HB).handle, live);
+    assert.equal((await f.t.moveToPreset('CAM', 3)).preset, 3);
+    assert.deepEqual(f.primary.moves, [3]);
     assert.equal(f.primary.closes, 0);
+    // The stream runs on and stops as usual.
+    assert.equal(f.t.lives.get(HB).handle, live);
+    f.released();
+    // A stream that is stopping holds the session until its stop is confirmed.
+    const stopping = live.stop();
+    await assert.rejects(f.t.moveToPreset('CAM', 0), { code: 'station_busy' });
+    f.primary.ack(2);
+    assert.deepEqual(await stopping, { confirmed: true, reason: 'device' });
+    assert.deepEqual(f.primary.moves, [3]);
   } finally {
     await f.t.close();
   }

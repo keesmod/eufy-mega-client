@@ -957,19 +957,23 @@ Only the exact SoloCam S340 `T8170`, type 48, under a HomeBase 3 has this
 operation. It needs the same owner admission as camera media: the actual `T8030`
 parent, the `T8030` serial prefix and owner firmware at or above 2.0.9.7. The
 `presets` field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
-Other pan/tilt models, the standalone route, pan and tilt steps, 360° rotation,
-saving, deleting or renaming presets, preset names, the current position and
-move completion are not provided. A user reported moves working on hardware,
+Other pan/tilt models, the standalone route, 360° rotation, saving, deleting or
+renaming presets, preset names, the current position and move completion are
+not provided. Since 0.31.13 the same camera has
+[pan and tilt steps](#pan-and-tilt-steps-03113). A user reported moves working on hardware,
 see the [model matrix](MODEL_MATRIX.md#reported-s340-preset-moves-2026-11-07).
 
 The client sends one `CMD_DOORBELL_SET_PAYLOAD` with the nested preset command
-6035 on the HomeBase's primary session. As with `setGuardMode`, a move fails
-with `station_busy` and is never queued while a station command, a recording
-operation, or a live start or stream on the primary session holds that session.
+6035 on the HomeBase's primary session. A move fails with `station_busy` and is
+never queued while a station command, a recording operation, a live start,
+another camera's live stream or a stream that is stopping holds that session.
 With the default `maxLiveStreamsPerStation` of 1, live view runs on the primary
-session, so a move during live view fails with `station_busy`. Above 1, every
-live stream runs on its own extra session and the primary session stays free
-for a move.
+session. Since 0.31.13 a move during the camera's own running live view goes on
+that session next to the stream, as the Eufy app does, for
+[ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430). Before it
+failed with `station_busy`. No hardware result exists for a move during live
+view. Above 1, every live stream runs on its own extra session and the primary
+session stays free for a move.
 
 | Code                                                    | Phase           | Meaning                                                            |
 | ------------------------------------------------------- | --------------- | ------------------------------------------------------------------ |
@@ -991,8 +995,9 @@ applies, as described below. -134 means that the move aged out of the session's
 send queue. The session has then already dropped the move. Without
 `remoteCode`, the client's own 40-second bound ran out, the session closed or
 failed, or the signal was aborted after the send. The client then closes the
-session, so no queued copy can be sent later. The 40-second bound is longer
-than the session's own 30-second wait for a result.
+session, so no queued copy can be sent later. That also ends the camera's own
+live stream on the session. The 40-second bound is longer than the session's
+own 30-second wait for a result.
 
 A failure before the send moved nothing. `connection_busy` leaves the other
 caller's connection attempt as it is. The client sends a move once and never
@@ -1013,6 +1018,70 @@ A result means that the HomeBase accepted the move. It never means that the
 camera finished moving or reached the position. There is no position read and
 no completion signal. A move creates no guarantee about motion events or
 recordings.
+
+## Pan and tilt steps, 0.31.13
+
+`panTiltStep(cameraId, direction, signal?)` turns a camera one step `left`,
+`right`, `up` or `down`, for
+[ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430). The result
+is a `PanTiltStepResult` with `direction` and `elapsedMs`, the time from the
+send to the HomeBase result.
+
+Only the exact SoloCam S340 `T8170`, type 48, under a HomeBase 3 has this
+operation, with the owner admission of [preset moves](#preset-moves-0303). The
+`panTilt` field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
+Other pan/tilt models, the standalone route, 360° rotation, continuous
+movement, the step size, the current position and move completion are not
+provided. No hardware result exists yet.
+
+The command is the unchanged vendored `Station.panAndTilt` from
+bropat/eufy-security-client 4.1.1-1, commit
+`d75e7996d4cbce3839a6075bed95b752ccc3ee43`, under the MIT license in
+[NOTICE.md](../NOTICE.md), with its default command value. For a T8170 it sends
+one `CMD_DOORBELL_SET_PAYLOAD` (1700) on the camera's channel with this payload,
+with `rotate_type` 1 for left, 2 for right, 3 for up and 4 for down:
+
+```text
+{"commandType":6030,"data":{"cmd_type":1,"rotate_type":1,"zoom":1}}
+```
+
+6030 is `CMD_INDOOR_ROTATE`. The session records the nested type, so the
+HomeBase result arrives as command 6030 on the camera's channel. Upstream code
+is the only source for `cmd_type` 1 and `zoom` 1. Rotate type 0, a 360°
+rotation, is never sent.
+
+A step follows the session rules of a [preset move](#preset-moves-0303),
+including the camera's own live view: it goes on the primary session next to
+that stream, and every other holder of the session refuses it with
+`station_busy`. Another step or move for the same HomeBase is such a holder, so
+steps never queue behind each other.
+
+| Code                                                    | Phase           | Meaning                                                             |
+| ------------------------------------------------------- | --------------- | ------------------------------------------------------------------- |
+| `operation_outside_hardware_scope`                      | Before the send | The camera is not admitted for pan and tilt steps.                  |
+| `unknown_camera`, `unknown_station` or a stored failure | Before the send | As for other camera operations.                                     |
+| `invalid_pan_tilt_direction`                            | Before the send | `direction` is not `left`, `right`, `up` or `down`.                 |
+| `station_busy`                                          | Before the send | Another operation holds the primary session.                        |
+| `connection_busy` or another connection error           | Before the send | Another caller is opening the session, or the connection failed.    |
+| `cancelled`                                             | Before the send | The signal was aborted before the send.                             |
+| `pan_tilt_step_failed`                                  | Before the send | The protocol layer refused the command. Nothing was sent.           |
+| `pan_tilt_step_rejected`                                | After the send  | The HomeBase answered with the non-zero code in `remoteCode`.       |
+| `pan_tilt_step_unconfirmed`                             | After the send  | No acceptance arrived. The camera may still have turned or turn on. |
+
+`pan_tilt_step_unconfirmed` carries `remoteCode` -133 or -134 when the session
+itself gave up on the step, as described for preset moves. Without
+`remoteCode`, the client closes the session, as after an unconfirmed move.
+
+The client sends a step once and never replays it. The vendored session can
+still send it again, with the same re-sends as a preset move, up to 10 more
+copies of one call. Unlike a preset, a step is relative, so each copy can turn
+the camera one more step in the same direction.
+
+A result means that the HomeBase accepted the step. It never means that the
+camera finished turning. A user reported that the camera turns back to its
+default view by itself some seconds after a preset move unless live video
+runs, see the [model matrix](MODEL_MATRIX.md#reported-s340-preset-moves-2026-11-07).
+Whether a step does the same is not known.
 
 ## Floodlight light, 0.31.9
 
@@ -1053,7 +1122,8 @@ is the only source for `time` 0 and `type` 2. Whether the light stays on or
 turns itself off after a while is unknown.
 
 The client sends the command once on the HomeBase's primary session, under the
-same rules as a [preset move](#preset-moves-0303). It fails with
+same rules as a [preset move](#preset-moves-0303), except that every live stream
+on that session holds it. It fails with
 `station_busy` and is never queued while a station command, a recording
 operation, or a live start or stream on the primary session holds that session.
 Another light command for the same HomeBase is such a station command, so a

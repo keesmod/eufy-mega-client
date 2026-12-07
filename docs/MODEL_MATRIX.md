@@ -1754,6 +1754,20 @@ type 48 feature row and its cells are unchanged.
 
 [229-report]: https://github.com/keesmod/ha-eufy-cam/issues/229#issuecomment-6703738436
 
+## SoloCam S340 pan and tilt steps, 0.31.13
+
+[Camera-430] adds one pan or tilt step, left, right, up or down, for the exact
+T8170/type 48 under an admitted HomeBase 3, see
+[pan and tilt steps](API.md#pan-and-tilt-steps-03113). It reuses the unchanged
+vendored pan and tilt command. At 0.31.13 this is a software path only. No
+hardware has shown that a HomeBase 3 answers a step for a T8170, how far one
+step turns the camera, or that up and down tilt it as named. Since the same
+version a preset move or a step during the camera's own live view goes on the
+primary session next to that stream instead of failing with `station_busy`.
+No hardware has shown that path either. The feature table has no pan and tilt
+column, so the type 48 row lists [Camera-430] as remaining work. 360°
+rotation, other pan/tilt models and the standalone route have no step.
+
 ## Floodlight Cam E340 light switch, 0.31.9
 
 [Camera-360] adds switching the light on and off for the exact T8425/type 47
@@ -2466,7 +2480,7 @@ battery lifetime claim is made.
 | 45    | T8441 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57]               |
 | 46    | T8442 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57]               |
 | 47    | T8425 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X               | X             | [Floodlight-software], [Catalogue]                           | [#29], [#30], [#60]                             |
-| 48    | T8170 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56]                             |
+| 48    | T8170 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56], [Camera-430]               |
 | 49    | T8144 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#105]                                          |
 | 55    | T8530 / exact H3 profile                             | X         | X                   | X         | X               | X          | X          | X               | X             | [Integrated-software]                                        | [#39], [#35], [#36], [E2], [E6]                 |
 | 60    | T8122 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56]                             |
@@ -2754,6 +2768,7 @@ S1 alone is not the discovery test. Review both files for the exact assertion.
 [Camera-10]: https://github.com/keesmod/ha-eufy-cam/issues/10
 [Camera-229]: https://github.com/keesmod/ha-eufy-cam/issues/229
 [Camera-360]: https://github.com/keesmod/ha-eufy-cam/issues/360
+[Camera-430]: https://github.com/keesmod/ha-eufy-cam/issues/430
 [Live-tests]: https://github.com/keesmod/eufy-mega-client/blob/e69624d79cd43e810a216602cc39eff70a27d046/test/live.test.mjs
 [Recording-tests]: https://github.com/keesmod/eufy-mega-client/blob/e69624d79cd43e810a216602cc39eff70a27d046/test/recordings.test.mjs
 [Event-tests]: https://github.com/keesmod/eufy-mega-client/blob/e69624d79cd43e810a216602cc39eff70a27d046/test/events.test.mjs

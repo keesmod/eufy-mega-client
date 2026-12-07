@@ -1445,13 +1445,14 @@ test('accessory IDs never reach camera, station, media or recording paths', asyn
       assert.throws(() => r.transport.device(id), { code: 'unknown_device' });
       assert.throws(() => r.transport.state(id), { code: 'unknown_station' });
       const capabilities = r.transport.cameraCapabilities(id);
-      for (const feature of ['snapshot', 'live', 'recordings', 'presets', 'light'])
+      for (const feature of ['snapshot', 'live', 'recordings', 'presets', 'panTilt', 'light'])
         assert.deepEqual(
           [capabilities[feature].available, capabilities[feature].reason],
           [false, 'unknown_camera'],
         );
       await assert.rejects(r.transport.snapshot(id), { code: 'unknown_camera' });
       await assert.rejects(r.transport.startLive(id), { code: 'unknown_camera' });
+      await assert.rejects(r.transport.panTiltStep(id, 'left'), { code: 'unknown_camera' });
       await assert.rejects(r.transport.connect(id), { code: 'unknown_station' });
       await assert.rejects(r.transport.setGuardMode(id, 63), { code: 'unknown_station' });
       assert.equal(r.transport.stations.has(id), false);

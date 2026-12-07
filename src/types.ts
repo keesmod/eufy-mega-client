@@ -65,6 +65,11 @@ export interface CameraCapabilities {
    * experimental standalone route.
    */
   readonly enable?: CameraMediaCapability;
+  /**
+   * Since 0.31.13, ha-eufy-cam#430: pan and tilt steps. This client always
+   * sets it. Available only for an admitted T8170 under a HomeBase 3.
+   */
+  readonly panTilt?: CameraMediaCapability;
 }
 /**
  * A preset move the HomeBase accepted. Acceptance is not proof that the camera
@@ -73,6 +78,19 @@ export interface CameraCapabilities {
 export interface PresetMoveResult {
   /** Wire index 0..3, the app's preset 1..4. */
   readonly preset: number;
+  /** Time from the send to the HomeBase result. */
+  readonly elapsedMs: number;
+}
+/** Since 0.31.13, ha-eufy-cam#430: the direction of one pan or tilt step. */
+export type PanTiltDirection = 'left' | 'right' | 'up' | 'down';
+/**
+ * Since 0.31.13, ha-eufy-cam#430: a pan or tilt step the HomeBase accepted.
+ * Acceptance is not proof that the camera finished moving. See docs/API.md,
+ * pan and tilt steps.
+ */
+export interface PanTiltStepResult {
+  /** The step direction that the HomeBase accepted. */
+  readonly direction: PanTiltDirection;
   /** Time from the send to the HomeBase result. */
   readonly elapsedMs: number;
 }

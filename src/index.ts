@@ -10,6 +10,8 @@ export type {
   CameraCapabilities,
   CameraMediaCapability,
   PresetMoveResult,
+  PanTiltDirection,
+  PanTiltStepResult,
   LightSwitchResult,
   EnableSwitchResult,
   LightReportRoute,

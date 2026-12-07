@@ -42,6 +42,11 @@ test('ha-eufy-cam#229: only T8170 offers preset moves', () => {
   assert.equal(Object.isFrozen(deviceProfiles.T8170), true);
 });
 
+test('ha-eufy-cam#430: only T8170 offers pan and tilt steps', () => {
+  for (const [model, profile] of Object.entries(deviceProfiles))
+    assert.equal(profile.panTilt, model === 'T8170' ? true : undefined, model);
+});
+
 test('ha-eufy-cam#360: only T8425 offers the light switch', () => {
   for (const [model, profile] of Object.entries(deviceProfiles))
     assert.equal(profile.light, model === 'T8425' ? true : undefined, model);
@@ -1115,12 +1120,13 @@ test('T8419 admits only the reported Indoor Cam C210 pair, H3 or behind the stan
       CommandName.DeviceCancelDownload,
     ])
       assert.equal(sdk.hasCommand(command), true, command);
-    // Pan and tilt, talkback and presets stay outside the client API.
-    assert.deepEqual(f.transport.cameraCapabilities(f.camera.device_sn).presets, {
-      available: false,
-      status: 'unsupported',
-      reason: 'operation_outside_hardware_scope',
-    });
+    // Pan and tilt, talkback and presets stay outside the client API for this camera.
+    for (const key of ['presets', 'panTilt'])
+      assert.deepEqual(
+        f.transport.cameraCapabilities(f.camera.device_sn)[key],
+        { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },
+        key,
+      );
     assert.deepEqual(
       ['motion', 'person', 'ring', 'vehicle', 'pet', 'crying', 'sound'].filter((kind) =>
         f.transport.supportsEvent(f.camera.device_sn, kind),
@@ -1242,7 +1248,7 @@ test('T8W11C admits only the reported Indoor Cam C220 pairs, H3 or behind the st
       ])
         assert.equal(sdk.hasCommand(command), true, command);
       const capabilities = f.transport.cameraCapabilities(f.camera.device_sn);
-      for (const key of ['presets', 'light', 'enable'])
+      for (const key of ['presets', 'panTilt', 'light', 'enable'])
         assert.deepEqual(
           capabilities[key],
           { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },
@@ -1325,6 +1331,11 @@ test('capabilities preserve individual feature failures and operation policy sel
         status: 'unsupported',
         reason: 'operation_outside_hardware_scope',
       },
+      panTilt: {
+        available: false,
+        status: 'unsupported',
+        reason: 'operation_outside_hardware_scope',
+      },
       light: {
         available: false,
         status: 'unsupported',
@@ -1364,6 +1375,7 @@ test('capabilities preserve individual feature failures and operation policy sel
         'invalid_connection_credentials',
         'invalid_connection_credentials',
         'camera_media_unverified',
+        'operation_outside_hardware_scope',
         'operation_outside_hardware_scope',
         'operation_outside_hardware_scope',
         'operation_outside_hardware_scope',

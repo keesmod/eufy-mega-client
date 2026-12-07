@@ -27,6 +27,8 @@ import {
   type StreamStop,
   type StandalonePushObservation,
   type PresetMoveResult,
+  type PanTiltDirection,
+  type PanTiltStepResult,
   type LightSwitchResult,
   type EnableSwitchResult,
   type LightReportObservation,
@@ -296,6 +298,19 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     signal?: AbortSignal,
   ): Promise<PresetMoveResult> {
     return (await this.deviceTransport()).moveToPreset(cameraId, preset, signal);
+  }
+  /**
+   * ha-eufy-cam#430: turns an admitted T8170 under a HomeBase 3 one step
+   * `left`, `right`, `up` or `down`. Resolves when the HomeBase accepts the
+   * step, not when the camera stops. Never retried. See docs/API.md, pan and
+   * tilt steps. Since 0.31.13.
+   */
+  async panTiltStep(
+    cameraId: string,
+    direction: PanTiltDirection,
+    signal?: AbortSignal,
+  ): Promise<PanTiltStepResult> {
+    return (await this.deviceTransport()).panTiltStep(cameraId, direction, signal);
   }
   /**
    * ha-eufy-cam#360: switches the floodlight light of an admitted T8425 under
