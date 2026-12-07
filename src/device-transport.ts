@@ -145,6 +145,8 @@ interface ActiveTalkback {
   readonly primary: boolean;
   stream?: Writable;
   done: boolean;
+  /** The start has not settled yet. The session holds the slot until it has. */
+  starting: boolean;
   stopping?: Promise<TalkbackStop>;
   readonly ended: Promise<TalkbackStop>;
   finish(result: TalkbackStop): void;
@@ -2544,13 +2546,14 @@ export class DeviceTransport extends EventEmitter {
       camera,
       primary: onPrimary,
       done: false,
+      starting: true,
       ended: new Promise<TalkbackStop>((done) => {
         resolve = done;
       }),
       finish: (result) => {
         if (active.done) return;
         active.done = true;
-        if (this.talkbacks.get(key) === active) this.talkbacks.delete(key);
+        this.releaseTalkback(active);
         resolve(result);
       },
     };
@@ -2560,12 +2563,19 @@ export class DeviceTransport extends EventEmitter {
       active.stream = await openTalkback(station, camera, abort);
     } catch (error) {
       active.finish({ confirmed: false, reason: 'unconfirmed' });
-      // The camera may still start talkback later. Ending its live stream ends that.
-      if (error instanceof EufyError && error.code === 'talkback_start_unconfirmed')
-        void this.stopLiveOf(active).catch(() => {});
+      if (error instanceof EufyError && error.code === 'talkback_start_unconfirmed') {
+        // No result: the session may still hold the start and send or answer it
+        // later. Closing it drops the start, which ends the live stream on it.
+        // With the session's own timeout it already dropped the start, but the
+        // camera may have taken it, so its live stream is stopped.
+        if (error.remoteCode === undefined) await station.close().catch(() => {});
+        else void this.stopLiveOf(active).catch(() => {});
+      }
       throw error;
     } finally {
       if (onPrimary) this.commands.delete(stationId);
+      active.starting = false;
+      this.releaseTalkback(active);
     }
     // The live stream ended while the start was under way.
     if (active.done) {
@@ -2605,6 +2615,11 @@ export class DeviceTransport extends EventEmitter {
       return active.ended;
     })();
     return active.stopping;
+  }
+  /** Frees the one talkback slot once a session ended and its start settled. */
+  private releaseTalkback(active: ActiveTalkback): void {
+    if (active.done && !active.starting && this.talkbacks.get(active.key) === active)
+      this.talkbacks.delete(active.key);
   }
   /** Stops the live stream a talkback session runs on, if it still runs. */
   private stopLiveOf(active: ActiveTalkback): Promise<StreamStop | void> {

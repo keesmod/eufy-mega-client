@@ -587,9 +587,10 @@ test('a refused start leaves the live stream, an unconfirmed one stops it', asyn
     await turn();
     controller.abort();
     assert.deepEqual(await starting, { code: 'talkback_start_unconfirmed' });
-    // The camera may still start talkback, so its live stream is stopped.
-    f.primary.ack(2);
-    assert.deepEqual(await stream.ended, { confirmed: true, reason: 'device' });
+    // Without a result the session may still hold the start, so it is closed,
+    // which ends the live stream on it.
+    assert.equal(f.primary.closes, 1);
+    assert.deepEqual(await stream.ended, { confirmed: false, reason: 'connection_lost' });
     assert.equal(f.t.lives.size, 0);
   } finally {
     await f.t.close();
@@ -826,6 +827,91 @@ test('a T8160 frame travels the real session as one audio frame on the video cha
     for (const state of session.messageVideoStates.values()) clearTimeout(state.timeout);
     session.messageVideoStates.clear();
     await t.close();
+  }
+});
+
+test('a T8170 start and stop through the real session settle on their nested results', async () => {
+  const t = new DeviceTransport();
+  const s340 = row('T8170', 48, 2);
+  const inventory = discover([homeBase, s340]);
+  await t.load(inventory.raw, inventory);
+  const station = t.stations.get('T8030_OWNER');
+  const session = station.p2pSession;
+  session.sendMessage = async () => {};
+  session.connected = true;
+  session.connectAddress = { host: '192.0.2.1', port: 32108 };
+  session.currentMessageState[P2PDataType.VIDEO].p2pStreaming = true;
+  session.currentMessageState[P2PDataType.VIDEO].p2pStreamChannel = 2;
+  const camera = t.cameras.get(s340.device_sn);
+  const order = [];
+  for (const event of ['command result', 'talkback started', 'talkback stopped'])
+    station.on(event, () => order.push(event));
+  /** The HomeBase's result for the latest command, through the session's own parser. */
+  const answer = (code) => {
+    const [sequence, state] = [...session.messageStates.entries()].at(-1);
+    const data = Buffer.alloc(4);
+    data.writeInt32LE(code);
+    session.handleData({
+      dataType: P2PDataType.DATA,
+      type: 1,
+      seqNo: sequence,
+      commandId: state.commandType,
+      bytesToRead: 4,
+      signCode: 0,
+      channel: 2,
+      data,
+    });
+  };
+  try {
+    let waiting = openTalkback(station, camera, new AbortController().signal);
+    await turn();
+    answer(0);
+    const stream = await waiting;
+    assert.ok(stream instanceof Writable);
+    // The nested result comes first, then the session's own start.
+    assert.deepEqual(order, ['command result', 'talkback started']);
+    assert.equal(station.isTalkbackOngoing(camera), true);
+    order.length = 0;
+    waiting = closeTalkback(station, camera, new AbortController().signal);
+    await turn();
+    answer(0);
+    assert.equal(await waiting, undefined);
+    assert.deepEqual(order, ['command result', 'talkback stopped']);
+    // A refused start stays refused, also with the talkback error that follows it.
+    waiting = settled(openTalkback(station, camera, new AbortController().signal));
+    await turn();
+    answer(-1);
+    assert.deepEqual(await waiting, { code: 'talkback_start_rejected' });
+    assert.equal(station.isTalkbackOngoing(camera), false);
+  } finally {
+    for (const state of session.messageStates.values()) clearTimeout(state.timeout);
+    session.messageStates.clear();
+    session.connected = false;
+    await t.close();
+  }
+});
+
+test('the slot stays taken until the start settles, also after the live stream ended', async () => {
+  const f = transport({ options: { maxLiveStreamsPerStation: 1 } });
+  try {
+    const stream = await live(f);
+    f.primary.talkAnswer = undefined;
+    const controller = new AbortController();
+    const starting = settled(f.t.startTalkback('CAM', controller.signal));
+    await turn();
+    // The primary live stream ends while the start waits. The session stays open.
+    const stopping = stream.stop();
+    f.primary.ack(2);
+    await stopping;
+    assert.equal(f.primary.closes, 0);
+    assert.equal(f.t.talkbacks.size, 1, 'the pending start still holds the slot');
+    controller.abort();
+    assert.deepEqual(await starting, { code: 'talkback_start_unconfirmed' });
+    assert.equal(f.t.talkbacks.size, 0);
+    // The unanswered start closed its session, so no late start can follow.
+    assert.equal(f.primary.closes, 1);
+  } finally {
+    await f.t.close();
   }
 });
 

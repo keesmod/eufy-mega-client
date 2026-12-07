@@ -1111,7 +1111,8 @@ on the session of that stream: the primary session with the default
 `maxLiveStreamsPerStation` of 1, else the camera's extra session. One talkback
 runs per client at a time, because the vendored session numbers the frames
 with counters that every session of the process shares: a second start fails
-with `talkback_busy`, also for another camera. On the primary session
+with `talkback_busy`, also for another camera. The rule holds per client, so a
+process that uses talkback runs one client. On the primary session
 the start follows the camera command rule of [preset moves](#preset-moves-0303)
 and fails with `station_busy` while another command or a recording holds it.
 Commands, such as a pan or tilt step, can run during talkback.
@@ -1138,20 +1139,26 @@ video data channel. Upstream code is the only source for these paths.
 | `talkback_start_failed`                                 | Before the send | The protocol layer refused the start. Nothing was sent.                              |
 | `talkback_start_rejected`                               | After the send  | The start's result carried the non-zero code in `remoteCode`.                        |
 | `talkback_start_unconfirmed`                            | After the send  | No start within 10 seconds, the session's own timeout, a closed session or an abort. |
-| `live_not_running`                                      | After the send  | The live stream ended during the start.                                              |
+| `live_not_running`                                      | After the send  | The live stream ended during a start that still succeeded.                           |
 
 The start's own result decides a refusal, never a talkback error event: the
-session also reports a dropped audio frame that way. After
-`talkback_start_unconfirmed` the camera may still start talkback later, so the
-client stops the camera's live stream. The client sends the start and the stop
+session also reports a dropped audio frame that way. A live stream that ends
+on an extra session closes that session, so the start then ends as
+`talkback_start_unconfirmed`. After `talkback_start_unconfirmed` the camera may
+still start talkback later. Without `remoteCode` the client closes the
+session, which drops a start it still holds and ends the live stream on it.
+With -133 or -134 the session already dropped the start, and the client stops
+the camera's live stream. A new talkback can start only after the previous
+start settled. The client sends the start and the stop
 once. The vendored session can repeat them as it repeats a preset move, see
 [preset moves](#preset-moves-0303).
 
 `stop()` waits up to 5 seconds for the stop's zero result. `ended` then
 resolves with `{ confirmed: true, reason: 'stopped' }`. A refused stop, no
-result or a lost session resolve it with `reason: 'unconfirmed'`, and the
+result or a failed session resolve it with `reason: 'unconfirmed'`, and the
 client stops the camera's live stream, because the camera may still be in
-talkback mode. When the live stream ends first, talkback ends without a command, with
+talkback mode. A session that closes during the stop ends the live stream, so
+`ended` resolves with `connection_lost`. When the live stream ends first, talkback ends without a command, with
 `live_ended`, or `connection_lost` when its session was lost, and the client
 clears the session's own talkback state. A session never outlives the live
 stream, which has its own bound. The client sends every frame once. The
