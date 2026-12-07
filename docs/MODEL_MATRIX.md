@@ -2209,10 +2209,10 @@ starting in about 10 s as before. The same C220 recordings have no sound in the
 Eufy app either, while a `T8425` recording there has sound. These are reported
 results, not independently reproduced.
 
-So the C220 records without audio, and the two changes of 0.31.12-beta.4 let
-its downloads start. A download that succeeds writes no observation, so which
-of the two causes applied is not known. A later failure would report it in
-`finishedBeforeStart` and `channelMoved`, see the
+So these recordings hold no audio, and the two changes of 0.31.12-beta.4 let
+their downloads start. The bridge logs a download's observation only when it
+fails, so which of the two causes applied is not known. A later failure would
+report it in `finishedBeforeStart` and `channelMoved`, see the
 [recording operation observation](API.md#recording-operation-observation-0301).
 No C220 event has been reported yet. The type 10010 feature row below gains no
 H or P cells.
