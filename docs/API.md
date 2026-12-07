@@ -1132,10 +1132,21 @@ that branch for the `T8214` through `isBatteryDoorbellDualE340`, before its
 branch for other battery doorbells. For a `T8425` and a `T8W11C` under a
 HomeBase 3 they send `CMD_START_TALKBACK` (1005) to start and
 `CMD_STOP_TALKBACK` (1006) to stop, each with the value 0 on the camera's
-channel, and the session starts or stops talkback when the HomeBase answers. For a `T8160`
-upstream sends no command: the session starts and stops talkback by itself.
+channel, and the session starts or stops talkback when the HomeBase answers.
+
+For a `T8160` upstream sends no command: its session starts and stops talkback
+by itself. On the maintainer bench a HomeBase 3 then acknowledged every audio
+frame, but the camera played nothing. Since 0.31.13-beta.4 the client therefore
+sends a `T8160` the same `CMD_START_TALKBACK` and `CMD_STOP_TALKBACK` as a
+`T8425`, through the vendored session's own `sendCommandWithInt`. With these
+the bench camera played the audio, see the
+[model matrix](MODEL_MATRIX.md#t8160-talkback-on-the-maintainer-bench-2026-12-07). Every other model keeps the
+vendored station's choice.
+
 Each frame goes to the HomeBase as `CMD_AUDIO_FRAME` (1301) on the session's
-video data channel. Upstream code is the only source for these paths.
+video data channel. Upstream code is the only source for the other paths. A
+start the HomeBase answers with 0 and acknowledged frames do not prove that
+the camera plays the audio.
 
 | Code                                                    | Phase           | Meaning                                                                              |
 | ------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------ |

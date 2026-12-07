@@ -31,7 +31,13 @@ import type { ParamReport } from './vendor/p2p/param-report.js';
 import { CusPushEvent } from './vendor/push/types.js';
 import { movePreset } from './preset.js';
 import { isPanTiltDirection, stepPanTilt } from './pan-tilt.js';
-import { closeTalkback, isAdtsFrame, openTalkback, resetTalkback } from './talkback.js';
+import {
+  closeTalkback,
+  isAdtsFrame,
+  openTalkback,
+  resetTalkback,
+  type TalkbackRoute,
+} from './talkback.js';
 import { switchLight } from './light.js';
 import {
   cloudEnabled,
@@ -143,6 +149,8 @@ interface ActiveTalkback {
   readonly camera: ProtocolDevice;
   /** True when the live stream, and so the talkback, runs on the primary session. */
   readonly primary: boolean;
+  /** How the camera's talkback starts and stops. */
+  readonly route: TalkbackRoute;
   stream?: Writable;
   done: boolean;
   /** The start has not settled yet. The session holds the slot until it has. */
@@ -2548,6 +2556,8 @@ export class DeviceTransport extends EventEmitter {
       station,
       camera,
       primary: onPrimary,
+      // talkbackCamera admitted the camera, so its raw row exists.
+      route: exactDeviceProfile(this.raw.get(id)!)?.talkbackCommand ? 'command' : 'vendored',
       done: false,
       starting: true,
       ended: new Promise<TalkbackStop>((done) => {
@@ -2563,7 +2573,7 @@ export class DeviceTransport extends EventEmitter {
     this.talkbacks.set(key, active);
     if (onPrimary) this.commands.add(stationId);
     try {
-      active.stream = await openTalkback(station, camera, abort);
+      active.stream = await openTalkback(station, camera, abort, undefined, active.route);
     } catch (error) {
       active.finish({ confirmed: false, reason: 'unconfirmed' });
       if (error instanceof EufyError && error.code === 'talkback_start_unconfirmed') {
@@ -2606,7 +2616,13 @@ export class DeviceTransport extends EventEmitter {
     if (active.done) return active.ended;
     active.stopping ??= (async () => {
       try {
-        await closeTalkback(active.station, active.camera, new AbortController().signal);
+        await closeTalkback(
+          active.station,
+          active.camera,
+          new AbortController().signal,
+          undefined,
+          active.route,
+        );
         active.finish({ confirmed: true, reason: 'stopped' });
       } catch {
         if (!active.done) {

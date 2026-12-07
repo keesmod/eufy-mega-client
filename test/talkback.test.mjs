@@ -289,6 +289,7 @@ function fakeStation(serial, connected = false) {
   const station = Object.assign(new EventEmitter(), {
     closes: 0,
     talks: [],
+    commands: [],
     written: [],
     resets: [],
     /** How the session answers a talkback command: 'ok', 'error' or undefined for no answer. */
@@ -360,10 +361,27 @@ function fakeStation(serial, connected = false) {
       });
     },
     isTalkbackOngoing: () => station.talking,
+    // The camera's live stream runs on the session whenever a test starts talkback.
+    isLiveStreaming: () => station.streaming,
+    streaming: true,
     p2pSession: {
       stopTalkback: (channel) => {
         station.talking = false;
         station.resets.push(channel);
+      },
+      // ha-eufy-cam#434: a T8160 starts and stops with CMD_START_TALKBACK and CMD_STOP_TALKBACK,
+      // which the session answers as the vendored start and stop above.
+      sendCommandWithInt: (command, customData) => {
+        station.commands.push([
+          command.commandType,
+          command.value,
+          command.channel,
+          customData.command.name,
+        ]);
+        const camera = { getChannel: () => command.channel };
+        if (command.commandType === CommandType.CMD_START_TALKBACK) station.startTalkback(camera);
+        else if (command.commandType === CommandType.CMD_STOP_TALKBACK)
+          station.stopTalkback(camera);
       },
     },
     ack: (channel) =>
@@ -510,6 +528,59 @@ test('the start on the primary session follows the command rule', async () => {
   } finally {
     await f.t.close();
   }
+});
+
+test('ha-eufy-cam#434: a T8160 starts and stops with CMD_START_TALKBACK, a T8170 with its vendored command', async () => {
+  for (const [model, type, command] of [
+    ['T8160', 19, true],
+    ['T8170', 48, false],
+  ]) {
+    const f = transport({ model, type, options: { maxLiveStreamsPerStation: 1 } });
+    try {
+      const stream = await live(f);
+      const talk = await f.t.startTalkback('CAM');
+      assert.deepEqual(await talk.stop(), { confirmed: true, reason: 'stopped' }, model);
+      assert.deepEqual(
+        f.primary.commands,
+        command
+          ? [
+              [CommandType.CMD_START_TALKBACK, 0, 2, START],
+              [CommandType.CMD_STOP_TALKBACK, 0, 2, STOP],
+            ]
+          : [],
+        model,
+      );
+      assert.deepEqual(f.primary.talks, [
+        ['start', 2],
+        ['stop', 2],
+      ]);
+      const stopping = stream.stop();
+      f.primary.ack(2);
+      await stopping;
+    } finally {
+      await f.t.close();
+    }
+  }
+});
+
+test('the command route sends nothing without the camera live stream on the session', async () => {
+  const sent = [];
+  const station = Object.assign(new EventEmitter(), {
+    isLiveStreaming: () => false,
+    p2pSession: { sendCommandWithInt: (...args) => sent.push(args) },
+  });
+  const camera = { getChannel: () => 2 };
+  for (const [open, prefix] of [
+    [openTalkback, 'talkback_start'],
+    [closeTalkback, 'talkback_stop'],
+  ])
+    assert.deepEqual(
+      await settled(open(station, camera, new AbortController().signal, 1000, 'command')),
+      { code: `${prefix}_failed` },
+    );
+  assert.deepEqual(sent, []);
+  for (const event of ['talkback started', 'command result', 'close', 'connection error'])
+    assert.equal(station.listenerCount(event), 0, event);
 });
 
 test('a stopping stream refuses a start', async () => {
@@ -857,7 +928,7 @@ for (const [model, type, channel, adapter] of [
     }
   });
 
-test('a T8160 frame travels the real session as one audio frame on the video channel', async () => {
+test('a T8160 starts with CMD_START_TALKBACK, sends a frame on the video channel and stops with CMD_STOP_TALKBACK through the real session', async () => {
   const t = new DeviceTransport();
   const eufycam = row('T8160', 19, 1);
   const inventory = discover([homeBase, eufycam]);
@@ -884,20 +955,46 @@ test('a T8160 frame travels the real session as one audio frame on the video cha
       timer: setTimeout(() => {}, 0),
       finish() {},
     });
-    const talk = await t.startTalkback(eufycam.device_sn);
-    // A T8160 starts talkback locally, without a command.
-    assert.equal(frames.length, 0);
+    /** The HomeBase's result for the latest command, through the session's own parser. */
+    const answer = (code) => {
+      const [sequence, state] = [...session.messageStates.entries()].at(-1);
+      const data = Buffer.alloc(4);
+      data.writeInt32LE(code);
+      session.handleData({
+        dataType: P2PDataType.DATA,
+        type: 1,
+        seqNo: sequence,
+        commandId: state.commandType,
+        bytesToRead: 4,
+        signCode: 0,
+        channel: 1,
+        data,
+      });
+    };
+    const commandOf = (message) => message.readUInt16LE(8);
+    const starting = t.startTalkback(eufycam.device_sn);
+    await turn();
+    // ha-eufy-cam#434: a T8160 starts with CMD_START_TALKBACK, not the vendored local start.
+    assert.equal(frames.length, 1);
+    assert.equal(commandOf(frames[0].data), CommandType.CMD_START_TALKBACK);
+    assert.equal(station.isTalkbackOngoing(camera), false);
+    answer(0);
+    const talk = await starting;
     assert.equal(station.isTalkbackOngoing(camera), true);
     const frame = adts(96);
     assert.equal(talk.write(frame), true);
     await turn();
-    assert.equal(frames.length, 1);
-    const message = frames[0].data;
+    assert.equal(frames.length, 2);
+    const message = frames[1].data;
     // Video data type, sequence, magic word, then the command type.
     assert.ok(message.subarray(0, 2).equals(P2PDataTypeHeader.VIDEO));
-    assert.equal(message.readUInt16LE(8), CommandType.CMD_AUDIO_FRAME);
+    assert.equal(commandOf(message), CommandType.CMD_AUDIO_FRAME);
     assert.ok(message.subarray(message.length - frame.length).equals(frame));
-    assert.deepEqual(await talk.stop(), { confirmed: true, reason: 'stopped' });
+    const stopping = talk.stop();
+    await turn();
+    assert.equal(commandOf(frames.at(-1).data), CommandType.CMD_STOP_TALKBACK);
+    answer(0);
+    assert.deepEqual(await stopping, { confirmed: true, reason: 'stopped' });
     assert.equal(station.isTalkbackOngoing(camera), false);
   } finally {
     t.lives.clear();
