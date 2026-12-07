@@ -1772,13 +1772,15 @@ rotation, other pan/tilt models and the standalone route have no step.
 
 [Camera-434] adds talkback during the camera's own live view for the exact
 T8170/type 48 and T8160/type 19 under an admitted HomeBase 3, see
-[talkback](API.md#talkback-03113). It reuses the unchanged vendored talkback
-commands and audio frames. The T8160 is admitted for the maintainer bench.
+[talkback](API.md#talkback-03113). It reuses the vendored talkback commands and
+audio frames, except that since 0.31.13-beta.4 the T8160 starts and stops with
+`CMD_START_TALKBACK` and `CMD_STOP_TALKBACK`. The T8160 is admitted for the
+maintainer bench.
 [Camera-431] adds the exact T8214/type 94 under an admitted HomeBase 3 with the
 same nested speak commands as the T8170, and the exact T8425/type 47 and
 T8W11C/type 10010 or 10008 there with the vendored `CMD_START_TALKBACK` and
-`CMD_STOP_TALKBACK`. At 0.31.13 this is a software path only. No hardware has
-shown that a HomeBase 3 plays the audio through any of these cameras. The
+`CMD_STOP_TALKBACK`. At 0.31.13 this is a software path. Only a probe has
+played audio through one of these cameras, a T8160, see below. The
 feature table has no talkback column, so the type 48 and type 19 rows list
 [Camera-434] and the type 94, 47, 10008 and 10010 rows list [Camera-431] as
 remaining work.

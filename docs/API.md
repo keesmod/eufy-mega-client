@@ -1106,8 +1106,9 @@ operation, with the owner admission of
 [preset moves](#preset-moves-0303). The `talkback` field of
 [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it. The `T8160` is
 admitted so the maintainer bench can test the path. Other models, the
-standalone route and talkback without live view are not provided. No hardware
-result exists yet.
+standalone route and talkback without live view are not provided. Only a probe
+with its own client session has played audio on hardware, through a `T8160`
+with `CMD_START_TALKBACK`. The client and bridge path has not been heard yet.
 
 Talkback needs the camera's own running live stream. The vendored station
 refuses it otherwise, and so does the client, with `live_not_running`. It runs
@@ -1121,8 +1122,9 @@ the start follows the camera command rule of [preset moves](#preset-moves-0303)
 and fails with `station_busy` while another command or a recording holds it.
 Commands, such as a pan or tilt step, can run during talkback.
 
-The commands are the unchanged vendored `Station.startTalkback` and
-`Station.stopTalkback` from bropat/eufy-security-client 4.1.1-1, commit
+For every model except the `T8160` the commands are the unchanged vendored
+`Station.startTalkback` and `Station.stopTalkback` from
+bropat/eufy-security-client 4.1.1-1, commit
 `d75e7996d4cbce3839a6075bed95b752ccc3ee43`, under the MIT license in
 [NOTICE.md](../NOTICE.md). For a `T8170` and a `T8214` they send one
 `CMD_DOORBELL_SET_PAYLOAD` (1700) on the camera's channel with
@@ -1183,7 +1185,7 @@ the client clears the session's own talkback state. A session never outlives the
 live stream, which has its own bound. The client sends every frame once. The
 vendored session sends a frame up to 10 times, every 5 seconds until the
 HomeBase acknowledges it, and then drops it with a talkback error, which ends
-nothing. No hardware has shown whether a HomeBase 3 plays the audio.
+nothing.
 
 ## Floodlight light, 0.31.9
 
