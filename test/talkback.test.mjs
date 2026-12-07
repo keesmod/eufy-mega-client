@@ -25,20 +25,20 @@ const pending = async (promise) => {
   await turn();
   return Promise.race([promise, turn().then(() => 'pending')]);
 };
-/** A valid ADTS frame of `length` bytes: AAC LC, 16 kHz, mono, no CRC. */
-function adts(length = 64) {
+/** A valid ADTS frame of `length` bytes: AAC LC, 16 kHz, mono, one block, no CRC, unless overridden. */
+function adts(length = 64, { profile = 1, rate = 8, channels = 1, blocks = 0 } = {}) {
   const frame = Buffer.alloc(length);
   frame[0] = 0xff;
   frame[1] = 0xf1;
-  frame[2] = 0x60; // profile LC, 16 kHz
-  frame[3] = 0x40 | ((length >> 11) & 0x03); // one channel
+  frame[2] = (profile << 6) | (rate << 2) | (channels >> 2);
+  frame[3] = ((channels & 3) << 6) | ((length >> 11) & 0x03);
   frame[4] = (length >> 3) & 0xff;
   frame[5] = ((length & 0x07) << 5) | 0x1f;
-  frame[6] = 0xfc;
+  frame[6] = 0xfc | blocks;
   return frame;
 }
 
-test('only a whole ADTS frame of at most 2048 bytes passes', () => {
+test('only one whole AAC LC 16 kHz mono ADTS frame of at most 2048 bytes passes', () => {
   assert.equal(isAdtsFrame(adts(7)), true);
   assert.equal(isAdtsFrame(adts(200)), true);
   assert.equal(isAdtsFrame(adts(2048)), true);
@@ -57,6 +57,12 @@ test('only a whole ADTS frame of at most 2048 bytes passes', () => {
     wrongLength,
     layer,
     sync,
+    adts(64, { profile: 0 }),
+    adts(64, { profile: 2 }),
+    adts(64, { rate: 3 }),
+    adts(64, { rate: 11 }),
+    adts(64, { channels: 2 }),
+    adts(64, { blocks: 1 }),
     Buffer.concat([adts(64), adts(64)]),
     new Uint8Array(adts(64)),
     'frame',
@@ -66,6 +72,8 @@ test('only a whole ADTS frame of at most 2048 bytes passes', () => {
     assert.equal(isAdtsFrame(value), false);
 });
 
+const START = CommandName.DeviceStartTalkback,
+  STOP = CommandName.DeviceStopTalkback;
 function owner({ fail = false } = {}) {
   const sends = [];
   const station = Object.assign(new EventEmitter(), {
@@ -79,32 +87,37 @@ function owner({ fail = false } = {}) {
     },
   });
   const camera = { getChannel: () => 2 };
-  return { station, camera, sends };
+  const result = (name, code, channel = 2) =>
+    station.emit('command result', station, {
+      command_type: 1700,
+      channel,
+      return_code: code,
+      customData: { command: { name } },
+    });
+  return { station, camera, sends, result };
 }
 function released(f) {
-  for (const event of [
-    'talkback started',
-    'talkback stopped',
-    'talkback error',
-    'close',
-    'connection error',
-  ])
+  for (const event of ['talkback started', 'command result', 'close', 'connection error'])
     assert.equal(f.station.listenerCount(event), 0, event);
 }
 
-test('a start resolves with the stream of its own channel, a stop on its own channel', async () => {
+test('a start resolves with the stream of its own channel, a stop on its own zero result', async () => {
   const f = owner();
   const stream = new Writable({ write: (_c, _e, done) => done() });
   const starting = openTalkback(f.station, f.camera, new AbortController().signal);
   f.station.emit('talkback started', f.station, 3, new Writable());
+  // The start's zero result alone does not settle it: the session reports its stream right after.
+  f.result(START, 0);
   assert.equal(await pending(starting), 'pending');
   f.station.emit('talkback started', f.station, 2, stream);
   assert.equal(await starting, stream);
   released(f);
   const stopping = closeTalkback(f.station, f.camera, new AbortController().signal);
-  f.station.emit('talkback stopped', f.station, 3);
-  assert.equal(await pending(stopping), 'pending');
+  f.result(STOP, 0, 3);
+  f.result(START, 0);
   f.station.emit('talkback stopped', f.station, 2);
+  assert.equal(await pending(stopping), 'pending');
+  f.result(STOP, 0);
   assert.equal(await stopping, undefined);
   assert.deepEqual(f.sends, [
     ['start', 2],
@@ -113,18 +126,42 @@ test('a start resolves with the stream of its own channel, a stop on its own cha
   released(f);
 });
 
-test('a talkback error, a throw, a close, an abort or the bound end the wait with a fixed code', async () => {
+test('a dropped audio frame decides nothing, the command result does', async () => {
+  for (const [open, name, prefix] of [
+    [openTalkback, START, 'talkback_start'],
+    [closeTalkback, STOP, 'talkback_stop'],
+  ]) {
+    for (const [code, outcome] of [
+      [-1, 'rejected'],
+      [-104, 'rejected'],
+      [-133, 'unconfirmed'],
+      [-134, 'unconfirmed'],
+    ]) {
+      const f = owner();
+      const waiting = settled(open(f.station, f.camera, new AbortController().signal));
+      // The session reports a dropped frame as a talkback error on the same channel.
+      f.station.emit(
+        'talkback error',
+        f.station,
+        2,
+        new Error('Max send video data retries reached'),
+      );
+      assert.equal(await pending(waiting), 'pending');
+      f.result(name, code);
+      assert.deepEqual(await waiting, { code: `${prefix}_${outcome}` }, `${prefix} ${code}`);
+      released(f);
+    }
+  }
+});
+
+test('a throw, a close, an abort or the bound end the wait with a fixed code', async () => {
   const cases = {
-    error: [(f) => f.station.emit('talkback error', f.station, 2, new Error('busy')), 'rejected'],
-    close: [(f) => f.station.emit('close', f.station), 'unconfirmed'],
-    'connection error': [
-      (f) => f.station.emit('connection error', f.station, new Error('x')),
-      'unconfirmed',
-    ],
-    abort: [(_f, controller) => controller.abort(), 'unconfirmed'],
-    timeout: [() => {}, 'unconfirmed'],
+    close: (f) => f.station.emit('close', f.station),
+    'connection error': (f) => f.station.emit('connection error', f.station, new Error('x')),
+    abort: (_f, controller) => controller.abort(),
+    timeout: () => {},
   };
-  for (const [name, [end, outcome]] of Object.entries(cases)) {
+  for (const [name, end] of Object.entries(cases)) {
     for (const [open, prefix] of [
       [openTalkback, 'talkback_start'],
       [closeTalkback, 'talkback_stop'],
@@ -132,10 +169,8 @@ test('a talkback error, a throw, a close, an abort or the bound end the wait wit
       const f = owner(),
         controller = new AbortController();
       const waiting = settled(open(f.station, f.camera, controller.signal, 20));
-      // An error on another channel changes nothing.
-      f.station.emit('talkback error', f.station, 3, new Error('other'));
       end(f, controller);
-      assert.deepEqual(await waiting, { code: `${prefix}_${outcome}` }, `${prefix} ${name}`);
+      assert.deepEqual(await waiting, { code: `${prefix}_unconfirmed` }, `${prefix} ${name}`);
       assert.equal(f.sends.length, 1);
       released(f);
     }
@@ -265,18 +300,22 @@ function fakeStation(serial, connected = false) {
       station.talks.push(['start', channel]);
       if (station.talkAnswer === undefined) return;
       queueMicrotask(() => {
-        if (station.talkAnswer === 'error')
-          station.emit('talkback error', station, channel, new Error('busy'));
-        else {
-          station.talking = true;
-          const stream = new Writable({
-            write: (chunk, _e, done) => {
-              station.written.push(chunk);
-              done();
-            },
-          });
-          station.emit('talkback started', station, channel, stream);
-        }
+        const code = station.talkAnswer === 'error' ? -1 : 0;
+        station.emit('command result', station, {
+          command_type: 1001,
+          channel,
+          return_code: code,
+          customData: { command: { name: START } },
+        });
+        if (code) return;
+        station.talking = true;
+        const stream = new Writable({
+          write: (chunk, _e, done) => {
+            station.written.push(chunk);
+            done();
+          },
+        });
+        station.emit('talkback started', station, channel, stream);
       });
     },
     stopTalkback(camera) {
@@ -284,8 +323,15 @@ function fakeStation(serial, connected = false) {
       station.talks.push(['stop', channel]);
       if (station.stopAnswer === undefined) return;
       queueMicrotask(() => {
+        // Upstream ends its own talkback state whatever the HomeBase answered.
         station.talking = false;
         station.emit('talkback stopped', station, channel);
+        station.emit('command result', station, {
+          command_type: 1002,
+          channel,
+          return_code: station.stopAnswer === 'error' ? -1 : 0,
+          customData: { command: { name: STOP } },
+        });
       });
     },
     isTalkbackOngoing: () => station.talking,
@@ -569,6 +615,45 @@ test('an unconfirmed stop ends the talkback and stops the live stream', async (t
     assert.deepEqual(await stream.ended, { confirmed: true, reason: 'device' });
   } finally {
     t.mock.timers.reset();
+    await f.t.close();
+  }
+});
+
+test('one talkback runs per client, also across cameras, because the frame counters are shared', async () => {
+  const f = transport({ options: { maxLiveStreamsPerStation: 2 } });
+  try {
+    const first = await f.t.startLive('CAM');
+    const second = await f.t.startLive('OTHER');
+    const talk = await f.t.startTalkback('CAM');
+    await assert.rejects(f.t.startTalkback('OTHER'), { code: 'talkback_busy' });
+    assert.deepEqual(f.extras[1].talks, []);
+    await talk.stop();
+    const other = await f.t.startTalkback('OTHER');
+    assert.deepEqual(await other.stop(), { confirmed: true, reason: 'stopped' });
+    for (const [stream, extra] of [
+      [first, f.extras[0]],
+      [second, f.extras[1]],
+    ]) {
+      const stopping = stream.stop();
+      extra.ack(stream === first ? 2 : 3);
+      await stopping;
+    }
+  } finally {
+    await f.t.close();
+  }
+});
+
+test('a refused stop is unconfirmed and stops the live stream', async () => {
+  const f = transport({ options: { maxLiveStreamsPerStation: 1 } });
+  try {
+    const stream = await live(f);
+    const talk = await f.t.startTalkback('CAM');
+    f.primary.stopAnswer = 'error';
+    assert.deepEqual(await talk.stop(), { confirmed: false, reason: 'unconfirmed' });
+    f.primary.ack(2);
+    assert.deepEqual(await stream.ended, { confirmed: true, reason: 'device' });
+    assert.equal(f.t.lives.size, 0);
+  } finally {
     await f.t.close();
   }
 });

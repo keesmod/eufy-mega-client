@@ -271,7 +271,7 @@ export class DeviceTransport extends EventEmitter {
   private guardBounds = { ...GUARD_BOUNDS };
   /** Additional live sessions keyed by station and channel. See docs/API.md, live media. */
   private extraLives = new Map<string, ExtraLive>();
-  /** ha-eufy-cam#434: talkback sessions by the live key of their camera's stream. */
+  /** ha-eufy-cam#434: the talkback session, by the live key of its camera's stream. At most one. */
   private talkbacks = new Map<string, ActiveTalkback>();
   private extraStarting = new Map<string, string>();
   private readonly liveLimit: number;
@@ -2511,7 +2511,7 @@ export class DeviceTransport extends EventEmitter {
   /**
    * ha-eufy-cam#434: starts talkback for a camera whose own live stream runs,
    * on that stream's session. The vendored station accepts talkback only
-   * there. One talkback per stream. Never retried.
+   * there. One talkback per client at a time. Never retried.
    */
   async startTalkback(id: string, signal?: AbortSignal): Promise<TalkbackSession> {
     const camera = this.talkbackCamera(id);
@@ -2528,7 +2528,9 @@ export class DeviceTransport extends EventEmitter {
       if (extra.stop || extra.stopped) throw new EufyError('live_not_running');
       [station, onPrimary] = [extra.station, false];
     } else throw new EufyError('live_not_running');
-    if (this.talkbacks.has(key)) throw new EufyError('talkback_busy');
+    // The vendored session numbers talkback frames with counters it shares across
+    // every session of the process, so the client runs one talkback at a time.
+    if (this.talkbacks.size) throw new EufyError('talkback_busy');
     // On the primary session the start command follows the camera command rule.
     if (onPrimary && (this.commands.has(stationId) || this.recordings.busy(stationId)))
       throw new EufyError('station_busy');

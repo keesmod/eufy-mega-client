@@ -1094,7 +1094,8 @@ the camera, `stop()` ends talkback, and `ended` resolves with a
 one frame per `write`. The vendored session numbers the frames and adds 64
 milliseconds per frame to their timestamp, so the caller sends them in real
 time. `write` returns false, and sends nothing, for anything that is not one
-whole ADTS frame of at most 2048 bytes, and once the session ended.
+whole ADTS frame of at most 2048 bytes with AAC LC, 16 kHz, one channel and one
+raw data block, and once the session ended.
 
 Only the exact SoloCam S340 `T8170`, type 48, and eufyCam 3 `T8160`, type 19,
 under a HomeBase 3 have this operation, with the owner admission of
@@ -1108,7 +1109,9 @@ Talkback needs the camera's own running live stream. The vendored station
 refuses it otherwise, and so does the client, with `live_not_running`. It runs
 on the session of that stream: the primary session with the default
 `maxLiveStreamsPerStation` of 1, else the camera's extra session. One talkback
-per stream: a second start fails with `talkback_busy`. On the primary session
+runs per client at a time, because the vendored session numbers the frames
+with counters that every session of the process shares: a second start fails
+with `talkback_busy`, also for another camera. On the primary session
 the start follows the camera command rule of [preset moves](#preset-moves-0303)
 and fails with `station_busy` while another command or a recording holds it.
 Commands, such as a pan or tilt step, can run during talkback.
@@ -1124,33 +1127,37 @@ upstream sends no command: the session starts and stops talkback by itself.
 Each frame goes to the HomeBase as `CMD_AUDIO_FRAME` (1301) on the session's
 video data channel. Upstream code is the only source for these paths.
 
-| Code                                                    | Phase           | Meaning                                                                        |
-| ------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------ |
-| `operation_outside_hardware_scope`                      | Before the send | The camera is not admitted for talkback.                                       |
-| `unknown_camera`, `unknown_station` or a stored failure | Before the send | As for other camera operations.                                                |
-| `live_not_running`                                      | Before the send | The camera's own live stream does not run, is stopping, or ended during start. |
-| `talkback_busy`                                         | Before the send | This stream already has a talkback session.                                    |
-| `station_busy`                                          | Before the send | A command or a recording holds the primary session.                            |
-| `cancelled`                                             | Before the send | The signal was aborted before the send.                                        |
-| `talkback_start_failed`                                 | Before the send | The protocol layer refused the start. Nothing was sent.                        |
-| `talkback_start_rejected`                               | After the send  | The session reported a talkback error for the camera's channel.                |
-| `talkback_start_unconfirmed`                            | After the send  | No start within 10 seconds, or the session closed or the signal was aborted.   |
+| Code                                                    | Phase           | Meaning                                                                              |
+| ------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------ |
+| `operation_outside_hardware_scope`                      | Before the send | The camera is not admitted for talkback.                                             |
+| `unknown_camera`, `unknown_station` or a stored failure | Before the send | As for other camera operations.                                                      |
+| `live_not_running`                                      | Before the send | The camera's own live stream does not run or is stopping.                            |
+| `talkback_busy`                                         | Before the send | A talkback session already runs on this client.                                      |
+| `station_busy`                                          | Before the send | A command or a recording holds the primary session.                                  |
+| `cancelled`                                             | Before the send | The signal was aborted before the send.                                              |
+| `talkback_start_failed`                                 | Before the send | The protocol layer refused the start. Nothing was sent.                              |
+| `talkback_start_rejected`                               | After the send  | The start's result carried the non-zero code in `remoteCode`.                        |
+| `talkback_start_unconfirmed`                            | After the send  | No start within 10 seconds, the session's own timeout, a closed session or an abort. |
+| `live_not_running`                                      | After the send  | The live stream ended during the start.                                              |
 
-After `talkback_start_unconfirmed` the camera may still start talkback later,
-so the client stops the camera's live stream.
+The start's own result decides a refusal, never a talkback error event: the
+session also reports a dropped audio frame that way. After
+`talkback_start_unconfirmed` the camera may still start talkback later, so the
+client stops the camera's live stream. The client sends the start and the stop
+once. The vendored session can repeat them as it repeats a preset move, see
+[preset moves](#preset-moves-0303).
 
-`stop()` sends the stop once and waits up to 5 seconds for the session to
-report it. `ended` then resolves with `{ confirmed: true, reason: 'stopped' }`.
-Without that report it resolves with `reason: 'unconfirmed'`, and the client
-stops the camera's live stream, because the camera may still be in talkback
-mode. When the live stream ends first, talkback ends without a command, with
+`stop()` waits up to 5 seconds for the stop's zero result. `ended` then
+resolves with `{ confirmed: true, reason: 'stopped' }`. A refused stop, no
+result or a lost session resolve it with `reason: 'unconfirmed'`, and the
+client stops the camera's live stream, because the camera may still be in
+talkback mode. When the live stream ends first, talkback ends without a command, with
 `live_ended`, or `connection_lost` when its session was lost, and the client
 clears the session's own talkback state. A session never outlives the live
 stream, which has its own bound. The client sends every frame once. The
-vendored session resends a frame every 5 seconds until the HomeBase
-acknowledges it, at most 10 times, and then drops it with a talkback error,
-which leaves the session running. No hardware has shown whether a HomeBase 3
-plays the audio.
+vendored session sends a frame up to 10 times, every 5 seconds until the
+HomeBase acknowledges it, and then drops it with a talkback error, which ends
+nothing. No hardware has shown whether a HomeBase 3 plays the audio.
 
 ## Floodlight light, 0.31.9
 

@@ -119,9 +119,9 @@ export interface TalkbackSession {
   readonly id: string;
   readonly deviceId: string;
   /**
-   * Sends one AAC ADTS frame of 1024 samples, 16 kHz mono, to the camera.
-   * Returns false, and sends nothing, once the session ended or for anything
-   * that is not one such frame.
+   * Sends one AAC ADTS frame to the camera: AAC LC, 16 kHz, mono, one raw data
+   * block, at most 2048 bytes. Returns false, and sends nothing, once the
+   * session ended or for anything that is not one such frame.
    */
   write(frame: Buffer): boolean;
   /** Stops talkback once and resolves with how the session ended. */
