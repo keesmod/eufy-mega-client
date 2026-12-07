@@ -29,6 +29,7 @@ import {
   type PresetMoveResult,
   type PanTiltDirection,
   type PanTiltStepResult,
+  type TalkbackSession,
   type LightSwitchResult,
   type EnableSwitchResult,
   type LightReportObservation,
@@ -311,6 +312,15 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     signal?: AbortSignal,
   ): Promise<PanTiltStepResult> {
     return (await this.deviceTransport()).panTiltStep(cameraId, direction, signal);
+  }
+  /**
+   * ha-eufy-cam#434: starts talkback through the speaker of an admitted T8170
+   * or T8160 under a HomeBase 3, while the camera's own live stream runs. The
+   * session takes AAC ADTS frames and ends with the live stream at the latest.
+   * Never retried. See docs/API.md, talkback. Since 0.31.13.
+   */
+  async startTalkback(cameraId: string, signal?: AbortSignal): Promise<TalkbackSession> {
+    return (await this.deviceTransport()).startTalkback(cameraId, signal);
   }
   /**
    * ha-eufy-cam#360: switches the floodlight light of an admitted T8425 under

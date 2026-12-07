@@ -1768,6 +1768,16 @@ No hardware has shown that path either. The feature table has no pan and tilt
 column, so the type 48 row lists [Camera-430] as remaining work. 360°
 rotation, other pan/tilt models and the standalone route have no step.
 
+## Talkback, 0.31.13
+
+[Camera-434] adds talkback during the camera's own live view for the exact
+T8170/type 48 and T8160/type 19 under an admitted HomeBase 3, see
+[talkback](API.md#talkback-03113). It reuses the unchanged vendored talkback
+commands and audio frames. The T8160 is admitted for the maintainer bench. At
+0.31.13 this is a software path only. No hardware has shown that a HomeBase 3
+plays the audio through either camera. The feature table has no talkback
+column, so the type 48 and type 19 rows list [Camera-434] as remaining work.
+
 ## Floodlight Cam E340 light switch, 0.31.9
 
 [Camera-360] adds switching the light on and off for the exact T8425/type 47
@@ -2463,7 +2473,7 @@ battery lifetime claim is made.
 | 14    | T8140 / T8140-Z / H3 only                            | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#100], [327-report]                            |
 | 15    | T8142, T8142-Z and T8142-R / H3 only                 | X         | X                   | X         | X               | X          | X          | X               | X             | [S1], [C0]                                                   | [#101], [236-report], [315-report]              |
 | 16    | T8220 / T8221 / T8222 candidates / listed topologies | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                            | [#110], [#111], [#112]                          |
-| 19    | T8160 / H3 only. T8160-C reported, no H              | H         | H                   | H         | H               | H          | H          | H person        | H             | [H55], [H0], [C0]                                            | [#19], [#20], [#55], [149-report]               |
+| 19    | T8160 / H3 only. T8160-C reported, no H              | H         | H                   | H         | H               | H          | H          | H person        | H             | [H55], [H0], [C0]                                            | [#19], [#20], [#55], [149-report], [Camera-434] |
 | 23    | T8161 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#102]                                          |
 | 24    | T8600 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#103]                                          |
 | 26    | T8162 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#104]                                          |
@@ -2480,7 +2490,7 @@ battery lifetime claim is made.
 | 45    | T8441 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57]               |
 | 46    | T8442 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57]               |
 | 47    | T8425 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X               | X             | [Floodlight-software], [Catalogue]                           | [#29], [#30], [#60]                             |
-| 48    | T8170 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56], [Camera-430]               |
+| 48    | T8170 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56], [Camera-430], [Camera-434] |
 | 49    | T8144 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#105]                                          |
 | 55    | T8530 / exact H3 profile                             | X         | X                   | X         | X               | X          | X          | X               | X             | [Integrated-software]                                        | [#39], [#35], [#36], [E2], [E6]                 |
 | 60    | T8122 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56]                             |
@@ -2769,6 +2779,7 @@ S1 alone is not the discovery test. Review both files for the exact assertion.
 [Camera-229]: https://github.com/keesmod/ha-eufy-cam/issues/229
 [Camera-360]: https://github.com/keesmod/ha-eufy-cam/issues/360
 [Camera-430]: https://github.com/keesmod/ha-eufy-cam/issues/430
+[Camera-434]: https://github.com/keesmod/ha-eufy-cam/issues/434
 [Live-tests]: https://github.com/keesmod/eufy-mega-client/blob/e69624d79cd43e810a216602cc39eff70a27d046/test/live.test.mjs
 [Recording-tests]: https://github.com/keesmod/eufy-mega-client/blob/e69624d79cd43e810a216602cc39eff70a27d046/test/recordings.test.mjs
 [Event-tests]: https://github.com/keesmod/eufy-mega-client/blob/e69624d79cd43e810a216602cc39eff70a27d046/test/events.test.mjs

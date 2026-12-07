@@ -40,7 +40,12 @@ records decisions and working rules, not a second backlog.
   and tilt steps for the exact `T8170` behind an admitted HomeBase 3 through
   [ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430), as an
   experimental feature. Other PTZ, such as 360° rotation and other pan/tilt
-  models, remains outside, and so does talkback.
+  models, remains outside. The same day the owner selected talkback during the
+  camera's own live view through
+  [ha-eufy-cam#434](https://github.com/keesmod/ha-eufy-cam/issues/434), as an
+  experimental feature, for the exact `T8170` and, for the maintainer bench,
+  the exact `T8160` behind an admitted HomeBase 3. Talkback for other models,
+  without live view and two-way audio settings remain outside.
 - On 2026-11-19 the owner accepted the HomeBase 3 accessories of
   [ha-eufy-cam#275](https://github.com/keesmod/ha-eufy-cam/issues/275) in
   their own categories, never as camera or station: the Entry Sensor T8900 and

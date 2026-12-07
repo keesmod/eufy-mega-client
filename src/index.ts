@@ -12,6 +12,8 @@ export type {
   PresetMoveResult,
   PanTiltDirection,
   PanTiltStepResult,
+  TalkbackSession,
+  TalkbackStop,
   LightSwitchResult,
   EnableSwitchResult,
   LightReportRoute,

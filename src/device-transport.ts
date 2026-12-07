@@ -4,6 +4,7 @@ import {
   hasCameraMedia,
   hasCameraPanTilt,
   hasCameraPresets,
+  hasCameraTalkback,
 } from './camera-media.js';
 import { exactDeviceProfile, type CameraMediaFeature } from './device-profiles.js';
 import { observedDeviceState, observedInteger } from './device-state.js';
@@ -30,6 +31,7 @@ import type { ParamReport } from './vendor/p2p/param-report.js';
 import { CusPushEvent } from './vendor/push/types.js';
 import { movePreset } from './preset.js';
 import { isPanTiltDirection, stepPanTilt } from './pan-tilt.js';
+import { closeTalkback, isAdtsFrame, openTalkback, resetTalkback } from './talkback.js';
 import { switchLight } from './light.js';
 import {
   cloudEnabled,
@@ -42,7 +44,7 @@ import { LightReportCounter, lightValue } from './light-reports.js';
 import { awaitEvent } from './operations.js';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import type { Readable } from 'node:stream';
+import type { Readable, Writable } from 'node:stream';
 import {
   Station,
   Camera,
@@ -97,6 +99,8 @@ import {
   type PresetMoveResult,
   type PanTiltDirection,
   type PanTiltStepResult,
+  type TalkbackSession,
+  type TalkbackStop,
   type LightSwitchResult,
   type EnableSwitchResult,
   type LightReportObservation,
@@ -129,6 +133,23 @@ interface ExtraLive extends ActiveLive {
   deviceId: string;
   station: Station;
   camera: ProtocolDevice;
+}
+/** ha-eufy-cam#434: one talkback session on the session of a camera's own live stream. */
+interface ActiveTalkback {
+  readonly id: string;
+  readonly deviceId: string;
+  readonly key: string;
+  readonly station: Station;
+  readonly camera: ProtocolDevice;
+  /** True when the live stream, and so the talkback, runs on the primary session. */
+  readonly primary: boolean;
+  stream?: Writable;
+  done: boolean;
+  /** The start has not settled yet. The session holds the slot until it has. */
+  starting: boolean;
+  stopping?: Promise<TalkbackStop>;
+  readonly ended: Promise<TalkbackStop>;
+  finish(result: TalkbackStop): void;
 }
 const fail = (): never => {
   throw new EufyError('operation_outside_hardware_scope');
@@ -252,6 +273,8 @@ export class DeviceTransport extends EventEmitter {
   private guardBounds = { ...GUARD_BOUNDS };
   /** Additional live sessions keyed by station and channel. See docs/API.md, live media. */
   private extraLives = new Map<string, ExtraLive>();
+  /** ha-eufy-cam#434: the talkback session, by the live key of its camera's stream. At most one. */
+  private talkbacks = new Map<string, ActiveTalkback>();
   private extraStarting = new Map<string, string>();
   private readonly liveLimit: number;
   private readonly liveUpperBound: number;
@@ -810,6 +833,14 @@ export class DeviceTransport extends EventEmitter {
       throw new EufyError('operation_outside_hardware_scope');
     return camera;
   }
+  /** ha-eufy-cam#434: an admitted T8170 or T8160 under a HomeBase 3. Never the standalone route. */
+  private talkbackCamera(id: string): ProtocolDevice {
+    const camera = this.camera(id);
+    const raw = this.raw.get(id);
+    if (this.standalone.has(id) || !hasCameraTalkback(raw, this.raw.get(this.ownerOf(raw) ?? '')))
+      throw new EufyError('operation_outside_hardware_scope');
+    return camera;
+  }
   /** ha-eufy-cam#360: an admitted T8425 under a HomeBase 3. Never the standalone route. */
   private lightCamera(id: string): ProtocolDevice {
     const camera = this.camera(id);
@@ -855,6 +886,7 @@ export class DeviceTransport extends EventEmitter {
       recordings: media('recordings'),
       presets: capability(() => this.presetCamera(id)),
       panTilt: capability(() => this.panTiltCamera(id)),
+      talkback: capability(() => this.talkbackCamera(id)),
       light: capability(() => this.lightCamera(id)),
       enable: capability(() => this.enableCamera(id)),
     };
@@ -1774,6 +1806,7 @@ export class DeviceTransport extends EventEmitter {
     this.lives.delete(stationId);
     clearTimeout(live.timer);
     live.abort?.();
+    this.endTalkback(this.liveKey(stationId, live.channel), result);
     live.finish(result);
     this.emit('live-stop', { deviceId: live.handle.deviceId, ...result });
   }
@@ -2022,6 +2055,7 @@ export class DeviceTransport extends EventEmitter {
     this.extraLives.delete(key);
     clearTimeout(live.timer);
     live.abort?.();
+    this.endTalkback(key, result);
     live.finish(result);
     this.emit('live-stop', { deviceId: live.deviceId, ...result });
     // A lost session has no stop owner. Release it off the event path.
@@ -2475,6 +2509,139 @@ export class DeviceTransport extends EventEmitter {
     } finally {
       this.commands.delete(stationId);
     }
+  }
+  /**
+   * ha-eufy-cam#434: starts talkback for a camera whose own live stream runs,
+   * on that stream's session. The vendored station accepts talkback only
+   * there. One talkback per client at a time. Never retried.
+   */
+  async startTalkback(id: string, signal?: AbortSignal): Promise<TalkbackSession> {
+    const camera = this.talkbackCamera(id);
+    const stationId = camera.getStationSerial(),
+      primaryStation = this.station(stationId),
+      key = this.liveKey(stationId, camera.getChannel());
+    const primary = this.lives.get(stationId),
+      extra = this.extraLives.get(key);
+    let station: Station, onPrimary: boolean;
+    if (primary?.handle.deviceId === id) {
+      if (primary.stop || primary.stopped) throw new EufyError('live_not_running');
+      [station, onPrimary] = [primaryStation, true];
+    } else if (extra?.deviceId === id) {
+      if (extra.stop || extra.stopped) throw new EufyError('live_not_running');
+      [station, onPrimary] = [extra.station, false];
+    } else throw new EufyError('live_not_running');
+    // The vendored session numbers talkback frames with counters it shares across
+    // every session of the process, so the client runs one talkback at a time.
+    if (this.talkbacks.size) throw new EufyError('talkback_busy');
+    // On the primary session the start command follows the camera command rule.
+    if (onPrimary && (this.commands.has(stationId) || this.recordings.busy(stationId)))
+      throw new EufyError('station_busy');
+    const abort = AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]);
+    let resolve!: (result: TalkbackStop) => void;
+    const active: ActiveTalkback = {
+      id: randomUUID(),
+      deviceId: id,
+      key,
+      station,
+      camera,
+      primary: onPrimary,
+      done: false,
+      starting: true,
+      ended: new Promise<TalkbackStop>((done) => {
+        resolve = done;
+      }),
+      finish: (result) => {
+        if (active.done) return;
+        active.done = true;
+        this.releaseTalkback(active);
+        resolve(result);
+      },
+    };
+    this.talkbacks.set(key, active);
+    if (onPrimary) this.commands.add(stationId);
+    try {
+      active.stream = await openTalkback(station, camera, abort);
+    } catch (error) {
+      active.finish({ confirmed: false, reason: 'unconfirmed' });
+      if (error instanceof EufyError && error.code === 'talkback_start_unconfirmed') {
+        // No result: the session may still hold the start and send or answer it
+        // later. Closing it drops the start, which ends the live stream on it.
+        // With the session's own timeout it already dropped the start, but the
+        // camera may have taken it, so its live stream is stopped.
+        if (error.remoteCode === undefined) await station.close().catch(() => {});
+        else void this.stopLiveOf(active).catch(() => {});
+      }
+      throw error;
+    } finally {
+      if (onPrimary) this.commands.delete(stationId);
+      active.starting = false;
+      this.releaseTalkback(active);
+    }
+    // The live stream ended while the start was under way.
+    if (active.done) {
+      resetTalkback(station, camera);
+      throw new EufyError('live_not_running');
+    }
+    return {
+      id: active.id,
+      deviceId: id,
+      write: (frame: Buffer) => {
+        if (active.done || active.stopping || !isAdtsFrame(frame)) return false;
+        active.stream!.write(frame);
+        return true;
+      },
+      stop: () => this.stopTalkback(active),
+      ended: active.ended,
+    };
+  }
+  /**
+   * ha-eufy-cam#434: one stop command for a talkback session. A stop without
+   * confirmation ends the camera's live stream, because the camera may still
+   * be in talkback mode.
+   */
+  private stopTalkback(active: ActiveTalkback): Promise<TalkbackStop> {
+    if (active.done) return active.ended;
+    active.stopping ??= (async () => {
+      try {
+        await closeTalkback(active.station, active.camera, new AbortController().signal);
+        active.finish({ confirmed: true, reason: 'stopped' });
+      } catch {
+        if (!active.done) {
+          active.finish({ confirmed: false, reason: 'unconfirmed' });
+          resetTalkback(active.station, active.camera);
+          void this.stopLiveOf(active).catch(() => {});
+        }
+      }
+      return active.ended;
+    })();
+    return active.stopping;
+  }
+  /** Frees the one talkback slot once a session ended and its start settled. */
+  private releaseTalkback(active: ActiveTalkback): void {
+    if (active.done && !active.starting && this.talkbacks.get(active.key) === active)
+      this.talkbacks.delete(active.key);
+  }
+  /** Stops the live stream a talkback session runs on, if it still runs. */
+  private stopLiveOf(active: ActiveTalkback): Promise<StreamStop | void> {
+    if (active.primary) {
+      const live = this.lives.get(active.camera.getStationSerial());
+      return live?.handle.deviceId === active.deviceId
+        ? this.stopLive(active.deviceId)
+        : Promise.resolve();
+    }
+    return this.extraLives.get(active.key)?.deviceId === active.deviceId
+      ? this.stopExtraLive(active.key)
+      : Promise.resolve();
+  }
+  /** ha-eufy-cam#434: the camera's live stream ended, so its talkback ends without a command. */
+  private endTalkback(key: string, result: StreamStop): void {
+    const active = this.talkbacks.get(key);
+    if (!active) return;
+    active.finish({
+      confirmed: false,
+      reason: result.reason === 'connection_lost' ? 'connection_lost' : 'live_ended',
+    });
+    resetTalkback(active.station, active.camera);
   }
   async close(): Promise<void> {
     this.lifetime.abort();

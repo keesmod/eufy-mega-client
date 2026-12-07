@@ -36,6 +36,15 @@ export function hasCameraPanTilt(camera: WireDevice | undefined, owner?: WireDev
   );
 }
 
+/** ha-eufy-cam#434: an exact talkback profile under the same HomeBase 3 owner admission. */
+export function hasCameraTalkback(camera: WireDevice | undefined, owner?: WireDevice): boolean {
+  return (
+    camera !== undefined &&
+    exactDeviceProfile(camera)?.talkback === true &&
+    admittedH3Owner(camera, owner)
+  );
+}
+
 /** ha-eufy-cam#360: an exact light profile under the same HomeBase 3 owner admission. */
 export function hasCameraLight(camera: WireDevice | undefined, owner?: WireDevice): boolean {
   return (

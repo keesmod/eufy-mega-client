@@ -33,6 +33,8 @@ export interface DeviceProfile {
   readonly presets?: true;
   // ha-eufy-cam#430: pan and tilt steps, only under an admitted HomeBase 3.
   readonly panTilt?: true;
+  // ha-eufy-cam#434: talkback during the camera's own live view, only under an admitted HomeBase 3.
+  readonly talkback?: true;
   // ha-eufy-cam#360: switches the floodlight light on or off, only under an admitted HomeBase 3.
   readonly light?: true;
   // ha-eufy-cam#396: switches the camera itself on or off, only on this route: under an
@@ -157,7 +159,12 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8144: camera(49, 'eufycam', 'h3', h3Media),
   T8172: camera(89, 'eufycam', 'h3', h3Media),
   // ha-eufy-cam#396: with the camera switch under an admitted HomeBase 3.
-  T8160: Object.freeze({ ...camera(19, 'eufycam', 'h3', establishedMedia), enable: 'h3' }),
+  // ha-eufy-cam#434: talkback under an admitted HomeBase 3, for the maintainer bench.
+  T8160: Object.freeze({
+    ...camera(19, 'eufycam', 'h3', establishedMedia),
+    enable: 'h3',
+    talkback: true,
+  }),
   // ha-eufy-cam#149: T8160-C/type 19 under a T8030, reported on 2026-10-09. H3 media only.
   'T8160-C': camera(19, 'eufycam', 'h3', h3Media),
   T8200: camera(5, 'wired-doorbell', 'standalone', blockedMedia),
@@ -188,6 +195,8 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
     ...camera(48, 'solo', 'h3-or-standalone', h3Media),
     presets: true,
     panTilt: true,
+    // ha-eufy-cam#434: talkback under an admitted HomeBase 3.
+    talkback: true,
   }),
   T8122: camera(60, 'solo', 'h3-or-standalone', h3Media),
   T8123: camera(61, 'solo', 'h3-or-standalone', h3Media),

@@ -130,6 +130,12 @@ admission above. See [API.md](API.md#preset-moves-0303).
 T8170 also offers experimental pan and tilt steps, only with the H3 media owner
 admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
 
+T8160 also offers experimental talkback during its own live view, only with the H3
+media owner admission above. See [API.md](API.md#talkback-03113).
+
+T8170 also offers experimental talkback during its own live view, only with the H3
+media owner admission above. See [API.md](API.md#talkback-03113).
+
 T8425 also offers an experimental light switch, on and off, only with the H3 media
 owner admission above. See [API.md](API.md#floodlight-light-0319).
 
