@@ -739,6 +739,18 @@ not start, see the
 wait and follows a transfer to an announced channel. Whether that makes C220
 playback work is not yet confirmed on hardware.
 
+## Indoor Cam C220 talkback, 0.31.13
+
+Since 0.31.13 the T8W11C, type 10010 or 10008, under an admitted HomeBase 3 has
+talkback during its own live view, for [ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431). Type 10010
+takes the vendored command list of type 10008, which registers
+`DeviceStartTalkback` and `DeviceStopTalkback`. Under a HomeBase 3,
+`Station.startTalkback` and `stopTalkback` select `CMD_START_TALKBACK` and
+`CMD_STOP_TALKBACK` with the value 0 through `isIndoorPanAndTiltCameraS350`,
+see [talkback](API.md#talkback-03113). The standalone route has no talkback.
+This is a software path only. No hardware has shown that the camera plays the
+audio.
+
 ## Remaining obligations
 
 [#143](https://github.com/keesmod/eufy-mega-client/issues/143) tracks other HomeBase

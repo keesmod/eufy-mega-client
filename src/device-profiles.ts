@@ -118,9 +118,11 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   // ha-eufy-cam#403: Indoor Cam C220. Public reports name T8W11C/10010 under a T8030 and
   // T8W11C/10008 on Wi-Fi without a HomeBase. Only these exact pairs. Standalone behind
   // experimentalStandalone, H3 media under a HomeBase 3.
+  // ha-eufy-cam#431: talkback under an admitted HomeBase 3, never on the standalone route.
   T8W11C: Object.freeze({
     ...camera(10010, 'indoor', 'h3-or-standalone', h3Media, [10008]),
     experimentalStandalone: true,
+    talkback: true,
   }),
   // ha-eufy-cam#136: Wired Cam C31, reported as T817L/10031 under a T8030. Only this exact pair.
   T817L: camera(10031, 'indoor', 'h3-or-standalone', h3Media),
@@ -221,10 +223,12 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T81A0: camera(10005, 'walllight', 'h3-or-standalone', h3Media),
   // ha-eufy-cam#360: the light switch for the exact T8425 under an admitted HomeBase 3.
   // ha-eufy-cam#396: and the camera switch there.
+  // ha-eufy-cam#431: and talkback there.
   T8425: Object.freeze({
     ...camera(47, 'floodlight', 'h3-or-standalone', h3Media),
     light: true,
     enable: 'h3',
+    talkback: true,
   }),
   T8426: camera(87, 'floodlight', 'h3-or-standalone', h3Media),
   // ha-eufy-cam#129: a T8424 stays its own station when HomeBase 3 stores its video.

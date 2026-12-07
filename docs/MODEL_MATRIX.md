@@ -1775,10 +1775,12 @@ T8170/type 48 and T8160/type 19 under an admitted HomeBase 3, see
 [talkback](API.md#talkback-03113). It reuses the unchanged vendored talkback
 commands and audio frames. The T8160 is admitted for the maintainer bench.
 [Camera-431] adds the exact T8214/type 94 under an admitted HomeBase 3 with the
-same nested speak commands as the T8170. At 0.31.13 this is a software path
-only. No hardware has shown that a HomeBase 3 plays the audio through any of
-these cameras. The feature table has no talkback column, so the type 48 and
-type 19 rows list [Camera-434] and the type 94 row lists [Camera-431] as
+same nested speak commands as the T8170, and the exact T8425/type 47 and
+T8W11C/type 10010 or 10008 there with the vendored `CMD_START_TALKBACK` and
+`CMD_STOP_TALKBACK`. At 0.31.13 this is a software path only. No hardware has
+shown that a HomeBase 3 plays the audio through any of these cameras. The
+feature table has no talkback column, so the type 48 and type 19 rows list
+[Camera-434] and the type 94, 47, 10008 and 10010 rows list [Camera-431] as
 remaining work.
 
 ## Floodlight Cam E340 light switch, 0.31.9
@@ -2492,7 +2494,7 @@ battery lifetime claim is made.
 | 44    | T8440 candidate / listed topologies                  | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                            | [#23], [#24], [#57]                             |
 | 45    | T8441 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57]               |
 | 46    | T8442 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57]               |
-| 47    | T8425 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X               | X             | [Floodlight-software], [Catalogue]                           | [#29], [#30], [#60]                             |
+| 47    | T8425 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X               | X             | [Floodlight-software], [Catalogue]                           | [#29], [#30], [#60], [Camera-431]               |
 | 48    | T8170 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56], [Camera-430], [Camera-434] |
 | 49    | T8144 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#105]                                          |
 | 55    | T8530 / exact H3 profile                             | X         | X                   | X         | X               | X          | X          | X               | X             | [Integrated-software]                                        | [#39], [#35], [#36], [E2], [E6]                 |
@@ -2528,9 +2530,9 @@ battery lifetime claim is made.
 | 301   | T8E00 / listed topologies                            | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue], [NVR-research]                            | [#38], [E2], [E6]                               |
 | 314   | T8404 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [283-report]                              | [283-report], [#142], [#143]                    |
 | 10005 | T81A0 / H3 media, W descriptor                       | X         | X                   | X         | X               | X          | X          | X               | X             | [Wall-software], [Catalogue]                                 | [#32], [#35], [#36], [#61]                      |
-| 10008 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-10008]                              | [403-request], [#142], [#143]                   |
+| 10008 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-10008]                              | [403-request], [#142], [#143], [Camera-431]     |
 | 10009 | T8419 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [319-report]                              | [319-report], [#142], [#143]                    |
-| 10010 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-H3], [403-result], [403-2], [403-5] | [403-request], [#142], [#143]                   |
+| 10010 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-H3], [403-result], [403-2], [403-5] | [403-request], [#142], [#143], [Camera-431]     |
 | 10011 | T8419N per catalogue only / listed topologies        | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                            | [#23], [#24], [#57]                             |
 | 10031 | T817L / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C31-report]                              | [C31-report], [#35], [#36], [#57]               |
 | 10035 | T8110 / exact H3 profile                             | X         | X                   | X         | X               | X          | X          | X               | X             | [Integrated-software], [Catalogue]                           | [#39], [#35], [#36], [E2], [E6]                 |

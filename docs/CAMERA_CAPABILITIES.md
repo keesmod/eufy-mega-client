@@ -42,9 +42,9 @@ field as unavailable.
 
 Since 0.31.13 the result also has an optional `talkback` field for
 [ha-eufy-cam#434](https://github.com/keesmod/ha-eufy-cam/issues/434). This
-client always sets it. It is available only for the exact `T8170`, `T8160` and
-`T8214` under an admitted HomeBase 3, see [talkback](API.md#talkback-03113).
-The `T8214` was added for
+client always sets it. It is available only for the exact `T8170`, `T8160`,
+`T8214`, `T8425` and `T8W11C` under an admitted HomeBase 3, see
+[talkback](API.md#talkback-03113). The last three were added for
 [ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431). An
 available `talkback` also needs the camera's own running live stream at the
 time of the start. Every other camera reports `{ available: false, status:

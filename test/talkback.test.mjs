@@ -12,13 +12,15 @@ import {
   Station,
   SoloCamera,
   BatteryDoorbellCamera,
+  FloodlightCamera,
+  IndoorCamera,
   Camera,
   CommandName,
 } from '../dist/vendor/http/index.js';
 import { CommandType, P2PDataType, P2PDataTypeHeader } from '../dist/vendor/p2p/types.js';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
 
-// ha-eufy-cam#434 and #431: talkback for the exact T8170, T8160 and T8214 under a HomeBase 3,
+// ha-eufy-cam#434 and #431: talkback for the exact T8170, T8160, T8214, T8425 and T8W11C under a HomeBase 3,
 // during the camera's own live stream. Fake stations establish the client's
 // ownership rules only. Whether a HomeBase 3 plays the audio is not known from
 // hardware. All rows, DIDs and addresses are synthetic.
@@ -222,7 +224,7 @@ test('a reset ends only an ongoing local talkback, and never throws', () => {
   );
 });
 
-test('talkback admission needs the exact T8170, T8160 or T8214 under an admitted HomeBase 3', () => {
+test('talkback admission needs an exact talkback model under an admitted HomeBase 3', () => {
   const homeBase = (extra = {}) => ({
     device_sn: 'T8030_OWNER',
     device_model: 'T8030',
@@ -242,10 +244,17 @@ test('talkback admission needs the exact T8170, T8160 or T8214 under an admitted
     hasCameraTalkback(camera({ device_model: 'T8160', device_type: 19 }), homeBase()),
     true,
   );
-  assert.equal(
-    hasCameraTalkback(camera({ device_model: 'T8214', device_type: 94 }), homeBase()),
-    true,
-  );
+  for (const [model, type] of [
+    ['T8214', 94],
+    ['T8425', 47],
+    ['T8W11C', 10010],
+    ['T8W11C', 10008],
+  ])
+    assert.equal(
+      hasCameraTalkback(camera({ device_model: model, device_type: type }), homeBase()),
+      true,
+      `${model}/${type}`,
+    );
   for (const [row, parent] of [
     [camera({ device_model: 'T8160-C', device_type: 19 }), homeBase()],
     [camera({ device_model: 'T8161', device_type: 23 }), homeBase()],
@@ -253,7 +262,10 @@ test('talkback admission needs the exact T8170, T8160 or T8214 under an admitted
     [camera({ device_model: 'T8214R', device_type: 94 }), homeBase()],
     [camera({ device_model: 'T8214', device_type: 96 }), homeBase()],
     [camera({ device_model: 'T8215', device_type: 97 }), homeBase()],
-    [camera({ device_model: 'T8425', device_type: 47 }), homeBase()],
+    [camera({ device_model: 'T8426', device_type: 87 }), homeBase()],
+    [camera({ device_model: 'T8425', device_type: 87 }), homeBase()],
+    [camera({ device_model: 'T8W11C', device_type: 10009 }), homeBase()],
+    [camera({ device_model: 'T8W11C', device_type: 10010, parent_sn: '' }), homeBase()],
     [camera({ device_type: 19 }), homeBase()],
     [camera(), homeBase({ main_sw_version: '2.0.9.6' })],
     [camera({ parent_sn: 'T8030_OTHER' }), homeBase()],
@@ -696,7 +708,7 @@ test('other models, owners and the standalone route are refused before anything 
   for (const options of [
     { model: 'T8161', type: 23 },
     { model: 'T8160-C', type: 19 },
-    { model: 'T8425', type: 47 },
+    { model: 'T8426', type: 87 },
     { firmware: '2.0.9.6' },
   ]) {
     const f = transport({ ...options, options: { maxLiveStreamsPerStation: 1 } });
@@ -797,6 +809,54 @@ for (const [model, type, channel, adapter] of [
     }
   });
 
+// ha-eufy-cam#431: under a HomeBase 3 the Floodlight Cam E340 T8425 and the Indoor Cam C220
+// T8W11C, also reported as type 10008, take the vendored talkback commands with a value.
+for (const [model, type, channel, adapter] of [
+  ['T8425', 47, 4, FloodlightCamera],
+  ['T8W11C', 10010, 5, IndoorCamera],
+  ['T8W11C', 10008, 5, IndoorCamera],
+])
+  test(`the vendored ${model}/${type} start and stop are the talkback commands on its channel`, async () => {
+    const t = new DeviceTransport();
+    try {
+      const device = row(model, type, channel);
+      await t.load(new Map([[device.device_sn, device]]));
+      const camera = t.cameras.get(device.device_sn);
+      assert.equal(camera.constructor, adapter);
+      assert.ok(camera.hasCommand(CommandName.DeviceStartTalkback));
+      assert.ok(camera.hasCommand(CommandName.DeviceStopTalkback));
+      const sent = [];
+      const station = Object.create(Station.prototype);
+      station.rawStation = {
+        station_sn: 'T8030_OWNER',
+        device_type: 18,
+        main_sw_version: '3.8.9.4',
+        member: { admin_user_id: 'fixture' },
+      };
+      station.p2pSession = {
+        isLiveStreaming: () => true,
+        sendCommandWithInt: (command, customData) => sent.push({ command, customData }),
+      };
+      station.startTalkback(camera);
+      station.stopTalkback(camera);
+      assert.deepEqual(
+        sent.map(({ command, customData }) => [command, customData.command.name]),
+        [
+          [
+            { commandType: CommandType.CMD_START_TALKBACK, value: 0, channel },
+            CommandName.DeviceStartTalkback,
+          ],
+          [
+            { commandType: CommandType.CMD_STOP_TALKBACK, value: 0, channel },
+            CommandName.DeviceStopTalkback,
+          ],
+        ],
+      );
+    } finally {
+      await t.close();
+    }
+  });
+
 test('a T8160 frame travels the real session as one audio frame on the video channel', async () => {
   const t = new DeviceTransport();
   const eufycam = row('T8160', 19, 1);
@@ -851,8 +911,10 @@ test('a T8160 frame travels the real session as one audio frame on the video cha
 for (const [model, type, channel] of [
   ['T8170', 48, 2],
   ['T8214', 94, 3],
+  ['T8425', 47, 4],
+  ['T8W11C', 10010, 5],
 ])
-  test(`a ${model} start and stop through the real session settle on their nested results`, async () => {
+  test(`a ${model} start and stop through the real session settle on their results`, async () => {
     const t = new DeviceTransport();
     const device = row(model, type, channel);
     const inventory = discover([homeBase, device]);
@@ -890,7 +952,7 @@ for (const [model, type, channel] of [
       answer(0);
       const stream = await waiting;
       assert.ok(stream instanceof Writable);
-      // The nested result comes first, then the session's own start.
+      // The command's result comes first, then the session's own start.
       assert.deepEqual(order, ['command result', 'talkback started']);
       assert.equal(station.isTalkbackOngoing(camera), true);
       order.length = 0;

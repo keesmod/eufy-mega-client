@@ -834,8 +834,8 @@ export class DeviceTransport extends EventEmitter {
     return camera;
   }
   /**
-   * ha-eufy-cam#434 and #431: an admitted T8170, T8160 or T8214 under a HomeBase 3.
-   * Never the standalone route.
+   * ha-eufy-cam#434 and #431: an admitted T8170, T8160, T8214, T8425 or T8W11C
+   * under a HomeBase 3. Never the standalone route.
    */
   private talkbackCamera(id: string): ProtocolDevice {
     const camera = this.camera(id);
