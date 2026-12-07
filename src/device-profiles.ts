@@ -35,6 +35,9 @@ export interface DeviceProfile {
   readonly panTilt?: true;
   // ha-eufy-cam#434: talkback during the camera's own live view, only under an admitted HomeBase 3.
   readonly talkback?: true;
+  // ha-eufy-cam#434: talkback starts and stops with CMD_START_TALKBACK and CMD_STOP_TALKBACK,
+  // not with the vendored station's choice for the model. Only with talkback.
+  readonly talkbackCommand?: true;
   // ha-eufy-cam#360: switches the floodlight light on or off, only under an admitted HomeBase 3.
   readonly light?: true;
   // ha-eufy-cam#396: switches the camera itself on or off, only on this route: under an
@@ -161,11 +164,14 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8144: camera(49, 'eufycam', 'h3', h3Media),
   T8172: camera(89, 'eufycam', 'h3', h3Media),
   // ha-eufy-cam#396: with the camera switch under an admitted HomeBase 3.
-  // ha-eufy-cam#434: talkback under an admitted HomeBase 3, for the maintainer bench.
+  // ha-eufy-cam#434: talkback under an admitted HomeBase 3, started with CMD_START_TALKBACK.
+  // The vendored local start without a command played nothing on the maintainer bench, the
+  // command did.
   T8160: Object.freeze({
     ...camera(19, 'eufycam', 'h3', establishedMedia),
     enable: 'h3',
     talkback: true,
+    talkbackCommand: true,
   }),
   // ha-eufy-cam#149: T8160-C/type 19 under a T8030, reported on 2026-10-09. H3 media only.
   'T8160-C': camera(19, 'eufycam', 'h3', h3Media),

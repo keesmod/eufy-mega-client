@@ -1099,15 +1099,17 @@ time. `write` returns false, and sends nothing, for anything that is not one
 whole ADTS frame of at most 2048 bytes with AAC LC, 16 kHz, one channel and one
 raw data block, and once the session ended.
 
-Only the exact SoloCam S340 `T8170`, type 48, eufyCam 3 `T8160`, type 19,
-Video Doorbell E340 `T8214`, type 94, Floodlight Cam E340 `T8425`, type 47, and
-Indoor Cam C220 `T8W11C`, type 10010 or 10008, under a HomeBase 3 have this
-operation, with the owner admission of
-[preset moves](#preset-moves-0303). The `talkback` field of
-[`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it. The `T8160` is
-admitted so the maintainer bench can test the path. Other models, the
-standalone route and talkback without live view are not provided. No hardware
-result exists yet.
+Only the exact SoloCam S340 `T8170`, type 48, eufyCam 3 `T8160`, type 19, Video
+Doorbell E340 `T8214`, type 94, Floodlight Cam E340 `T8425`, type 47, and Indoor
+Cam C220 `T8W11C`, type 10010 or 10008, under a HomeBase 3 have this operation,
+with the owner admission of [preset moves](#preset-moves-0303). The `talkback`
+field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it. The
+`T8160` is admitted so the maintainer bench can test the path. Other models, the
+standalone route and talkback without live view are not provided. Only a probe
+with its own client session has played audio on hardware, through a `T8160` with
+`CMD_START_TALKBACK` and with `CMD_DOORBELL_SET_PAYLOAD` carrying START_SPEAK
+(1001). The 0.31.13-beta.4 path through the bridge has not been tested on
+hardware yet.
 
 Talkback needs the camera's own running live stream. The vendored station
 refuses it otherwise, and so does the client, with `live_not_running`. It runs
@@ -1121,8 +1123,9 @@ the start follows the camera command rule of [preset moves](#preset-moves-0303)
 and fails with `station_busy` while another command or a recording holds it.
 Commands, such as a pan or tilt step, can run during talkback.
 
-The commands are the unchanged vendored `Station.startTalkback` and
-`Station.stopTalkback` from bropat/eufy-security-client 4.1.1-1, commit
+For every model except the `T8160` the commands are the unchanged vendored
+`Station.startTalkback` and `Station.stopTalkback` from
+bropat/eufy-security-client 4.1.1-1, commit
 `d75e7996d4cbce3839a6075bed95b752ccc3ee43`, under the MIT license in
 [NOTICE.md](../NOTICE.md). For a `T8170` and a `T8214` they send one
 `CMD_DOORBELL_SET_PAYLOAD` (1700) on the camera's channel with
@@ -1132,10 +1135,22 @@ that branch for the `T8214` through `isBatteryDoorbellDualE340`, before its
 branch for other battery doorbells. For a `T8425` and a `T8W11C` under a
 HomeBase 3 they send `CMD_START_TALKBACK` (1005) to start and
 `CMD_STOP_TALKBACK` (1006) to stop, each with the value 0 on the camera's
-channel, and the session starts or stops talkback when the HomeBase answers. For a `T8160`
-upstream sends no command: the session starts and stops talkback by itself.
+channel, and the session starts or stops talkback when the HomeBase answers.
+
+For a `T8160` upstream sends no command: its session starts and stops talkback
+by itself. On the maintainer bench a HomeBase 3 then acknowledged every audio
+frame, but the camera played nothing. Since 0.31.13-beta.4 the client therefore
+sends a `T8160` the same `CMD_START_TALKBACK` and `CMD_STOP_TALKBACK` as a
+`T8425`, through the vendored session's own `sendCommandWithInt`. With these
+commands a probe with its own client session made the bench camera play the
+audio, see the
+[model matrix](MODEL_MATRIX.md#t8160-talkback-on-the-maintainer-bench-2026-12-07). Every other model keeps the
+vendored station's choice.
+
 Each frame goes to the HomeBase as `CMD_AUDIO_FRAME` (1301) on the session's
-video data channel. Upstream code is the only source for these paths.
+video data channel. Upstream code is the only source for the other paths. A
+start the HomeBase answers with 0 and acknowledged frames do not prove that
+the camera plays the audio.
 
 | Code                                                    | Phase           | Meaning                                                                              |
 | ------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------ |
@@ -1172,7 +1187,7 @@ the client clears the session's own talkback state. A session never outlives the
 live stream, which has its own bound. The client sends every frame once. The
 vendored session sends a frame up to 10 times, every 5 seconds until the
 HomeBase acknowledges it, and then drops it with a talkback error, which ends
-nothing. No hardware has shown whether a HomeBase 3 plays the audio.
+nothing.
 
 ## Floodlight light, 0.31.9
 

@@ -54,6 +54,11 @@ test('ha-eufy-cam#434 and #431: only T8170, T8160, T8214, T8425 and T8W11C offer
   for (const model of models) assert.equal(Object.isFrozen(deviceProfiles[model]), true, model);
 });
 
+test('ha-eufy-cam#434: only T8160 starts talkback with CMD_START_TALKBACK', () => {
+  for (const [model, profile] of Object.entries(deviceProfiles))
+    assert.equal(profile.talkbackCommand, model === 'T8160' ? true : undefined, model);
+});
+
 test('ha-eufy-cam#360: only T8425 offers the light switch', () => {
   for (const [model, profile] of Object.entries(deviceProfiles))
     assert.equal(profile.light, model === 'T8425' ? true : undefined, model);

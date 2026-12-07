@@ -2,7 +2,7 @@ import type { Writable } from 'node:stream';
 import type { Station } from './vendor/http/station.js';
 import type { Device } from './vendor/http/device.js';
 import type { CommandResult } from './vendor/p2p/models.js';
-import { ErrorCode } from './vendor/p2p/types.js';
+import { CommandType, ErrorCode } from './vendor/p2p/types.js';
 import { CommandName } from './vendor/http/types.js';
 import { EufyError } from './types.js';
 
@@ -76,22 +76,57 @@ function talkbackCommand<T>(
 }
 
 /**
+ * How a camera's talkback starts and stops. `vendored` is the vendored
+ * station's own choice per model. `command` sends `CMD_START_TALKBACK` (1005)
+ * and `CMD_STOP_TALKBACK` (1006) with value 0, the vendored station's own
+ * command for cameras such as a SoloCam under a HomeBase. ha-eufy-cam#434: the
+ * vendored station starts a T8160 locally without any command, and its HomeBase
+ * 3 then played nothing on the maintainer bench, while this command played the
+ * audio.
+ */
+export type TalkbackRoute = 'vendored' | 'command';
+
+/** The vendored station's int command for a talkback start or stop on the camera's channel. */
+function talkbackInt(
+  station: Station,
+  camera: Device,
+  commandType: CommandType.CMD_START_TALKBACK | CommandType.CMD_STOP_TALKBACK,
+  name: CommandName.DeviceStartTalkback | CommandName.DeviceStopTalkback,
+): void {
+  // The vendored station refuses talkback without the camera's live stream on its session too.
+  if (!station.isLiveStreaming(camera)) throw new EufyError('live_not_running');
+  station['p2pSession'].sendCommandWithInt(
+    { commandType, value: 0, channel: camera.getChannel() },
+    { command: { name } },
+  );
+}
+
+/**
  * ha-eufy-cam#434: starts talkback for a camera whose live stream runs on this
- * station's session, with the unchanged vendored command. Resolves with the
- * session's talkback stream once the session reports it started. The client
- * sends it once and never retries it.
+ * station's session, on the camera's route. Resolves with the session's
+ * talkback stream once the session reports it started. The client sends it
+ * once and never retries it.
  */
 export function openTalkback(
   station: Station,
   camera: Device,
   signal: AbortSignal,
   timeoutMs = 10000,
+  route: TalkbackRoute = 'vendored',
 ): Promise<Writable> {
   return talkbackCommand(
     station,
     camera,
     CommandName.DeviceStartTalkback,
-    () => station.startTalkback(camera),
+    route === 'command'
+      ? () =>
+          talkbackInt(
+            station,
+            camera,
+            CommandType.CMD_START_TALKBACK,
+            CommandName.DeviceStartTalkback,
+          )
+      : () => station.startTalkback(camera),
     'talkback_start',
     signal,
     timeoutMs,
@@ -99,21 +134,30 @@ export function openTalkback(
 }
 
 /**
- * ha-eufy-cam#434: stops talkback with the unchanged vendored command and
- * waits for its zero result. A refused stop rejects. The client sends it once
- * and never retries it.
+ * ha-eufy-cam#434: stops talkback on the camera's route and waits for its zero
+ * result. A refused stop rejects. The client sends it once and never retries
+ * it.
  */
 export function closeTalkback(
   station: Station,
   camera: Device,
   signal: AbortSignal,
   timeoutMs = 5000,
+  route: TalkbackRoute = 'vendored',
 ): Promise<void> {
   return talkbackCommand(
     station,
     camera,
     CommandName.DeviceStopTalkback,
-    () => station.stopTalkback(camera),
+    route === 'command'
+      ? () =>
+          talkbackInt(
+            station,
+            camera,
+            CommandType.CMD_STOP_TALKBACK,
+            CommandName.DeviceStopTalkback,
+          )
+      : () => station.stopTalkback(camera),
     'talkback_stop',
     signal,
     timeoutMs,
