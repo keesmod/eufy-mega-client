@@ -1133,7 +1133,7 @@ video data channel. Upstream code is the only source for these paths.
 | `operation_outside_hardware_scope`                      | Before the send | The camera is not admitted for talkback.                                             |
 | `unknown_camera`, `unknown_station` or a stored failure | Before the send | As for other camera operations.                                                      |
 | `live_not_running`                                      | Before the send | The camera's own live stream does not run or is stopping.                            |
-| `talkback_busy`                                         | Before the send | A talkback session already runs on this client.                                      |
+| `talkback_busy`                                         | Before the send | A talkback session runs on this client, or its start is still settling.              |
 | `station_busy`                                          | Before the send | A command or a recording holds the primary session.                                  |
 | `cancelled`                                             | Before the send | The signal was aborted before the send.                                              |
 | `talkback_start_failed`                                 | Before the send | The protocol layer refused the start. Nothing was sent.                              |
@@ -1142,26 +1142,25 @@ video data channel. Upstream code is the only source for these paths.
 | `live_not_running`                                      | After the send  | The live stream ended during a start that still succeeded.                           |
 
 The start's own result decides a refusal, never a talkback error event: the
-session also reports a dropped audio frame that way. A live stream that ends
-on an extra session closes that session, so the start then ends as
+session also reports a dropped audio frame that way. A live stream that ends on
+an extra session closes that session, so the start then ends as
 `talkback_start_unconfirmed`. After `talkback_start_unconfirmed` the camera may
-still start talkback later. Without `remoteCode` the client closes the
-session, which drops a start it still holds and ends the live stream on it.
-With -133 or -134 the session already dropped the start, and the client stops
-the camera's live stream. A new talkback can start only after the previous
-start settled. The client sends the start and the stop
-once. The vendored session can repeat them as it repeats a preset move, see
-[preset moves](#preset-moves-0303).
+still start talkback later. Without `remoteCode` the client closes the session,
+which drops a start it still holds and ends the live stream on it. With -133 or
+-134 the session already dropped the start, and the client stops the camera's
+live stream. A new talkback can start only after the previous start settled. The
+client sends the start and the stop once. The vendored session can repeat them
+as it repeats a preset move, see [preset moves](#preset-moves-0303).
 
-`stop()` waits up to 5 seconds for the stop's zero result. `ended` then
-resolves with `{ confirmed: true, reason: 'stopped' }`. A refused stop, no
-result or a failed session resolve it with `reason: 'unconfirmed'`, and the
-client stops the camera's live stream, because the camera may still be in
-talkback mode. A session that closes during the stop ends the live stream, so
-`ended` resolves with `connection_lost`. When the live stream ends first, talkback ends without a command, with
-`live_ended`, or `connection_lost` when its session was lost, and the client
-clears the session's own talkback state. A session never outlives the live
-stream, which has its own bound. The client sends every frame once. The
+`stop()` waits up to 5 seconds for the stop's zero result. `ended` then resolves
+with `{ confirmed: true, reason: 'stopped' }`. A refused stop, no result or a
+failed session resolve it with `reason: 'unconfirmed'`, and the client stops the
+camera's live stream, because the camera may still be in talkback mode. A
+session that closes during the stop ends the live stream, so `ended` resolves
+with `connection_lost`. When the live stream ends first, talkback ends without a
+command, with `live_ended`, or `connection_lost` when its session was lost, and
+the client clears the session's own talkback state. A session never outlives the
+live stream, which has its own bound. The client sends every frame once. The
 vendored session sends a frame up to 10 times, every 5 seconds until the
 HomeBase acknowledges it, and then drops it with a talkback error, which ends
 nothing. No hardware has shown whether a HomeBase 3 plays the audio.
