@@ -1084,6 +1084,74 @@ default view by itself some seconds after a preset move, see the
 a step turns back the same way, and whether running live view keeps the camera
 in place, is not known.
 
+## Talkback, 0.31.13
+
+`startTalkback(cameraId, signal?)` starts talkback through a camera's speaker,
+for [ha-eufy-cam#434](https://github.com/keesmod/ha-eufy-cam/issues/434). It
+resolves with a `TalkbackSession`. `write(frame)` sends one AAC ADTS frame to
+the camera, `stop()` ends talkback, and `ended` resolves with a
+`TalkbackStop`. A session takes AAC LC frames of 1024 samples, 16 kHz mono,
+one frame per `write`. The vendored session numbers the frames and adds 64
+milliseconds per frame to their timestamp, so the caller sends them in real
+time. `write` returns false, and sends nothing, for anything that is not one
+whole ADTS frame of at most 2048 bytes, and once the session ended.
+
+Only the exact SoloCam S340 `T8170`, type 48, and eufyCam 3 `T8160`, type 19,
+under a HomeBase 3 have this operation, with the owner admission of
+[preset moves](#preset-moves-0303). The `talkback` field of
+[`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it. The `T8160` is
+admitted so the maintainer bench can test the path. Other models, the
+standalone route and talkback without live view are not provided. No hardware
+result exists yet.
+
+Talkback needs the camera's own running live stream. The vendored station
+refuses it otherwise, and so does the client, with `live_not_running`. It runs
+on the session of that stream: the primary session with the default
+`maxLiveStreamsPerStation` of 1, else the camera's extra session. One talkback
+per stream: a second start fails with `talkback_busy`. On the primary session
+the start follows the camera command rule of [preset moves](#preset-moves-0303)
+and fails with `station_busy` while another command or a recording holds it.
+Commands, such as a pan or tilt step, can run during talkback.
+
+The commands are the unchanged vendored `Station.startTalkback` and
+`Station.stopTalkback` from bropat/eufy-security-client 4.1.1-1, commit
+`d75e7996d4cbce3839a6075bed95b752ccc3ee43`, under the MIT license in
+[NOTICE.md](../NOTICE.md). For a `T8170` they send one
+`CMD_DOORBELL_SET_PAYLOAD` (1700) on the camera's channel with
+`{"commandType":1001}` to start and `{"commandType":1002}` to stop, and the
+session starts or stops talkback when the HomeBase answers. For a `T8160`
+upstream sends no command: the session starts and stops talkback by itself.
+Each frame goes to the HomeBase as `CMD_AUDIO_FRAME` (1301) on the session's
+video data channel. Upstream code is the only source for these paths.
+
+| Code                                                    | Phase           | Meaning                                                                        |
+| ------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------ |
+| `operation_outside_hardware_scope`                      | Before the send | The camera is not admitted for talkback.                                       |
+| `unknown_camera`, `unknown_station` or a stored failure | Before the send | As for other camera operations.                                                |
+| `live_not_running`                                      | Before the send | The camera's own live stream does not run, is stopping, or ended during start. |
+| `talkback_busy`                                         | Before the send | This stream already has a talkback session.                                    |
+| `station_busy`                                          | Before the send | A command or a recording holds the primary session.                            |
+| `cancelled`                                             | Before the send | The signal was aborted before the send.                                        |
+| `talkback_start_failed`                                 | Before the send | The protocol layer refused the start. Nothing was sent.                        |
+| `talkback_start_rejected`                               | After the send  | The session reported a talkback error for the camera's channel.                |
+| `talkback_start_unconfirmed`                            | After the send  | No start within 10 seconds, or the session closed or the signal was aborted.   |
+
+After `talkback_start_unconfirmed` the camera may still start talkback later,
+so the client stops the camera's live stream.
+
+`stop()` sends the stop once and waits up to 5 seconds for the session to
+report it. `ended` then resolves with `{ confirmed: true, reason: 'stopped' }`.
+Without that report it resolves with `reason: 'unconfirmed'`, and the client
+stops the camera's live stream, because the camera may still be in talkback
+mode. When the live stream ends first, talkback ends without a command, with
+`live_ended`, or `connection_lost` when its session was lost, and the client
+clears the session's own talkback state. A session never outlives the live
+stream, which has its own bound. The client sends every frame once. The
+vendored session resends a frame every 5 seconds until the HomeBase
+acknowledges it, at most 10 times, and then drops it with a talkback error,
+which leaves the session running. No hardware has shown whether a HomeBase 3
+plays the audio.
+
 ## Floodlight light, 0.31.9
 
 `setLight(cameraId, on, signal?)` switches the floodlight light of a camera on

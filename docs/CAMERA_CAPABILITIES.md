@@ -40,6 +40,16 @@ Every other camera reports `{ available: false, status: 'unsupported', reason:
 `unknown_camera` as its reason. Older clients omit the field. Treat a missing
 field as unavailable.
 
+Since 0.31.13 the result also has an optional `talkback` field for
+[ha-eufy-cam#434](https://github.com/keesmod/ha-eufy-cam/issues/434). This
+client always sets it. It is available only for the exact `T8170` and `T8160`
+under an admitted HomeBase 3, see [talkback](API.md#talkback-03113). An
+available `talkback` also needs the camera's own running live stream at the
+time of the start. Every other camera reports `{ available: false, status:
+'unsupported', reason: 'operation_outside_hardware_scope' }`, or an earlier
+failure such as `unknown_camera` as its reason. Older clients omit the field.
+Treat a missing field as unavailable.
+
 Since 0.31.9 the result also has an optional `light` field for
 [ha-eufy-cam#360](https://github.com/keesmod/ha-eufy-cam/issues/360). This
 client always sets it. It is available only for the exact `T8425` under an

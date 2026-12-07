@@ -70,6 +70,12 @@ export interface CameraCapabilities {
    * sets it. Available only for an admitted T8170 under a HomeBase 3.
    */
   readonly panTilt?: CameraMediaCapability;
+  /**
+   * Since 0.31.13, ha-eufy-cam#434: talkback through the camera's speaker
+   * during its own live view. This client always sets it. Available only for
+   * an admitted T8170 or T8160 under a HomeBase 3.
+   */
+  readonly talkback?: CameraMediaCapability;
 }
 /**
  * A preset move the HomeBase accepted. Acceptance is not proof that the camera
@@ -93,6 +99,34 @@ export interface PanTiltStepResult {
   readonly direction: PanTiltDirection;
   /** Time from the send to the HomeBase result. */
   readonly elapsedMs: number;
+}
+/**
+ * Since 0.31.13, ha-eufy-cam#434: how a talkback session ended. `stopped` is a
+ * stop the session confirmed. `live_ended` means the camera's live stream
+ * ended first, `connection_lost` that its session closed, and `unconfirmed`
+ * that a stop got no confirmation, after which the client stopped the live
+ * stream as well.
+ */
+export interface TalkbackStop {
+  readonly confirmed: boolean;
+  readonly reason: 'stopped' | 'live_ended' | 'connection_lost' | 'unconfirmed';
+}
+/**
+ * Since 0.31.13, ha-eufy-cam#434: talkback to one camera during its own live
+ * stream. See docs/API.md, talkback.
+ */
+export interface TalkbackSession {
+  readonly id: string;
+  readonly deviceId: string;
+  /**
+   * Sends one AAC ADTS frame of 1024 samples, 16 kHz mono, to the camera.
+   * Returns false, and sends nothing, once the session ended or for anything
+   * that is not one such frame.
+   */
+  write(frame: Buffer): boolean;
+  /** Stops talkback once and resolves with how the session ended. */
+  stop(): Promise<TalkbackStop>;
+  readonly ended: Promise<TalkbackStop>;
 }
 /**
  * A light switch command the HomeBase accepted. Acceptance is not proof that

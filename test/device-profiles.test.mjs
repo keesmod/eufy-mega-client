@@ -47,6 +47,12 @@ test('ha-eufy-cam#430: only T8170 offers pan and tilt steps', () => {
     assert.equal(profile.panTilt, model === 'T8170' ? true : undefined, model);
 });
 
+test('ha-eufy-cam#434: only T8170 and T8160 offer talkback', () => {
+  for (const [model, profile] of Object.entries(deviceProfiles))
+    assert.equal(profile.talkback, ['T8170', 'T8160'].includes(model) ? true : undefined, model);
+  assert.equal(Object.isFrozen(deviceProfiles.T8160), true);
+});
+
 test('ha-eufy-cam#360: only T8425 offers the light switch', () => {
   for (const [model, profile] of Object.entries(deviceProfiles))
     assert.equal(profile.light, model === 'T8425' ? true : undefined, model);
@@ -1248,7 +1254,7 @@ test('T8W11C admits only the reported Indoor Cam C220 pairs, H3 or behind the st
       ])
         assert.equal(sdk.hasCommand(command), true, command);
       const capabilities = f.transport.cameraCapabilities(f.camera.device_sn);
-      for (const key of ['presets', 'panTilt', 'light', 'enable'])
+      for (const key of ['presets', 'panTilt', 'talkback', 'light', 'enable'])
         assert.deepEqual(
           capabilities[key],
           { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },
@@ -1336,6 +1342,11 @@ test('capabilities preserve individual feature failures and operation policy sel
         status: 'unsupported',
         reason: 'operation_outside_hardware_scope',
       },
+      talkback: {
+        available: false,
+        status: 'unsupported',
+        reason: 'operation_outside_hardware_scope',
+      },
       light: {
         available: false,
         status: 'unsupported',
@@ -1375,6 +1386,7 @@ test('capabilities preserve individual feature failures and operation policy sel
         'invalid_connection_credentials',
         'invalid_connection_credentials',
         'camera_media_unverified',
+        'operation_outside_hardware_scope',
         'operation_outside_hardware_scope',
         'operation_outside_hardware_scope',
         'operation_outside_hardware_scope',

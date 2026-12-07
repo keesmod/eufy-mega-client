@@ -42,6 +42,13 @@ for (const profile of [
               },
           key,
         );
+      // ha-eufy-cam#434: talkback only for the exact T8170 and T8160 under an admitted HomeBase 3.
+      assert.deepEqual(
+        result.talkback,
+        ['T8170', 'T8160'].includes(profile.model)
+          ? { available: true, status: 'experimental', reason: null }
+          : { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },
+      );
       // ha-eufy-cam#360: the light switch only for the exact T8425 under an admitted HomeBase 3.
       assert.deepEqual(
         result.light,

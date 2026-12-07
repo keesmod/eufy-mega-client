@@ -48,6 +48,13 @@ export async function renderDeviceProfiles(text) {
         'admission above. See [API.md](API.md#pan-and-tilt-steps-03113).',
       ]),
     ...Object.entries(deviceProfiles)
+      .filter(([, profile]) => profile.talkback)
+      .flatMap(([model]) => [
+        '',
+        `${model} also offers experimental talkback during its own live view, only with the H3`,
+        'media owner admission above. See [API.md](API.md#talkback-03113).',
+      ]),
+    ...Object.entries(deviceProfiles)
       .filter(([, profile]) => profile.light)
       .flatMap(([model]) => [
         '',
