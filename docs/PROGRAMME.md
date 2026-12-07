@@ -44,8 +44,12 @@ records decisions and working rules, not a second backlog.
   camera's own live view through
   [ha-eufy-cam#434](https://github.com/keesmod/ha-eufy-cam/issues/434), as an
   experimental feature, for the exact `T8170` and, for the maintainer bench,
-  the exact `T8160` behind an admitted HomeBase 3. Talkback for other models,
-  without live view and two-way audio settings remain outside.
+  the exact `T8160` behind an admitted HomeBase 3. The same day the owner
+  selected talkback for the exact Video Doorbell E340 `T8214` behind an
+  admitted HomeBase 3 through
+  [ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431). Talkback
+  for other models, without live view and two-way audio settings remain
+  outside.
 - On 2026-11-19 the owner accepted the HomeBase 3 accessories of
   [ha-eufy-cam#275](https://github.com/keesmod/ha-eufy-cam/issues/275) in
   their own categories, never as camera or station: the Entry Sensor T8900 and

@@ -47,10 +47,15 @@ test('ha-eufy-cam#430: only T8170 offers pan and tilt steps', () => {
     assert.equal(profile.panTilt, model === 'T8170' ? true : undefined, model);
 });
 
-test('ha-eufy-cam#434: only T8170 and T8160 offer talkback', () => {
+test('ha-eufy-cam#434 and #431: only T8170, T8160 and T8214 offer talkback', () => {
   for (const [model, profile] of Object.entries(deviceProfiles))
-    assert.equal(profile.talkback, ['T8170', 'T8160'].includes(model) ? true : undefined, model);
+    assert.equal(
+      profile.talkback,
+      ['T8170', 'T8160', 'T8214'].includes(model) ? true : undefined,
+      model,
+    );
   assert.equal(Object.isFrozen(deviceProfiles.T8160), true);
+  assert.equal(Object.isFrozen(deviceProfiles.T8214), true);
 });
 
 test('ha-eufy-cam#360: only T8425 offers the light switch', () => {

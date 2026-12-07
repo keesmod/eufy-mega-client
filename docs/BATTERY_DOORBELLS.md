@@ -257,6 +257,17 @@ code stay `unsupported_device`. Discovery, state, events and media of either
 code on hardware remain unverified until a tester reports a release with this
 change.
 
+## Video Doorbell E340 talkback, 0.31.13
+
+Since 0.31.13 the exact T8214/type 94 under an admitted HomeBase 3 has
+talkback during its own live view, for
+[ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431). The
+vendored type 94 command list registers `DeviceStartTalkback` and
+`DeviceStopTalkback`. `isBatteryDoorbellDualE340` sends the nested speak
+commands of the T8170, see [talkback](API.md#talkback-03113). This is a
+software path only. No hardware has shown that the doorbell plays the audio.
+Other battery doorbells have no talkback.
+
 ## Reported Video Doorbell S4 type 97, 0.30.4
 
 [ha-eufy-cam#252](https://github.com/keesmod/ha-eufy-cam/issues/252) reports a
