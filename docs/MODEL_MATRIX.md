@@ -1759,13 +1759,14 @@ type 48 feature row and its cells are unchanged.
 [Camera-430] adds one pan or tilt step, left, right, up or down, for the exact
 T8170/type 48 under an admitted HomeBase 3, see
 [pan and tilt steps](API.md#pan-and-tilt-steps-03113). It reuses the unchanged
-vendored pan and tilt command. At 0.31.13 this is a software path only. No
-hardware has shown that a HomeBase 3 answers a step for a T8170, how far one
-step turns the camera, or that up and down tilt it as named. Since the same
+vendored pan and tilt command. At first this was a software path only. The
+[reported result](#reported-s340-steps-and-talkback-2026-12-07) below shows a
+HomeBase 3 answering steps for a T8170 in all four directions. Since the same
 version a preset move or a step during the camera's own live view goes on the
 primary session next to that stream instead of failing with `station_busy`.
-No hardware has shown that path either. The feature table has no pan and tilt
-column, so the type 48 row lists [Camera-430] as remaining work. 360°
+No hardware has shown that path yet. The feature table has no pan and tilt
+column, so the type 48 row lists [Camera-430] as remaining work until a step
+during live view is reported. 360°
 rotation, other pan/tilt models and the standalone route have no step.
 
 ## Talkback, 0.31.13
@@ -1780,10 +1781,11 @@ maintainer bench.
 same nested speak commands as the T8170, and the exact T8425/type 47 and
 T8W11C/type 10010 or 10008 there with the vendored `CMD_START_TALKBACK` and
 `CMD_STOP_TALKBACK`. Talkback through the bridge played speech on a T8160 on
-the maintainer bench, see below. No other of these cameras has a hardware
-result. The feature table has no talkback column, so the type 48 row lists
-[Camera-434] and the type 94, 47, 10008 and 10010 rows list [Camera-431] as
-remaining work.
+the maintainer bench, see below, and was reported working on a T8170, see
+[reported S340 steps and talkback](#reported-s340-steps-and-talkback-2026-12-07).
+No other of these cameras has a hardware result. The feature table has no
+talkback column, so the type 94, 47, 10008 and 10010 rows list [Camera-431] as
+remaining work. The type 48 row listed [Camera-434] until that report.
 
 ### T8160 talkback on the maintainer bench, 2026-12-07
 
@@ -1802,6 +1804,29 @@ heard spoken audio through the whole path: Home Assistant's talkback relay of
 integration 0.8.67-beta.3, bridge 0.8.58-beta.4 and client 0.31.13-beta.4,
 during the camera's live view on an extra session. The type 19 row no longer
 lists [Camera-434] as remaining work.
+
+## Reported S340 steps and talkback, 2026-12-07
+
+On 2026-12-07 the [reporter of ha-eufy-cam#430][430-steps] ran integration
+0.8.67-beta.2 and bridge 0.8.58-beta.2 with client 0.31.13-beta.2 on a T8170
+with firmware 3.3.6.0 under a T8030 with firmware 3.8.9.4. Without live view
+all four step buttons turned the camera the way they are named. Each press
+returned within about 2 seconds without an error. Judged from a snapshot
+refresh about 4 seconds after a press, one pan step moved the image about 145
+of 960 pixels, roughly 15°, and one tilt step about 50 of 540 pixels. The
+camera was back in its default view 45 seconds after a step. The bridge and
+Home Assistant logs showed no warnings. In a [second report][430-talk] the
+companion card's popup showed the step arrows and the Talk button, and talk
+from the card in Safari over HTTPS was heard at the camera with a small delay.
+The iOS Home Assistant app on a local `http://` address blocked the microphone.
+A step during live view was not tested, because the live view kept falling back
+to JPEG in that test. The T8170 still starts and stops talkback with the nested
+speak commands, which 0.31.13-beta.4 did not change. This is a reported result,
+not independently reproduced. The type 48 row no longer lists [Camera-434] as
+remaining work.
+
+[430-steps]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7490079059
+[430-talk]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7490560254
 
 ## Floodlight Cam E340 light switch, 0.31.9
 
@@ -2515,7 +2540,7 @@ battery lifetime claim is made.
 | 45    | T8441 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57]               |
 | 46    | T8442 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57]               |
 | 47    | T8425 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X               | X             | [Floodlight-software], [Catalogue]                           | [#29], [#30], [#60], [Camera-431]               |
-| 48    | T8170 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56], [Camera-430], [Camera-434] |
+| 48    | T8170 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56], [Camera-430]               |
 | 49    | T8144 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#105]                                          |
 | 55    | T8530 / exact H3 profile                             | X         | X                   | X         | X               | X          | X          | X               | X             | [Integrated-software]                                        | [#39], [#35], [#36], [E2], [E6]                 |
 | 60    | T8122 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56]                             |

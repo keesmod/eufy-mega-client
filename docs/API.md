@@ -1032,7 +1032,8 @@ operation, with the owner admission of [preset moves](#preset-moves-0303). The
 `panTilt` field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
 Other pan/tilt models, the standalone route, 360° rotation, continuous
 movement, the step size, the current position and move completion are not
-provided. No hardware result exists yet.
+provided. A user reported steps working on a `T8170`, see the
+[model matrix](MODEL_MATRIX.md#reported-s340-steps-and-talkback-2026-12-07).
 
 The command is the unchanged vendored `Station.panAndTilt` from
 bropat/eufy-security-client 4.1.1-1, commit
@@ -1108,6 +1109,8 @@ field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it. The
 standalone route and talkback without live view are not provided. Talkback
 through the bridge played speech on hardware for a `T8160` with 0.31.13-beta.4,
 see the [model matrix](MODEL_MATRIX.md#t8160-talkback-on-the-maintainer-bench-2026-12-07).
+A user reported talkback from the companion card working on a `T8170`, see the
+[model matrix](MODEL_MATRIX.md#reported-s340-steps-and-talkback-2026-12-07).
 No other model has a hardware result yet.
 
 Talkback needs the camera's own running live stream. The vendored station
