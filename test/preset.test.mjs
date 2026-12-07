@@ -389,8 +389,14 @@ test("ha-eufy-cam#430: a move joins the camera's own running live view on the pr
     // The stream runs on and stops as usual.
     assert.equal(f.t.lives.get(HB).handle, live);
     f.released();
-    // A stream that is stopping holds the session until its stop is confirmed.
+    // A stream that is stopping holds the session until its stop is confirmed,
+    // also before the session reports that it sent STOP.
+    const stop = f.primary.stopLivestream;
+    f.primary.stopLivestream = () => {};
     const stopping = live.stop();
+    assert.equal(f.t.lives.get(HB).stopped, false);
+    await assert.rejects(f.t.moveToPreset('CAM', 0), { code: 'station_busy' });
+    stop(f.t.cameras.get('CAM'));
     await assert.rejects(f.t.moveToPreset('CAM', 0), { code: 'station_busy' });
     f.primary.ack(2);
     assert.deepEqual(await stopping, { confirmed: true, reason: 'device' });

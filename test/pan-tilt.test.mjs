@@ -504,9 +504,18 @@ test('a stopping own stream holds the session until its stop is confirmed', asyn
     const opening = f.t.startLive('CAM');
     await turn();
     const live = await opening;
+    // The real session reports livestream stop only once STOP went out, which can wait
+    // behind an unacknowledged message. Until then the stop alone holds the session.
+    const stop = f.primary.stopLivestream;
+    f.primary.stopLivestream = () => {};
     const stopping = live.stop();
+    assert.equal(f.t.lives.get(HB).stopped, false);
+    assert.ok(f.t.lives.get(HB).stop);
     await assert.rejects(f.t.panTiltStep('CAM', 'left'), { code: 'station_busy' });
     await assert.rejects(f.t.moveToPreset('CAM', 0), { code: 'station_busy' });
+    stop(f.t.cameras.get('CAM'));
+    assert.equal(f.t.lives.get(HB).stopped, true);
+    await assert.rejects(f.t.panTiltStep('CAM', 'left'), { code: 'station_busy' });
     f.primary.ack(2);
     await stopping;
     await f.t.panTiltStep('CAM', 'left');

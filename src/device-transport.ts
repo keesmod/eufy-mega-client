@@ -2393,7 +2393,8 @@ export class DeviceTransport extends EventEmitter {
     if (typeof on !== 'boolean') throw new EufyError('invalid_light_value');
     const stationId = camera.getStationSerial(),
       station = this.station(stationId);
-    // The preset rule. Streams on extra sessions leave the primary session free.
+    // The rule of preset moves before ha-eufy-cam#430: every live stream on the primary
+    // session holds it. Streams on extra sessions leave the primary session free.
     if (
       this.commands.has(stationId) ||
       this.lives.has(stationId) ||
@@ -2443,7 +2444,8 @@ export class DeviceTransport extends EventEmitter {
     if (typeof enabled !== 'boolean') throw new EufyError('invalid_enable_value');
     const stationId = camera.getStationSerial(),
       station = this.station(stationId);
-    // The preset rule. Streams on extra sessions leave the primary session free.
+    // The rule of preset moves before ha-eufy-cam#430: every live stream on the primary
+    // session holds it. Streams on extra sessions leave the primary session free.
     if (
       this.commands.has(stationId) ||
       this.lives.has(stationId) ||

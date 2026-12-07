@@ -1079,9 +1079,10 @@ the camera one more step in the same direction.
 
 A result means that the HomeBase accepted the step. It never means that the
 camera finished turning. A user reported that the camera turns back to its
-default view by itself some seconds after a preset move unless live video
-runs, see the [model matrix](MODEL_MATRIX.md#reported-s340-preset-moves-2026-11-07).
-Whether a step does the same is not known.
+default view by itself some seconds after a preset move, see the
+[model matrix](MODEL_MATRIX.md#reported-s340-preset-moves-2026-11-07). Whether
+a step turns back the same way, and whether running live view keeps the camera
+in place, is not known.
 
 ## Floodlight light, 0.31.9
 
