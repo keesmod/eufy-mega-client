@@ -440,6 +440,10 @@ test("a step is refused while a command, another camera's primary live, a start 
     f.t.recordings.operations.add(HB);
     await busy();
     f.t.recordings.operations.delete(HB);
+    // The camera's own stream that the session reported stopped holds it, also without a stop request.
+    f.t.lives.set(HB, { channel: 2, handle: { deviceId: 'CAM' }, stopped: true });
+    await busy();
+    f.t.lives.delete(HB);
     // Another camera's live view on the primary session holds it.
     const opening = f.t.startLive('OTHER');
     await turn();
