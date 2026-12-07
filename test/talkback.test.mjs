@@ -908,13 +908,14 @@ test('a T8160 frame travels the real session as one audio frame on the video cha
   }
 });
 
-for (const [model, type, channel] of [
-  ['T8170', 48, 2],
-  ['T8214', 94, 3],
-  ['T8425', 47, 4],
-  ['T8W11C', 10010, 5],
+for (const [model, type, channel, start] of [
+  ['T8170', 48, 2, CommandType.CMD_DOORBELL_SET_PAYLOAD],
+  ['T8214', 94, 3, CommandType.CMD_DOORBELL_SET_PAYLOAD],
+  ['T8425', 47, 4, CommandType.CMD_START_TALKBACK],
+  ['T8W11C', 10010, 5, CommandType.CMD_START_TALKBACK],
+  ['T8W11C', 10008, 5, CommandType.CMD_START_TALKBACK],
 ])
-  test(`a ${model} start and stop through the real session settle on their results`, async () => {
+  test(`a ${model}/${type} start and stop through the real session settle on their results`, async () => {
     const t = new DeviceTransport();
     const device = row(model, type, channel);
     const inventory = discover([homeBase, device]);
@@ -949,6 +950,7 @@ for (const [model, type, channel] of [
     try {
       let waiting = openTalkback(station, camera, new AbortController().signal);
       await turn();
+      assert.equal([...session.messageStates.values()].at(-1).commandType, start);
       answer(0);
       const stream = await waiting;
       assert.ok(stream instanceof Writable);

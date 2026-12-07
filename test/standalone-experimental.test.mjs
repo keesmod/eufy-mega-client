@@ -551,6 +551,15 @@ for (const [model, row, type] of indoorCams)
           status: 'unsupported',
           reason: 'standalone_recordings_unverified',
         });
+        // ha-eufy-cam#431: talkback only under a HomeBase 3, also for the T8W11C.
+        assert.deepEqual(transport.cameraCapabilities(id).talkback, {
+          available: false,
+          status: 'unsupported',
+          reason: 'operation_outside_hardware_scope',
+        });
+        await assert.rejects(transport.startTalkback(id), {
+          code: 'operation_outside_hardware_scope',
+        });
         // A HomeBase camera in the same transport keeps its recordings.
         assert.deepEqual(transport.cameraCapabilities('T8161_FIXTURE').recordings, {
           available: true,

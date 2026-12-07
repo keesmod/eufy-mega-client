@@ -703,7 +703,9 @@ The camera behaves like the [T8419](#indoor-cam-c210-t8419-0316):
   mode stays off.
 - Without the option a standalone T8W11C keeps `standalone_transport_unverified`.
 - Pan and tilt, presets, talkback, settings and the
-  [camera switch](API.md#camera-switch-03111) stay outside this change. The
+  [camera switch](API.md#camera-switch-03111) stay outside this change.
+  Talkback under a HomeBase 3 follows in 0.31.13, see
+  [C220 talkback](#indoor-cam-c220-talkback-03113). The
   vendored camera switch would send the wrapped privacy command for this type,
   and no hardware result exists for it.
 

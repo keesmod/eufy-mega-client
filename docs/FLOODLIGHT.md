@@ -75,7 +75,8 @@ selection, preserved ownership, unknown state, standalone blocking, family
 isolation and event correlation. Synthetic events do not prove physical delivery.
 PTZ, talkback and settings are not enabled. Since 0.31.9 only the T8425 under an
 admitted HomeBase 3 can switch its light on and off, see
-[T8425 light switch](#t8425-light-switch-0319).
+[T8425 light switch](#t8425-light-switch-0319). Since 0.31.13 it also has
+talkback there, see [T8425 talkback](#t8425-talkback-03113).
 
 No physical test, consumer upgrade or publication is performed. The
 [community process](COMMUNITY_VALIDATION.md) records voluntary results per model,
