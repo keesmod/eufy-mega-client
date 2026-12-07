@@ -1790,15 +1790,15 @@ remaining work.
 A T8160 with firmware 3.4.3.0 under a T8030 with firmware 3.8.9.4, with the
 owner at the camera listening. Client 0.31.13-beta.2 started talkback for the
 T8160 the vendored way, locally without a command. In two tests through the
-bridge the camera played nothing, though the frames went out without an
-error. A probe with its own client session then sent spoken audio on the
-camera's live session three ways. Each start and stop got result 0, and the
-HomeBase acknowledged every frame each time. The vendored local start played
-nothing. `CMD_START_TALKBACK` (1005, value 0) and `CMD_DOORBELL_SET_PAYLOAD`
-with START_SPEAK (1001), the route of the T8170 and T8214, both played the
-speech, in a last comparison equally clearly and loudly. Since 0.31.13-beta.4
-the client starts a T8160 with 1005 and stops it with 1006. Its type 19 row is unchanged until the
-bridge path plays audio on hardware too.
+bridge the camera played nothing, though the frames went out without an error. A
+probe with its own client session then sent spoken audio on the camera's live
+session three ways. Each start and stop got result 0, and the HomeBase
+acknowledged every frame each time. The vendored local start played nothing.
+`CMD_START_TALKBACK` (1005, value 0) and `CMD_DOORBELL_SET_PAYLOAD` with
+START_SPEAK (1001), the route of the T8170 and T8214, both played the speech, in
+a last comparison equally clearly and loudly. Since 0.31.13-beta.4 the client
+starts a T8160 with 1005 and stops it with 1006. Its type 19 row is unchanged
+until the bridge path plays audio on hardware too.
 
 ## Floodlight Cam E340 light switch, 0.31.9
 

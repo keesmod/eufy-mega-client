@@ -3,7 +3,7 @@
 ## 0.31.13 - Unreleased
 
 - New `panTiltStep` turns a SoloCam S340 `T8170` on a HomeBase 3 one step left, right, up or down ([ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, not yet confirmed on hardware.
-- New `startTalkback` sends audio to the speaker of a SoloCam S340 `T8170` or eufyCam 3 `T8160` on a HomeBase 3 during its own live view ([ha-eufy-cam#434](https://github.com/keesmod/ha-eufy-cam/issues/434)), experimental, a bench probe played audio on a `T8160`.
+- New `startTalkback` sends audio to the speaker of a SoloCam S340 `T8170` or eufyCam 3 `T8160` on a HomeBase 3 during its own live view ([ha-eufy-cam#434](https://github.com/keesmod/ha-eufy-cam/issues/434)), experimental, a bench probe played audio on a `T8160`, not yet through the bridge.
 - Talkback is also available for the Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and Indoor Cam C220 `T8W11C` on a HomeBase 3 ([ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, not yet confirmed on hardware.
 - A preset move during the camera's own live view now goes through instead of failing with `station_busy`, and so does a step ([ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
 
