@@ -1064,9 +1064,9 @@ A T8410, type 31, takes the vendored default branch, the same payload without
 
 6030 is `CMD_INDOOR_ROTATE`. The session records the nested type, so the
 result arrives as command 6030 on the camera's channel. On the standalone route
-the camera is its own station, so the step goes on its channel 0 and the
-camera answers it itself. Upstream code is the only source for `cmd_type` 1 and
-`zoom` 1. Rotate type 0, a 360° rotation, is never sent.
+the camera is its own station, so the step goes on the camera's own channel and
+the camera answers it itself. Upstream code is the only source for `cmd_type` 1
+and `zoom` 1. Rotate type 0, a 360° rotation, is never sent.
 
 A step follows the session rules of a [preset move](#preset-moves-0303) on the
 primary session of the camera's connection owner, including the camera's own

@@ -294,7 +294,7 @@ step left, right, up or down, for
 vendored type 31 command list registers `DevicePanAndTilt`. Type 31 takes the
 default branch of `Station.panAndTilt`, which sends the camera, as its own
 station, `CMD_DOORBELL_SET_PAYLOAD` with the nested `CMD_INDOOR_ROTATE` and no
-`zoom` field on channel 0, see
+`zoom` field on its own channel, see
 [pan and tilt steps](API.md#pan-and-tilt-steps-03113). This is a software path
 only. No hardware has shown that the camera turns. A T8410 under a HomeBase 3
 and the T8410C have no step.
