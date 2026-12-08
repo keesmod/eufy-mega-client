@@ -118,7 +118,12 @@ export function openSocket(
     async connect() {
       if (socket || owner.signal.aborted) throw new Error('socket-already-consumed');
       socket = encrypted
-        ? tls.connect({ ...options, servername: options.host, rejectUnauthorized: true })
+        ? tls.connect({
+            host: options.host,
+            port: options.port,
+            servername: options.host,
+            rejectUnauthorized: true,
+          })
         : new net.Socket();
       attach();
       if (encrypted) {
