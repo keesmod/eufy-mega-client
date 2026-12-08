@@ -2076,7 +2076,7 @@ export class DeviceTransport extends EventEmitter {
       } finally {
         clearTimeout(timeout);
         // The extra session exists for this stream only. Release its socket.
-        await live.station.dispose();
+        await live.station.dispose().catch(() => {});
       }
     })();
     return live.stop;

@@ -39,6 +39,7 @@ export function allowedRelayHost(raw: string): boolean {
     host.endsWith('.localhost') ||
     host.endsWith('.local') ||
     host.endsWith('.internal') ||
+    host === 'home.arpa' ||
     host.endsWith('.home.arpa')
   )
     return false;

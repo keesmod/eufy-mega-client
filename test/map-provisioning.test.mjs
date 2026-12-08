@@ -86,6 +86,9 @@ for (const [name, change] of Object.entries({
   'home.arpa relay': (r) => {
     r.p2pConfig.tcpRelay.urls = ['tcp4:router.home.arpa:443'];
   },
+  'bare home.arpa relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:home.arpa:443'];
+  },
   'invalid DNS label relay': (r) => {
     r.p2pConfig.tcpRelay.urls = ['tcp4:-bad.example.invalid:443'];
   },
