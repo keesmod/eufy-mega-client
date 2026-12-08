@@ -1796,11 +1796,14 @@ maintainer bench.
 same nested speak commands as the T8170, and the exact T8425/type 47 and
 T8W11C/type 10010 or 10008 there with the vendored `CMD_START_TALKBACK` and
 `CMD_STOP_TALKBACK`. Talkback through the bridge played speech on a T8160 on
-the maintainer bench, see below, and was reported working on a T8170, see
-[reported S340 steps and talkback](#reported-s340-steps-and-talkback-2026-12-07).
-No other of these cameras has a hardware result. The feature table has no
-talkback column, so the type 94, 47, 10008 and 10010 rows list [Camera-431] as
-remaining work. The type 48 row listed [Camera-434] until that report.
+the maintainer bench, see below, was reported working on a T8170, see
+[reported S340 steps and talkback](#reported-s340-steps-and-talkback-2026-12-07),
+and was reported working on a T8214, see
+[reported T8214 talkback](#reported-t8214-talkback-2026-12-08). The T8425 and
+T8W11C have no hardware result yet. The feature table has no talkback column,
+so the type 47, 10008 and 10010 rows list [Camera-431] as remaining work. The
+type 48 row listed [Camera-434] until that report, and the type 94 row listed
+[Camera-431] until the T8214 report.
 
 ### T8160 talkback on the maintainer bench, 2026-12-07
 
@@ -1879,6 +1882,20 @@ reproduced. The type 47 feature cells are unchanged, and the row no longer
 lists [Camera-430] as remaining work.
 
 [430-t8425-t8410]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7524276096
+
+## Reported T8214 talkback, 2026-12-08
+
+On 2026-12-08 the reporter of [Camera-431], posting in
+[ha-eufy-cam#432][432-t8214-talk], reported two-way talk working on a Video
+Doorbell E340 `T8214` (firmware 3.2.7.2) under a HomeBase 3 `T8030` (firmware
+3.8.8.0), running integration 0.8.67-beta.3, bridge 0.8.58-beta.3 and client
+0.31.13-beta.3. After switching the Home Assistant Android app to HTTPS, the
+microphone was allowed and audio went both ways with a slight lag, described as
+very usable. The reporter had not yet tested the `T8425` or `T8W11C`. This is a
+reported result, not independently reproduced. The type 94 feature cells are
+unchanged, and the row no longer lists [Camera-431] as remaining work.
+
+[432-t8214-talk]: https://github.com/keesmod/ha-eufy-cam/issues/432#issuecomment-7531376516
 
 ## Floodlight Cam E340 light switch, 0.31.9
 
@@ -2606,7 +2623,7 @@ battery lifetime claim is made.
 | 90    | T8790 / exact H3 profile                             | X         | U                   | X         | X               | X          | X          | X               | X             | [Integrated-software]                                        | [#39], [#35], [#36], [E2], [E6]                 |
 | 91    | T8213 / H3 only                                      | H         | H                   | H         | H               | H          | H          | H ring          | H             | [H58], [H0], [C0]                                            | [#25], [#26], [#58]                             |
 | 93    | T8203 / standalone inventory only                    | X         | X inventory         | N/A       | B2/U            | B2/U       | B2/U       | B2/U            | B2/U          | [Wired-software], [Catalogue]                                | [#27], [#28], [#36], [#59]                      |
-| 94    | T8214 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [261-report], [381-result]               | [#113], [Camera-431]                            |
+| 94    | T8214 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [261-report], [381-result]               | [#113]                                          |
 | 95    | T8224 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [Catalogue]                              | [#114]                                          |
 | 96    | T8223 / T8224 / actual H3 owner only                 | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [Catalogue]                              | [#115]                                          |
 | 97    | T8215 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [252-report]                             | [252-report], [#143]                            |

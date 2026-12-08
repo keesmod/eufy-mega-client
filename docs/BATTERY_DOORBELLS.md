@@ -330,6 +330,8 @@ talkback during its own live view, for
 vendored type 94 command list registers `DeviceStartTalkback` and
 `DeviceStopTalkback`. Through `isBatteryDoorbellDualE340`,
 `Station.startTalkback` and `stopTalkback` select the nested speak commands of
-the T8170, see [talkback](API.md#talkback-03113). This is a
-software path only. No hardware has shown that the doorbell plays the audio.
+the T8170, see [talkback](API.md#talkback-03113). At 0.31.13-beta.3 this was a
+software path only. On 2026-12-08 the reporter of ha-eufy-cam#431 reported
+two-way talk working on a T8214 over HTTPS in the Home Assistant Android app,
+see the [model matrix](MODEL_MATRIX.md#reported-t8214-talkback-2026-12-08).
 Other battery doorbells have no talkback.
