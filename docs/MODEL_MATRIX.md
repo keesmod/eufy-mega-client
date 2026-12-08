@@ -1777,10 +1777,12 @@ T8425/type 47 under an admitted HomeBase 3 and the exact T8410/type 31 on the
 experimental standalone route have them, see
 [pan and tilt steps](API.md#pan-and-tilt-steps-03113). The T8425 gets the
 payload of the T8170. The T8410 gets the vendored default payload without
-`zoom` and answers on its own session. Neither has a hardware result. The
-feature table has no pan and tilt column, so the type 47 row lists
-[Camera-430] as remaining work. The type 31 rows describe the HomeBase 3 route,
-where a T8410 has no step.
+`zoom` and answers on its own session. At first neither had a hardware result.
+The [reported result](#reported-t8425-and-standalone-t8410-steps-2026-12-08)
+below shows both cameras turning and keeping live video running. The feature
+table has no pan and tilt column, so the type 47 row listed [Camera-430] as
+remaining work until that report. The type 31 rows describe the HomeBase 3
+route, where a T8410 has no step.
 
 ## Talkback, 0.31.13
 
@@ -1861,6 +1863,22 @@ remain untested. These are reported results, not independently reproduced.
 [430-talk]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7490560254
 [430-measured]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7510512905
 [430-beta6]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7520506352
+
+## Reported T8425 and standalone T8410 steps, 2026-12-08
+
+On 2026-12-08 the user who requested T8425 and T8410 steps in
+[ha-eufy-cam#430][430-t8425-t8410] reported that pan and tilt worked on both
+their Floodlight Cam E340 `T8425` under a HomeBase 3 and their standalone
+Indoor Cam 2K Pan & Tilt `T8410`. The reply names no versions, and quotes the
+announcement of integration 0.8.67-beta.5, bridge 0.8.58-beta.5 and client
+0.31.13-beta.5. All four buttons appeared and turned the cameras, live video
+kept running after the controls, and no failure occurred. Firmware, whether
+live view used WebRTC or the JPEG fallback and whether the cameras turn back to
+a default view were not given. This is a reported result, not independently
+reproduced. The type 47 feature cells are unchanged, and the row no longer
+lists [Camera-430] as remaining work.
+
+[430-t8425-t8410]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7524276096
 
 ## Floodlight Cam E340 light switch, 0.31.9
 
@@ -2573,7 +2591,7 @@ battery lifetime claim is made.
 | 44    | T8440 candidate / listed topologies                  | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                            | [#23], [#24], [#57]                             |
 | 45    | T8441 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57]               |
 | 46    | T8442 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57]               |
-| 47    | T8425 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X               | X             | [Floodlight-software], [Catalogue]                           | [#29], [#30], [#60], [Camera-430], [Camera-431] |
+| 47    | T8425 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X               | X             | [Floodlight-software], [Catalogue]                           | [#29], [#30], [#60], [Camera-431]               |
 | 48    | T8170 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56], [Camera-430]               |
 | 49    | T8144 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#105]                                          |
 | 55    | T8530 / exact H3 profile                             | X         | X                   | X         | X               | X          | X          | X               | X             | [Integrated-software]                                        | [#39], [#35], [#36], [E2], [E6]                 |

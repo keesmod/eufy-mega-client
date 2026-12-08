@@ -93,9 +93,11 @@ step left, right, up or down, for
 vendored type 47 command list registers `DevicePanAndTilt`. Through
 `isFloodLightT8425`, `Station.panAndTilt` sends the T8425 the same payload as
 the SoloCam S340 T8170, see
-[pan and tilt steps](API.md#pan-and-tilt-steps-03113). This is a software path
-only. No hardware has shown that the floodlight turns. The standalone route and
-other floodlight models have no step.
+[pan and tilt steps](API.md#pan-and-tilt-steps-03113). At 0.31.13-beta.5 this
+was a software path only. On 2026-12-08 a user reported steps working on a
+T8425, with firmware not given, see the
+[model matrix](MODEL_MATRIX.md#reported-t8425-and-standalone-t8410-steps-2026-12-08).
+The standalone route and other floodlight models have no step.
 
 ## T8425 talkback, 0.31.13
 
