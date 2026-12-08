@@ -67,7 +67,8 @@ export interface CameraCapabilities {
   readonly enable?: CameraMediaCapability;
   /**
    * Since 0.31.13, ha-eufy-cam#430: pan and tilt steps. This client always
-   * sets it. Available only for an admitted T8170 under a HomeBase 3.
+   * sets it. Available only for an admitted T8170 or T8425 under a HomeBase 3,
+   * or a T8410 on the experimental standalone route.
    */
   readonly panTilt?: CameraMediaCapability;
   /**
@@ -91,14 +92,14 @@ export interface PresetMoveResult {
 /** Since 0.31.13, ha-eufy-cam#430: the direction of one pan or tilt step. */
 export type PanTiltDirection = 'left' | 'right' | 'up' | 'down';
 /**
- * Since 0.31.13, ha-eufy-cam#430: a pan or tilt step the HomeBase accepted.
- * Acceptance is not proof that the camera finished moving. See docs/API.md,
- * pan and tilt steps.
+ * Since 0.31.13, ha-eufy-cam#430: a pan or tilt step that the connection
+ * owner, the HomeBase or a standalone camera, accepted. Acceptance is not
+ * proof that the camera finished moving. See docs/API.md, pan and tilt steps.
  */
 export interface PanTiltStepResult {
-  /** The step direction that the HomeBase accepted. */
+  /** The step direction that the connection owner accepted. */
   readonly direction: PanTiltDirection;
-  /** Time from the send to the HomeBase result. */
+  /** Time from the send to the connection owner's result. */
   readonly elapsedMs: number;
 }
 /**

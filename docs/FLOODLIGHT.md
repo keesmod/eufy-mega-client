@@ -76,13 +76,26 @@ isolation and event correlation. Synthetic events do not prove physical delivery
 PTZ, talkback and settings are not enabled. Since 0.31.9 only the T8425 under an
 admitted HomeBase 3 can switch its light on and off, see
 [T8425 light switch](#t8425-light-switch-0319). Since 0.31.13 it also has
-talkback there, see [T8425 talkback](#t8425-talkback-03113).
+talkback there, see [T8425 talkback](#t8425-talkback-03113), and pan and tilt
+steps, see [T8425 pan and tilt steps](#t8425-pan-and-tilt-steps-03113).
 
 No physical test, consumer upgrade or publication is performed. The
 [community process](COMMUNITY_VALIDATION.md) records voluntary results per model,
 firmware, topology and feature. Missing hardware feedback alone does not block
 ordinary upgrades. There is no session-store migration. Keep the preceding
 package, lockfile and private store for rollback.
+
+## T8425 pan and tilt steps, 0.31.13
+
+Since 0.31.13 the exact T8425/type 47 under an admitted HomeBase 3 turns one
+step left, right, up or down, for
+[ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430). The
+vendored type 47 command list registers `DevicePanAndTilt`. Through
+`isFloodLightT8425`, `Station.panAndTilt` sends the T8425 the same payload as
+the SoloCam S340 T8170, see
+[pan and tilt steps](API.md#pan-and-tilt-steps-03113). This is a software path
+only. No hardware has shown that the floodlight turns. The standalone route and
+other floodlight models have no step.
 
 ## T8425 talkback, 0.31.13
 

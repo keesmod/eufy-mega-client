@@ -301,10 +301,11 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     return (await this.deviceTransport()).moveToPreset(cameraId, preset, signal);
   }
   /**
-   * ha-eufy-cam#430: turns an admitted T8170 under a HomeBase 3 one step
-   * `left`, `right`, `up` or `down`. Resolves when the HomeBase accepts the
-   * step, not when the camera stops. Never retried. See docs/API.md, pan and
-   * tilt steps. Since 0.31.13.
+   * ha-eufy-cam#430: turns an admitted T8170 or T8425 under a HomeBase 3, or a
+   * T8410 on the experimental standalone route, one step `left`, `right`, `up`
+   * or `down`. Resolves when the connection owner accepts the step, not when
+   * the camera stops. Never retried. See docs/API.md, pan and tilt steps.
+   * Since 0.31.13.
    */
   async panTiltStep(
     cameraId: string,

@@ -1025,48 +1025,65 @@ recordings.
 `right`, `up` or `down`, for
 [ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430). The result
 is a `PanTiltStepResult` with `direction` and `elapsedMs`, the time from the
-send to the HomeBase result.
+send to the result of the camera's connection owner.
 
-Only the exact SoloCam S340 `T8170`, type 48, under a HomeBase 3 has this
-operation, with the owner admission of [preset moves](#preset-moves-0303). The
-`panTilt` field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
-Other pan/tilt models, the standalone route, 360° rotation, continuous
-movement, the step size, the current position and move completion are not
-provided. A user reported steps working on a `T8170`, see the
+Only these exact profiles have the operation, each on one route. The `panTilt`
+field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
+
+| Route                                          | Models and types       | Admission                                                                      |
+| ---------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------ |
+| HomeBase 3                                     | `T8170`/48, `T8425`/47 | The owner admission of [preset moves](#preset-moves-0303)                      |
+| [Standalone](#experimental-standalone-cameras) | `T8410`/31             | The camera on the experimental standalone route, with `experimentalStandalone` |
+
+A `T8410` under a HomeBase 3, a HomeBase 3 profile on the standalone route and
+every other pan/tilt model are refused with `operation_outside_hardware_scope`.
+360° rotation, continuous movement, the step size, the current position and
+move completion are not provided. A user reported steps working on a `T8170`,
+see the
 [model matrix](MODEL_MATRIX.md#reported-s340-steps-and-talkback-2026-12-07).
+The `T8425` and the standalone `T8410` have no hardware result.
 
 The command is the unchanged vendored `Station.panAndTilt` from
 bropat/eufy-security-client 4.1.1-1, commit
 `d75e7996d4cbce3839a6075bed95b752ccc3ee43`, under the MIT license in
-[NOTICE.md](../NOTICE.md), with its default command value. For a T8170 it sends
-one `CMD_DOORBELL_SET_PAYLOAD` (1700) on the camera's channel with this payload,
-with `rotate_type` 1 for left, 2 for right, 3 for up and 4 for down:
+[NOTICE.md](../NOTICE.md), with its default command value. It sends one
+`CMD_DOORBELL_SET_PAYLOAD` (1700) on the camera's channel, with `rotate_type` 1
+for left, 2 for right, 3 for up and 4 for down. For a T8170 and, through
+`isFloodLightT8425`, a T8425 the payload is:
 
 ```text
 {"commandType":6030,"data":{"cmd_type":1,"rotate_type":1,"zoom":1}}
 ```
 
-6030 is `CMD_INDOOR_ROTATE`. The session records the nested type, so the
-HomeBase result arrives as command 6030 on the camera's channel. Upstream code
-is the only source for `cmd_type` 1 and `zoom` 1. Rotate type 0, a 360°
-rotation, is never sent.
+A T8410, type 31, takes the vendored default branch, the same payload without
+`zoom`:
 
-A step follows the session rules of a [preset move](#preset-moves-0303),
-including the camera's own live view: it goes on the primary session next to
-that stream, and every other holder of the session refuses it with
-`station_busy`. Another step or move for the same HomeBase is such a holder, so
-steps never queue behind each other.
+```text
+{"commandType":6030,"data":{"cmd_type":1,"rotate_type":1}}
+```
+
+6030 is `CMD_INDOOR_ROTATE`. The session records the nested type, so the
+result arrives as command 6030 on the camera's channel. On the standalone route
+the camera is its own station, so the step goes on the camera's own channel and
+the camera answers it itself. Upstream code is the only source for `cmd_type` 1
+and `zoom` 1. Rotate type 0, a 360° rotation, is never sent.
+
+A step follows the session rules of a [preset move](#preset-moves-0303) on the
+primary session of the camera's connection owner, including the camera's own
+live view: it goes on the primary session next to that stream, and every other
+holder of the session refuses it with `station_busy`. Another step or move for
+the same owner is such a holder, so steps never queue behind each other.
 
 | Code                                                    | Phase           | Meaning                                                             |
 | ------------------------------------------------------- | --------------- | ------------------------------------------------------------------- |
-| `operation_outside_hardware_scope`                      | Before the send | The camera is not admitted for pan and tilt steps.                  |
+| `operation_outside_hardware_scope`                      | Before the send | The camera is not admitted for pan and tilt steps on its route.     |
 | `unknown_camera`, `unknown_station` or a stored failure | Before the send | As for other camera operations.                                     |
 | `invalid_pan_tilt_direction`                            | Before the send | `direction` is not `left`, `right`, `up` or `down`.                 |
 | `station_busy`                                          | Before the send | Another operation holds the primary session.                        |
 | `connection_busy` or another connection error           | Before the send | Another caller is opening the session, or the connection failed.    |
 | `cancelled`                                             | Before the send | The signal was aborted before the send.                             |
 | `pan_tilt_step_failed`                                  | Before the send | The protocol layer refused the command. Nothing was sent.           |
-| `pan_tilt_step_rejected`                                | After the send  | The HomeBase answered with the non-zero code in `remoteCode`.       |
+| `pan_tilt_step_rejected`                                | After the send  | The owner answered with the non-zero code in `remoteCode`.          |
 | `pan_tilt_step_unconfirmed`                             | After the send  | No acceptance arrived. The camera may still have turned or turn on. |
 
 `pan_tilt_step_unconfirmed` carries `remoteCode` -133 or -134 when the session
@@ -1078,8 +1095,8 @@ still send it again, with the same re-sends as a preset move, up to 10 more
 copies of one call. Unlike a preset, a step is relative, so each copy can turn
 the camera one more step in the same direction.
 
-A result means that the HomeBase accepted the step. It never means that the
-camera finished turning. A user reported that the camera turns back to its
+A result means that the connection owner accepted the step. It never means
+that the camera finished turning. A user reported that the camera turns back to its
 default view by itself some seconds after a preset move, see the
 [model matrix](MODEL_MATRIX.md#reported-s340-preset-moves-2026-11-07). Whether
 a step turns back the same way, and whether running live view keeps the camera

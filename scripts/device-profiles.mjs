@@ -42,10 +42,14 @@ export async function renderDeviceProfiles(text) {
       ]),
     ...Object.entries(deviceProfiles)
       .filter(([, profile]) => profile.panTilt)
-      .flatMap(([model]) => [
+      .flatMap(([model, profile]) => [
         '',
-        `${model} also offers experimental pan and tilt steps, only with the H3 media owner`,
-        'admission above. See [API.md](API.md#pan-and-tilt-steps-03113).',
+        profile.panTilt === 'h3'
+          ? `${model} also offers experimental pan and tilt steps, only with the H3 media owner`
+          : `${model} also offers experimental pan and tilt steps, only on the experimental`,
+        profile.panTilt === 'h3'
+          ? 'admission above. See [API.md](API.md#pan-and-tilt-steps-03113).'
+          : 'standalone route. See [API.md](API.md#pan-and-tilt-steps-03113).',
       ]),
     ...Object.entries(deviceProfiles)
       .filter(([, profile]) => profile.talkback)

@@ -49,7 +49,10 @@ records decisions and working rules, not a second backlog.
   E340 `T8425` and Indoor Cam C220 `T8W11C` behind an admitted HomeBase 3
   through [ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431).
   Talkback for other models, without live view and two-way audio settings
-  remain outside.
+  remain outside. On 2026-12-08 the owner took up a request in
+  [ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430) to add
+  the pan and tilt steps for the exact `T8425` behind an admitted HomeBase 3
+  and the exact `T8410` on the experimental standalone route.
 - On 2026-11-19 the owner accepted the HomeBase 3 accessories of
   [ha-eufy-cam#275](https://github.com/keesmod/ha-eufy-cam/issues/275) in
   their own categories, never as camera or station: the Entry Sensor T8900 and
