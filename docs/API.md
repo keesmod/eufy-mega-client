@@ -1038,10 +1038,11 @@ field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
 A `T8410` under a HomeBase 3, a HomeBase 3 profile on the standalone route and
 every other pan/tilt model are refused with `operation_outside_hardware_scope`.
 360° rotation, continuous movement, the step size, the current position and
-move completion are not provided. A user reported steps working on a `T8170`,
+move completion are not provided. Users reported steps working on a `T8170`,
 see the
-[model matrix](MODEL_MATRIX.md#reported-s340-steps-and-talkback-2026-12-07).
-The `T8425` and the standalone `T8410` have no hardware result.
+[model matrix](MODEL_MATRIX.md#reported-s340-steps-and-talkback-2026-12-07),
+and on a `T8425` and a standalone `T8410`, see
+[reported T8425 and standalone T8410 steps](MODEL_MATRIX.md#reported-t8425-and-standalone-t8410-steps-2026-12-08).
 
 The command is the unchanged vendored `Station.panAndTilt` from
 bropat/eufy-security-client 4.1.1-1, commit
