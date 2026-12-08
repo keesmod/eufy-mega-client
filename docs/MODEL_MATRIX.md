@@ -1849,9 +1849,18 @@ video did not start in that browser, so a step and the camera's sound during
 WebRTC live view remain untested. These are reported results, not
 independently reproduced.
 
+In a [fourth report][430-beta6] on 2026-12-08 the reporter ran integration
+0.8.67-beta.6 and bridge 0.8.58-beta.6 with client 0.31.13-beta.5 in the same
+headless Chromium. One Pan right step during the JPEG fallback turned the
+camera, and it stayed there for 50 seconds, until the live view ended after
+120 seconds. The camera then turned back to its default view. WebRTC live video
+again did not start, so a step and the camera's sound during WebRTC live view
+remain untested. These are reported results, not independently reproduced.
+
 [430-steps]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7490079059
 [430-talk]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7490560254
 [430-measured]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7510512905
+[430-beta6]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7520506352
 
 ## Floodlight Cam E340 light switch, 0.31.9
 
