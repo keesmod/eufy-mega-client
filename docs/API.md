@@ -1128,8 +1128,10 @@ standalone route and talkback without live view are not provided. Talkback
 through the bridge played speech on hardware for a `T8160` with 0.31.13-beta.4,
 see the [model matrix](MODEL_MATRIX.md#t8160-talkback-on-the-maintainer-bench-2026-12-07).
 A user reported talkback from the companion card working on a `T8170`, see the
-[model matrix](MODEL_MATRIX.md#reported-s340-steps-and-talkback-2026-12-07).
-No other model has a hardware result yet.
+[model matrix](MODEL_MATRIX.md#reported-s340-steps-and-talkback-2026-12-07),
+and another reported two-way talk working on a `T8214`, see
+[reported T8214 talkback](MODEL_MATRIX.md#reported-t8214-talkback-2026-12-08).
+The `T8425` and `T8W11C` have no hardware result yet.
 
 Talkback needs the camera's own running live stream. The vendored station
 refuses it otherwise, and so does the client, with `live_not_running`. It runs
