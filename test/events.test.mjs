@@ -766,3 +766,25 @@ test('EventTransport routes before filtering and reports unrouted pushes without
   assert.deepEqual(faults, []);
   return transport.close();
 });
+
+test('PushClient caps persistentIds at 2048 and tolerates DataMessageStanza without appData', async () => {
+  const { PushClient } = await import('../dist/vendor/push/client.js');
+  const { MessageTag } = await import('../dist/vendor/push/models.js');
+  const client = await PushClient.init({ androidId: '1', securityToken: '2' });
+  const received = [];
+  client.on('message', (msg) => received.push(msg));
+  for (let i = 0; i < 2060; i++) {
+    client.handleParsedMessage({
+      tag: MessageTag.DataMessageStanza,
+      object: { persistentId: `p-${i}`, appData: [] },
+    });
+  }
+  assert.equal(client.getPersistentIds().length, 2048);
+  assert.equal(client.getPersistentIds()[0], 'p-12');
+  assert.equal(client.getPersistentIds().at(-1), 'p-2059');
+  client.handleParsedMessage({
+    tag: MessageTag.DataMessageStanza,
+    object: { persistentId: 'no-app-data' },
+  });
+  assert.deepEqual(received.at(-1).payload, {});
+});

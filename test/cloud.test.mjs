@@ -360,3 +360,86 @@ for (const [model, type] of [
     }
   });
 }
+
+test('non-JSON HTTP error page classifies as http_error and records diagnostics', async () => {
+  const f = fixture();
+  const c = new EufyMegaClient(f.options);
+  try {
+    await c.connect();
+    const baseFetch = f.options.fetch;
+    const cloud = new MegaCloud({
+      ...f.options,
+      fetch: async (url, init) => {
+        if (String(url).endsWith('/app/house/get_devs_list')) {
+          return new Response('<html>502 Bad Gateway</html>', {
+            status: 502,
+            headers: { 'content-type': 'text/html' },
+          });
+        }
+        return baseFetch(url, init);
+      },
+    });
+    await cloud.connect();
+    await assert.rejects(cloud.call('security', '/app/house/get_devs_list', {}), {
+      code: 'http_error',
+      remoteCode: 502,
+    });
+    const last = f.diagnostics.at(-1);
+    assert.equal(last.path, '/app/house/get_devs_list');
+    assert.equal(last.status, 502);
+    assert.equal(last.code, undefined);
+    cloud.close();
+  } finally {
+    await c.close();
+  }
+});
+
+test('concurrent cold calls coalesce key exchange into one request', async () => {
+  const f = fixture();
+  const cloud = new MegaCloud({ ...f.options, minRequestIntervalMs: 0 });
+  try {
+    await cloud.connect();
+    // Clear cached identities to simulate a cold cache before concurrent signed calls.
+    const saved = f.session();
+    saved.identities = {};
+    const second = new MegaCloud({ ...f.options, minRequestIntervalMs: 0 });
+    try {
+      await second.connect();
+      const before = f.calls.filter((x) => x.path === '/openapi/oauth/key/exchange').length;
+      await Promise.all([
+        second.call('security', '/app/house/get_devs_list', {}),
+        second.call('security', '/app/house/get_devs_list', {}),
+      ]);
+      const after = f.calls.filter((x) => x.path === '/openapi/oauth/key/exchange').length;
+      assert.equal(after - before, 1);
+    } finally {
+      second.close();
+    }
+  } finally {
+    cloud.close();
+  }
+});
+
+test('a failed session persist does not poison a later flush during shutdown', async () => {
+  const f = fixture();
+  let failNext = false;
+  const store = {
+    load: () => f.options.sessionStore.load(),
+    save: async (session) => {
+      if (failNext) {
+        failNext = false;
+        throw new Error('disk full');
+      }
+      return f.options.sessionStore.save(session);
+    },
+  };
+  const cloud = new MegaCloud({ ...f.options, sessionStore: store });
+  try {
+    await cloud.connect();
+    failNext = true;
+    await assert.rejects(cloud.saveEventSession({ persistentIds: ['p1'] }), /disk full/);
+    await cloud.flush();
+  } finally {
+    cloud.close();
+  }
+});

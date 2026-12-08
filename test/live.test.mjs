@@ -323,3 +323,23 @@ test('live metadata reflects audio discovered after video startup', async () => 
     await f.t.close();
   }
 });
+
+test('stopLive finishes and emits live-stop when stopLivestream throws on an already-closed station', async () => {
+  const f = fixture();
+  const events = [];
+  f.t.on('live-stop', (e) => events.push(e));
+  try {
+    const stream = await f.t.startLive('CAM');
+    f.station.close = async () => {};
+    f.station.stopLivestream = () => {
+      throw new Error('already closed');
+    };
+    const result = await stream.stop();
+    assert.deepEqual(result, { confirmed: false, reason: 'connection_lost' });
+    assert.deepEqual(await stream.ended, { confirmed: false, reason: 'connection_lost' });
+    assert.equal(f.t.lives.size, 0);
+    assert.deepEqual(events, [{ deviceId: 'CAM', confirmed: false, reason: 'connection_lost' }]);
+  } finally {
+    await f.t.close();
+  }
+});

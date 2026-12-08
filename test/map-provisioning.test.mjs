@@ -62,6 +62,21 @@ for (const [name, change] of Object.entries({
   'invalid relay': (r) => {
     r.p2pConfig.tcpRelay.urls = ['http://PRIVATE-TOKEN@relay.invalid'];
   },
+  'loopback relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:127.0.0.1:443'];
+  },
+  'localhost relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:localhost:443'];
+  },
+  'private RFC1918 relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:192.168.1.10:443'];
+  },
+  'link-local metadata relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:169.254.169.254:80'];
+  },
+  'octal/decimal loopback relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:2130706433:443'];
+  },
   'missing ICE': (r) => {
     delete r.p2pConfig.ices;
   },
