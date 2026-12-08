@@ -1766,8 +1766,21 @@ version a preset move or a step during the camera's own live view goes on the
 primary session next to that stream instead of failing with `station_busy`.
 No hardware has shown that path yet. The feature table has no pan and tilt
 column, so the type 48 row lists [Camera-430] as remaining work until a step
-during live view is reported. 360°
-rotation, other pan/tilt models and the standalone route have no step.
+during live view is reported. 360° rotation has no step. Other pan/tilt models
+have none, apart from the T8425 and the standalone T8410 below.
+
+## T8425 and standalone T8410 pan and tilt steps, 0.31.13
+
+On 2026-12-08 a user asked in [Camera-430] for the same steps on a Floodlight
+Cam E340 `T8425` and an Indoor Cam Pan & Tilt `T8410`. Since 0.31.13 the exact
+T8425/type 47 under an admitted HomeBase 3 and the exact T8410/type 31 on the
+experimental standalone route have them, see
+[pan and tilt steps](API.md#pan-and-tilt-steps-03113). The T8425 gets the
+payload of the T8170. The T8410 gets the vendored default payload without
+`zoom` and answers on its own session. Neither has a hardware result. The
+feature table has no pan and tilt column, so the type 47 row lists
+[Camera-430] as remaining work. The type 31 rows describe the HomeBase 3 route,
+where a T8410 has no step.
 
 ## Talkback, 0.31.13
 
@@ -2539,7 +2552,7 @@ battery lifetime claim is made.
 | 44    | T8440 candidate / listed topologies                  | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                            | [#23], [#24], [#57]                             |
 | 45    | T8441 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57]               |
 | 46    | T8442 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57]               |
-| 47    | T8425 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X               | X             | [Floodlight-software], [Catalogue]                           | [#29], [#30], [#60], [Camera-431]               |
+| 47    | T8425 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X               | X             | [Floodlight-software], [Catalogue]                           | [#29], [#30], [#60], [Camera-430], [Camera-431] |
 | 48    | T8170 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56], [Camera-430]               |
 | 49    | T8144 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#105]                                          |
 | 55    | T8530 / exact H3 profile                             | X         | X                   | X         | X               | X          | X          | X               | X             | [Integrated-software]                                        | [#39], [#35], [#36], [E2], [E6]                 |

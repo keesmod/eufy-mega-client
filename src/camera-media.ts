@@ -27,11 +27,15 @@ export function hasCameraPresets(camera: WireDevice | undefined, owner?: WireDev
   );
 }
 
-/** ha-eufy-cam#430: an exact pan and tilt profile under the same HomeBase 3 owner admission. */
+/**
+ * ha-eufy-cam#430: an exact pan and tilt profile for the HomeBase 3 route,
+ * under the same HomeBase 3 owner admission. The standalone route is decided
+ * by the device transport, which knows the camera's actual route.
+ */
 export function hasCameraPanTilt(camera: WireDevice | undefined, owner?: WireDevice): boolean {
   return (
     camera !== undefined &&
-    exactDeviceProfile(camera)?.panTilt === true &&
+    exactDeviceProfile(camera)?.panTilt === 'h3' &&
     admittedH3Owner(camera, owner)
   );
 }

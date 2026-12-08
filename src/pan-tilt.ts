@@ -19,10 +19,10 @@ export function isPanTiltDirection(value: unknown): value is PanTiltDirection {
 }
 
 /**
- * ha-eufy-cam#430: one pan or tilt step and its HomeBase result. Resolves with
- * the time from the send to that result. A result is acceptance by the
- * HomeBase, never proof that the camera finished moving. Sends once and never
- * retries.
+ * ha-eufy-cam#430: one pan or tilt step and the result of its connection
+ * owner, a HomeBase 3 or the standalone camera itself. Resolves with the time
+ * from the send to that result. A result is acceptance, never proof that the
+ * camera finished moving. Sends once and never retries.
  */
 export function stepPanTilt(
   station: Station,

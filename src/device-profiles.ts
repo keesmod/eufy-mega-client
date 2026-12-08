@@ -31,8 +31,9 @@ export interface DeviceProfile {
   readonly standaloneEvents?: true;
   // ha-eufy-cam#229: moves to a saved preset, only under an admitted HomeBase 3.
   readonly presets?: true;
-  // ha-eufy-cam#430: pan and tilt steps, only under an admitted HomeBase 3.
-  readonly panTilt?: true;
+  // ha-eufy-cam#430: pan and tilt steps, only on this route: under an admitted HomeBase 3 or
+  // on the experimental standalone route.
+  readonly panTilt?: 'h3' | 'standalone';
   // ha-eufy-cam#434: talkback during the camera's own live view, only under an admitted HomeBase 3.
   readonly talkback?: true;
   // ha-eufy-cam#434: talkback starts and stops with CMD_START_TALKBACK and CMD_STOP_TALKBACK,
@@ -98,6 +99,8 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
     experimentalStandalone: true,
     // ha-eufy-cam#396: the camera switch on the standalone route only.
     enable: 'standalone',
+    // ha-eufy-cam#430: pan and tilt steps on the standalone route only.
+    panTilt: 'standalone',
   }),
   // ha-eufy-cam#149, 2026-10-12: public evidence of T8410C/type 31 under a HomeBase 3.
   // ha-eufy-cam#168: standalone T8410C behind experimentalStandalone. H3 media is unchanged.
@@ -207,7 +210,7 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8170: Object.freeze({
     ...camera(48, 'solo', 'h3-or-standalone', h3Media),
     presets: true,
-    panTilt: true,
+    panTilt: 'h3',
     // ha-eufy-cam#434: talkback under an admitted HomeBase 3.
     talkback: true,
   }),
@@ -230,11 +233,13 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   // ha-eufy-cam#360: the light switch for the exact T8425 under an admitted HomeBase 3.
   // ha-eufy-cam#396: and the camera switch there.
   // ha-eufy-cam#431: and talkback there.
+  // ha-eufy-cam#430: and pan and tilt steps there.
   T8425: Object.freeze({
     ...camera(47, 'floodlight', 'h3-or-standalone', h3Media),
     light: true,
     enable: 'h3',
     talkback: true,
+    panTilt: 'h3',
   }),
   T8426: camera(87, 'floodlight', 'h3-or-standalone', h3Media),
   // ha-eufy-cam#129: a T8424 stays its own station when HomeBase 3 stores its video.

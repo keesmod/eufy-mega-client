@@ -286,6 +286,19 @@ own. These are reported results, not independently reproduced. Recordings stay
 unavailable, as recorded in the
 [model matrix](MODEL_MATRIX.md#reported-standalone-recording-probe-results-2026-10-23).
 
+### Standalone T8410 pan and tilt steps, 0.31.13
+
+Since 0.31.13 a T8410/type 31 on the experimental standalone route turns one
+step left, right, up or down, for
+[ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430). The
+vendored type 31 command list registers `DevicePanAndTilt`. Type 31 takes the
+default branch of `Station.panAndTilt`, which sends the camera, as its own
+station, `CMD_DOORBELL_SET_PAYLOAD` with the nested `CMD_INDOOR_ROTATE` and no
+`zoom` field on channel 0, see
+[pan and tilt steps](API.md#pan-and-tilt-steps-03113). This is a software path
+only. No hardware has shown that the camera turns. A T8410 under a HomeBase 3
+and the T8410C have no step.
+
 ## Indoor Cam Pan&Tilt 2K T8410C, 0.29.2
 
 The [2026-10-09 report on ha-eufy-cam#149][149-report] lists two cameras with

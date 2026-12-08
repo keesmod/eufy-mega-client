@@ -604,7 +604,14 @@ export class DeviceTransport extends EventEmitter {
    */
   private enableRoute(id: string): EnableRoute | undefined {
     const raw = this.raw.get(id);
-    const route = raw && exactDeviceProfile(raw)?.enable;
+    return this.onRoute(id, raw && exactDeviceProfile(raw)?.enable);
+  }
+  /**
+   * ha-eufy-cam#396, #430: a profile's command route, when the camera is on
+   * it: the experimental standalone route, or a connection owner of its own
+   * HomeBase.
+   */
+  private onRoute<R extends 'h3' | 'standalone'>(id: string, route: R | undefined): R | undefined {
     if (!route) return undefined;
     return (route === 'standalone') === this.standalone.has(id) ? route : undefined;
   }
@@ -833,11 +840,19 @@ export class DeviceTransport extends EventEmitter {
       throw new EufyError('operation_outside_hardware_scope');
     return camera;
   }
-  /** ha-eufy-cam#430: an admitted T8170 under a HomeBase 3. Never the standalone route. */
+  /**
+   * ha-eufy-cam#430: a pan and tilt profile on its own route: an admitted
+   * T8170 or T8425 under a HomeBase 3, or a T8410 on the experimental
+   * standalone route.
+   */
   private panTiltCamera(id: string): ProtocolDevice {
     const camera = this.camera(id);
     const raw = this.raw.get(id);
-    if (this.standalone.has(id) || !hasCameraPanTilt(raw, this.raw.get(this.ownerOf(raw) ?? '')))
+    const route = this.onRoute(id, raw && exactDeviceProfile(raw)?.panTilt);
+    if (
+      route === undefined ||
+      (route === 'h3' && !hasCameraPanTilt(raw, this.raw.get(this.ownerOf(raw) ?? '')))
+    )
       throw new EufyError('operation_outside_hardware_scope');
     return camera;
   }
@@ -2360,8 +2375,9 @@ export class DeviceTransport extends EventEmitter {
     return { preset, elapsedMs };
   }
   /**
-   * ha-eufy-cam#430: one pan or tilt step on the primary session, under the
-   * same rules as a preset move. Never retried.
+   * ha-eufy-cam#430: one pan or tilt step on the primary session of the
+   * camera's connection owner, under the same rules as a preset move. Never
+   * retried.
    */
   async panTiltStep(
     id: string,
@@ -2380,8 +2396,9 @@ export class DeviceTransport extends EventEmitter {
     return { direction, elapsedMs };
   }
   /**
-   * ha-eufy-cam#229, #430: one camera command on the primary session, refused
-   * rather than queued while the HomeBase is busy. A station command, a live
+   * ha-eufy-cam#229, #430: one camera command on the primary session of the
+   * camera's connection owner, refused rather than queued while that owner is
+   * busy. A station command, a live
    * start or a recording operation always holds the session. A live stream on
    * it holds the session unless it is this camera's own running stream, which
    * the command joins as the Eufy app does. A stream that is stopping holds

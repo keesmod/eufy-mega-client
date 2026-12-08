@@ -42,9 +42,14 @@ test('ha-eufy-cam#229: only T8170 offers preset moves', () => {
   assert.equal(Object.isFrozen(deviceProfiles.T8170), true);
 });
 
-test('ha-eufy-cam#430: only T8170 offers pan and tilt steps', () => {
+test('ha-eufy-cam#430: only T8170, T8425 and T8410 offer pan and tilt steps, each on one route', () => {
+  const routes = { T8170: 'h3', T8425: 'h3', T8410: 'standalone' };
   for (const [model, profile] of Object.entries(deviceProfiles))
-    assert.equal(profile.panTilt, model === 'T8170' ? true : undefined, model);
+    assert.equal(profile.panTilt, routes[model], model);
+  for (const model of Object.keys(routes))
+    assert.equal(Object.isFrozen(deviceProfiles[model]), true, model);
+  // The standalone route needs the standalone opt-in of the same profile.
+  assert.equal(deviceProfiles.T8410.experimentalStandalone, true);
 });
 
 test('ha-eufy-cam#434 and #431: only T8170, T8160, T8214, T8425 and T8W11C offer talkback', () => {
@@ -753,10 +758,12 @@ test('T8410C has the T8410 H3 policy and its experimental standalone flag', () =
   // T8410 carries the experimentalStandalone flag since 0.29.1 (ha-eufy-cam#152), T8410C since
   // 0.30.0 (ha-eufy-cam#168). The rest of both profiles is the same H3 policy.
   for (const model of ['T8410', 'T8410C']) {
-    const { experimentalStandalone, enable, ...h3 } = deviceProfiles[model];
+    const { experimentalStandalone, enable, panTilt, ...h3 } = deviceProfiles[model];
     assert.equal(experimentalStandalone, true, model);
-    // ha-eufy-cam#396: only the T8410 has the camera switch.
+    // ha-eufy-cam#396 and #430: only the T8410 has the camera switch and pan and tilt steps,
+    // both on the standalone route.
     assert.equal(enable, model === 'T8410' ? 'standalone' : undefined, model);
+    assert.equal(panTilt, model === 'T8410' ? 'standalone' : undefined, model);
     assert.equal(Object.isFrozen(deviceProfiles[model]), true, model);
     assert.deepEqual({ ...h3, features: { ...h3.features } }, { ...indoor, features: h3Policy });
   }

@@ -8,14 +8,21 @@ import { stepPanTilt, isPanTiltDirection, panTiltDirections } from '../dist/pan-
 import { hasCameraPanTilt } from '../dist/camera-media.js';
 import { DeviceTransport } from '../dist/device-transport.js';
 import { discover } from '../dist/discovery.js';
-import { Station, SoloCamera, CommandName } from '../dist/vendor/http/index.js';
+import {
+  Station,
+  SoloCamera,
+  FloodlightCamera,
+  IndoorCamera,
+  CommandName,
+} from '../dist/vendor/http/index.js';
 import { CommandType, P2PDataType, PanTiltDirection } from '../dist/vendor/p2p/types.js';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
 
-// ha-eufy-cam#430: pan and tilt steps for the exact T8170 under a HomeBase 3.
-// Fake stations establish the client's ownership rules only. Whether a
-// HomeBase 3 answers a step for a T8170, and how far one step turns it, is not
-// known from hardware. All rows, DIDs and addresses are synthetic.
+// ha-eufy-cam#430: pan and tilt steps for the exact T8170 and T8425 under a
+// HomeBase 3, and the exact T8410 on the experimental standalone route. Fake
+// stations establish the client's ownership rules only. A user reported steps
+// on a T8170. Whether a T8425 or a standalone T8410 answers a step is not known
+// from hardware. All rows, DIDs and addresses are synthetic.
 const ROTATE = CommandType.CMD_INDOOR_ROTATE;
 const WIRE = { left: 1, right: 2, up: 3, down: 4 };
 const settled = (promise) =>
@@ -208,7 +215,7 @@ test("the step's default bound is 40 seconds, after the session's 30-second resu
   released(f, s);
 });
 
-test('pan and tilt admission needs the exact T8170 under an admitted HomeBase 3', () => {
+test('pan and tilt admission needs the exact T8170 or T8425 under an admitted HomeBase 3', () => {
   const homeBase = (extra = {}) => ({
     device_sn: 'T8030_OWNER',
     device_model: 'T8030',
@@ -223,13 +230,21 @@ test('pan and tilt admission needs the exact T8170 under an admitted HomeBase 3'
     device_type: 48,
     ...extra,
   });
+  const t8425 = (extra = {}) => s340({ device_model: 'T8425', device_type: 47, ...extra });
   assert.equal(hasCameraPanTilt(s340(), homeBase()), true);
   assert.equal(hasCameraPanTilt(s340(), homeBase({ main_sw_version: '3.8.9.4' })), true);
+  assert.equal(hasCameraPanTilt(t8425(), homeBase()), true);
+  assert.equal(hasCameraPanTilt(t8425(), homeBase({ main_sw_version: '2.0.9.6' })), false);
+  assert.equal(hasCameraPanTilt(t8425({ parent_sn: 'T8030_OTHER' }), homeBase()), false);
+  assert.equal(hasCameraPanTilt(t8425({ device_type: 87 }), homeBase()), false);
   for (const [camera, parent] of [
     // Other pan and tilt models and types.
     [s340({ device_model: 'T8171', device_type: 88 }), homeBase()],
     [s340({ device_model: 'T8173', device_type: 98 }), homeBase()],
-    [s340({ device_model: 'T8425', device_type: 47 }), homeBase()],
+    [s340({ device_model: 'T8426', device_type: 87 }), homeBase()],
+    [s340({ device_model: 'T8410C', device_type: 31 }), homeBase()],
+    [s340({ device_model: 'T8W11C', device_type: 10010 }), homeBase()],
+    // The standalone profile is refused under a HomeBase 3.
     [s340({ device_model: 'T8410', device_type: 31 }), homeBase()],
     [s340({ device_type: 88 }), homeBase()],
     [s340({ device_type: '48' }), homeBase()],
@@ -323,6 +338,7 @@ function fakeStation(serial, connected = false) {
   });
   return station;
 }
+/** A camera under a HomeBase 3, or with `standalone` its own connection owner. */
 function transport({
   options,
   model = 'T8170',
@@ -330,48 +346,53 @@ function transport({
   firmware = '3.8.9.4',
   parent = HB,
   connected = true,
+  standalone = false,
 } = {}) {
   const t = new DeviceTransport(options);
-  const primary = fakeStation(HB, connected);
+  const stationId = standalone ? 'CAM' : HB;
+  const primary = fakeStation(stationId, connected);
   const extras = [];
-  t.createExtraStation = async (stationId) => {
-    const station = fakeStation(stationId);
+  t.createExtraStation = async (id) => {
+    const station = fakeStation(id);
     extras.push(station);
     return station;
   };
-  t.stations.set(HB, primary);
-  if (connected) t.encryption.set(HB, 'lan-derived');
-  t.raw.set(HB, {
-    device_sn: HB,
-    parent_sn: '',
-    device_model: 'T8030',
-    device_type: 18,
-    main_sw_version: firmware,
-  });
+  t.stations.set(stationId, primary);
+  if (connected) t.encryption.set(stationId, 'lan-derived');
+  if (!standalone)
+    t.raw.set(HB, {
+      device_sn: HB,
+      parent_sn: '',
+      device_model: 'T8030',
+      device_type: 18,
+      main_sw_version: firmware,
+    });
   const add = (id, channel, cameraModel = model, cameraType = type) => {
     t.raw.set(id, {
       device_sn: id,
-      parent_sn: parent,
+      parent_sn: standalone ? '' : parent,
       device_model: cameraModel,
       device_type: cameraType,
     });
     t.cameras.set(id, {
       getModel: () => cameraModel,
       getSerial: () => id,
-      getStationSerial: () => HB,
+      getStationSerial: () => stationId,
       getChannel: () => channel,
       destroy() {},
       removeAllListeners() {},
     });
   };
-  add('CAM', 2);
+  add('CAM', standalone ? 0 : 2);
+  if (standalone) t.standalone.add('CAM');
   // A second camera on the same HomeBase that has no pan and tilt.
-  add('OTHER', 3, 'T8160', 30);
+  else add('OTHER', 3, 'T8160', 30);
   t.bind(primary);
   const results = primary.listenerCount('command result');
   return {
     t,
     primary,
+    stationId,
     extras,
     /** The step removed its listeners and released the station lock. */
     released() {
@@ -402,6 +423,64 @@ test('a step connects the primary session, sends once and reports the accepted d
     assert.equal(f.primary.closes, 0);
     assert.equal(f.t.state(HB).connected, true);
     f.released();
+  } finally {
+    await f.t.close();
+  }
+});
+
+test('a T8425 under a HomeBase 3 and a standalone T8410 step on their own connection owner', async () => {
+  for (const [name, options] of [
+    ['T8425', { model: 'T8425', type: 47 }],
+    ['standalone T8410', { model: 'T8410', type: 31, standalone: true }],
+  ]) {
+    const f = transport({ ...options, connected: false });
+    try {
+      assert.deepEqual(
+        f.t.cameraCapabilities('CAM').panTilt,
+        { available: true, status: 'experimental', reason: null },
+        name,
+      );
+      const stepping = f.t.panTiltStep('CAM', 'down');
+      // The lock is held on the camera's own connection owner.
+      assert.equal(f.t.commands.has(f.stationId), true, name);
+      assert.equal((await stepping).direction, 'down', name);
+      assert.equal((await f.t.panTiltStep('CAM', 'left')).direction, 'left', name);
+      assert.deepEqual(f.primary.steps, [4, 1], name);
+      assert.equal(f.primary.closes, 0, name);
+      assert.equal(f.t.state(f.stationId).connected, true, name);
+      f.released();
+    } finally {
+      await f.t.close();
+    }
+  }
+});
+
+test('a standalone T8410 step joins its own live view and is refused while the camera is busy', async () => {
+  const f = transport({ model: 'T8410', type: 31, standalone: true });
+  try {
+    const busy = async () => {
+      await assert.rejects(f.t.panTiltStep('CAM', 'left'), { code: 'station_busy' });
+      assert.deepEqual(f.primary.steps, []);
+    };
+    f.t.commands.add('CAM');
+    await busy();
+    f.t.commands.delete('CAM');
+    f.t.starting.set('CAM', 0);
+    await busy();
+    f.t.starting.delete('CAM');
+    const opening = f.t.startLive('CAM');
+    await turn();
+    const live = await opening;
+    assert.equal(f.t.lives.get('CAM').handle, live);
+    assert.equal((await f.t.panTiltStep('CAM', 'up')).direction, 'up');
+    assert.deepEqual(f.primary.steps, [3]);
+    assert.equal(f.t.lives.get('CAM').handle, live);
+    assert.equal(f.extras.length, 0);
+    assert.equal(f.primary.closes, 0);
+    f.released();
+    const stopping = live.stop();
+    f.primary.ack(0);
+    assert.deepEqual(await stopping, { confirmed: true, reason: 'device' });
   } finally {
     await f.t.close();
   }
@@ -641,14 +720,24 @@ test('refusals before the send leave the session open, a failed own connection i
   }
 });
 
-test('other models, owners and the standalone route are refused before any connection', async () => {
+test('other models, owners and routes are refused before any connection', async () => {
   const refusals = [
     { model: 'T8171', type: 88 },
     { model: 'T8173', type: 98 },
-    { model: 'T8425', type: 47 },
+    { model: 'T8426', type: 87 },
     { model: 'T8170', type: 88 },
     { firmware: '2.0.9.6' },
     { parent: 'T8030_OTHER' },
+    { model: 'T8425', type: 47, firmware: '2.0.9.6' },
+    { model: 'T8425', type: 47, parent: 'T8030_OTHER' },
+    // The standalone profile under a HomeBase 3.
+    { model: 'T8410', type: 31 },
+    { model: 'T8410C', type: 31 },
+    // HomeBase 3 profiles and other indoor cameras on the standalone route.
+    { model: 'T8170', type: 48, standalone: true },
+    { model: 'T8425', type: 47, standalone: true },
+    { model: 'T8410C', type: 31, standalone: true },
+    { model: 'T8400', type: 30, standalone: true },
   ];
   for (const options of refusals) {
     const f = transport({ ...options, connected: false });
@@ -663,11 +752,22 @@ test('other models, owners and the standalone route are refused before any conne
       });
       assert.deepEqual(f.primary.steps, []);
       assert.equal(f.primary.closes, 0);
-      assert.equal(f.t.state(HB).connected, false);
+      assert.equal(f.t.state(f.stationId).connected, false);
       f.released();
     } finally {
       await f.t.close();
     }
+  }
+  // A T8410 that is not on the standalone route, such as one without the opt-in, is refused.
+  const off = transport({ model: 'T8410', type: 31, standalone: true, connected: false });
+  try {
+    off.t.standalone.clear();
+    await assert.rejects(off.t.panTiltStep('CAM', 'left'), {
+      code: 'operation_outside_hardware_scope',
+    });
+    assert.deepEqual(off.primary.steps, []);
+  } finally {
+    await off.t.close();
   }
   const f = transport();
   try {
@@ -765,16 +865,98 @@ test('T8170 sends the vendored outdoor pan and tilt envelope on its own channel'
   }
 });
 
+const t8425 = {
+  ...s340,
+  device_sn: 'T8425_FIXTURE',
+  device_model: 'T8425',
+  device_type: 47,
+  device_channel: 4,
+  device_name: 'Synthetic Floodlight Cam E340',
+};
+const t8410 = {
+  category: 'eufy_security',
+  device_sn: 'T8410_FIXTURE',
+  parent_sn: '',
+  device_model: 'T8410',
+  device_type: 31,
+  device_channel: 0,
+  device_name: 'Synthetic Indoor Cam Pan & Tilt',
+  main_sw_version: '2.3.2.4',
+  p2p_did: 'SYNTHETIC-000003-ABCDE',
+  p2p_license: 'SYNTHETIC',
+  member: { admin_user_id: 'synthetic-admin' },
+  params: [{ param_type: 1176, param_value: '192.168.1.42' }],
+};
+
+test('T8425 sends the T8170 envelope and a standalone T8410 the indoor one without zoom', async () => {
+  const inventory = discover([homeBase, t8425, t8410], { experimentalStandalone: true });
+  assert.deepEqual(inventory.result.issues, []);
+  const t = new DeviceTransport();
+  try {
+    await t.load(inventory.raw, inventory);
+    for (const [row, family, zoom] of [
+      // The vendored station gives the T8425 the outdoor branch of the T8170.
+      [t8425, FloodlightCamera, ',"zoom":1'],
+      // Type 31 takes the vendored default branch.
+      [t8410, IndoorCamera, ''],
+    ]) {
+      const camera = t.cameras.get(row.device_sn);
+      assert.equal(camera.constructor, family, row.device_model);
+      assert.ok(camera.hasCommand(CommandName.DevicePanAndTilt), row.device_model);
+      assert.equal(camera.isFloodLightT8425(), row === t8425);
+      assert.equal(camera.isOutdoorPanAndTiltCamera(), false);
+      assert.equal(camera.isIndoorPanAndTiltCameraS350(), false);
+      assert.equal(t.cameraCapabilities(row.device_sn).panTilt.available, true, row.device_model);
+      const sent = [];
+      const station = Object.create(Station.prototype);
+      station.rawStation = {
+        station_sn: camera.getStationSerial(),
+        device_type: row.parent_sn ? 18 : row.device_type,
+        member: { admin_user_id: 'fixture' },
+      };
+      station.p2pSession = {
+        sendCommandWithStringPayload: (command, customData) => sent.push({ command, customData }),
+      };
+      for (const [direction, wire] of Object.entries(WIRE)) {
+        const stepping = stepPanTilt(station, camera, direction, new AbortController().signal);
+        assert.deepEqual(sent.at(-1), {
+          command: {
+            commandType: CommandType.CMD_DOORBELL_SET_PAYLOAD,
+            value: `{"commandType":${ROTATE},"data":{"cmd_type":1,"rotate_type":${wire}${zoom}}}`,
+            channel: row.device_channel,
+          },
+          customData: { command: { name: CommandName.DevicePanAndTilt, value: wire } },
+        });
+        station.emit('command result', station, {
+          command_type: ROTATE,
+          channel: row.device_channel,
+          return_code: 0,
+          customData: sent.at(-1).customData,
+        });
+        assert.ok(Number.isInteger(await stepping));
+      }
+      assert.equal(sent.length, 4);
+    }
+  } finally {
+    await t.close();
+  }
+});
+
 /**
  * A loaded transport with a real vendor Station and P2P session for the
- * HomeBase, as in preset.test.mjs. The session builds and queues the real
- * frame. Only its socket writes are captured.
+ * connection owner, as in preset.test.mjs. The session builds and queues the
+ * real frame. Only its socket writes are captured.
  */
-async function sessionRig() {
+async function sessionRig({
+  rows = [homeBase, s340],
+  owner = 'T8030_OWNER',
+  experimentalStandalone = false,
+} = {}) {
   const t = new DeviceTransport();
-  const inventory = discover([homeBase, s340]);
+  const inventory = discover(rows, { experimentalStandalone });
+  assert.deepEqual(inventory.result.issues, []);
   await t.load(inventory.raw, inventory);
-  const station = t.stations.get('T8030_OWNER');
+  const station = t.stations.get(owner);
   assert.ok(station instanceof Station);
   const session = station.p2pSession;
   const frames = [],
@@ -787,7 +969,7 @@ async function sessionRig() {
   };
   session.connected = true;
   session.connectAddress = { host: '192.0.2.1', port: 32108 };
-  t.encryption.set('T8030_OWNER', 'lan-derived');
+  t.encryption.set(owner, 'lan-derived');
   const send = session.sendCommandWithStringPayload.bind(session);
   session.sendCommandWithStringPayload = (command, customData) => {
     payloads.push(structuredClone({ command, customData }));
@@ -876,6 +1058,38 @@ test('the nested 6030 result from the real session reaches the step', async () =
     assert.equal(r.session.messageStates.size, 0);
   } finally {
     await r.done();
+  }
+});
+
+test('the nested 6030 result reaches a T8425 step and a standalone T8410 step', async () => {
+  for (const [row, rig, channel, zoom] of [
+    [t8425, { rows: [homeBase, t8425] }, 4, ',"zoom":1'],
+    [t8410, { rows: [t8410], owner: t8410.device_sn, experimentalStandalone: true }, 0, ''],
+  ]) {
+    const r = await sessionRig(rig);
+    try {
+      assert.equal(r.t.standalone.has(row.device_sn), row === t8410);
+      const stepping = settled(r.t.panTiltStep(row.device_sn, 'right'));
+      await turn();
+      assert.equal(r.payloads.length, 1, row.device_model);
+      assert.equal(r.frames.length, 1, row.device_model);
+      assert.ok(
+        r.frames[0].includes(
+          Buffer.from(`{"commandType":6030,"data":{"cmd_type":1,"rotate_type":2${zoom}}}`),
+        ),
+        row.device_model,
+      );
+      const state = r.ack();
+      assert.equal(state.nestedCommandType, ROTATE);
+      assert.equal(state.channel, channel);
+      r.result(state, 0);
+      const { value } = await stepping;
+      assert.equal(value.direction, 'right', row.device_model);
+      assert.equal(r.closes(), 0);
+      assert.equal(r.session.messageStates.size, 0);
+    } finally {
+      await r.done();
+    }
   }
 });
 

@@ -127,7 +127,13 @@ See [MODEL_MATRIX.md](MODEL_MATRIX.md) for the report.
 T8170 also offers experimental moves to a saved preset, only with the H3 media owner
 admission above. See [API.md](API.md#preset-moves-0303).
 
+T8410 also offers experimental pan and tilt steps, only on the experimental
+standalone route. See [API.md](API.md#pan-and-tilt-steps-03113).
+
 T8170 also offers experimental pan and tilt steps, only with the H3 media owner
+admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
+
+T8425 also offers experimental pan and tilt steps, only with the H3 media owner
 admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
 
 T8W11C also offers experimental talkback during its own live view, only with the H3

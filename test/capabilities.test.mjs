@@ -28,12 +28,16 @@ for (const profile of [
       const result = f.transport.cameraCapabilities(f.camera.device_sn);
       for (const key of media)
         assert.deepEqual(result[key], { available: true, status: 'experimental', reason: null });
-      // ha-eufy-cam#229, #430: preset moves and pan and tilt steps only for the exact T8170
-      // under an admitted HomeBase 3.
-      for (const key of ['presets', 'panTilt'])
+      // ha-eufy-cam#229: preset moves only for the exact T8170 under an admitted HomeBase 3.
+      // ha-eufy-cam#430: pan and tilt steps there for the exact T8170 and T8425. A T8410
+      // under a HomeBase 3 has none, its steps are on the standalone route only.
+      for (const [key, models] of [
+        ['presets', ['T8170']],
+        ['panTilt', ['T8170', 'T8425']],
+      ])
         assert.deepEqual(
           result[key],
-          profile.model === 'T8170'
+          models.includes(profile.model)
             ? { available: true, status: 'experimental', reason: null }
             : {
                 available: false,
@@ -74,10 +78,12 @@ for (const profile of [
             key,
           );
       if (profile.model === 'T8425')
-        assert.equal(
-          f.transport.cameraCapabilities(f.camera.device_sn).light.reason,
-          'invalid_connection_credentials',
-        );
+        for (const key of ['light', 'panTilt'])
+          assert.equal(
+            f.transport.cameraCapabilities(f.camera.device_sn)[key].reason,
+            'invalid_connection_credentials',
+            key,
+          );
       f.transport.failures.clear();
       if (!['T8142', 'T8160', 'T8213', 'T8134'].includes(profile.model)) {
         f.transport.raw.get(f.camera.parent_sn).main_sw_version = '2.0.9.6';
