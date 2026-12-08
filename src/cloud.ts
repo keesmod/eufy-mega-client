@@ -303,6 +303,10 @@ export class MegaCloud {
     if (cached) return cached;
     if (signal?.aborted) throw new EufyError('cancelled');
     let entry = this.identityPending.get(host);
+    if (entry?.controller.signal.aborted) {
+      this.identityPending.delete(host);
+      entry = undefined;
+    }
     if (!entry) {
       const controller = new AbortController();
       const promise = (async () => {
@@ -342,7 +346,10 @@ export class MegaCloud {
       if (released) return;
       released = true;
       entry.waiters -= 1;
-      if (aborted && entry.waiters <= 0) entry.controller.abort();
+      if (aborted && entry.waiters <= 0) {
+        if (this.identityPending.get(host) === entry) this.identityPending.delete(host);
+        entry.controller.abort();
+      }
     };
     if (!signal) {
       try {

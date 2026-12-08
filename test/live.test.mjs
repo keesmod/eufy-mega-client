@@ -343,3 +343,22 @@ test('stopLive finishes and emits live-stop when stopLivestream throws on an alr
     await f.t.close();
   }
 });
+
+test('stopLive still finishes and settles ended if station.close rejects in the error path', async () => {
+  const f = fixture();
+  try {
+    const stream = await f.t.startLive('CAM');
+    f.station.close = async () => {
+      throw new Error('close failed');
+    };
+    f.station.stopLivestream = () => {
+      throw new Error('already closed');
+    };
+    const result = await stream.stop();
+    assert.deepEqual(result, { confirmed: false, reason: 'connection_lost' });
+    assert.deepEqual(await stream.ended, result);
+    assert.equal(f.t.lives.size, 0);
+  } finally {
+    await f.t.close();
+  }
+});

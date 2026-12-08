@@ -1781,10 +1781,11 @@ export class DeviceTransport extends EventEmitter {
         station.stopLivestream(camera);
         return await live.handle.ended;
       } catch {
+        clearTimeout(timeout);
         const result: StreamStop = { confirmed: false, reason: 'connection_lost' };
-        await station.close();
+        await station.close().catch(() => {});
         this.finishLive(stationId, result);
-        return result;
+        return await live.handle.ended;
       } finally {
         clearTimeout(timeout);
       }
@@ -2067,10 +2068,11 @@ export class DeviceTransport extends EventEmitter {
         live.station.stopLivestream(live.camera);
         return await live.handle.ended;
       } catch {
+        clearTimeout(timeout);
         const result: StreamStop = { confirmed: false, reason: 'connection_lost' };
-        await live.station.close();
+        await live.station.close().catch(() => {});
         this.finishExtraLive(key, result);
-        return result;
+        return await live.handle.ended;
       } finally {
         clearTimeout(timeout);
         // The extra session exists for this stream only. Release its socket.

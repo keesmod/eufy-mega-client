@@ -18,7 +18,7 @@ import {
 } from './framing.js';
 import { MapLifetime } from './lifetime.js';
 import { connectMqtt } from './mqtt.js';
-import { openSocket } from './socket.js';
+import { allowedRelayHost, openSocket } from './socket.js';
 import { MapKcp } from './kcp.js';
 import {
   RecordReader,
@@ -143,39 +143,6 @@ export function validateInputs(inputs: MapSessionProvisioning, now = Date.now())
   const port = Number(rawPort);
   if (!Number.isInteger(port) || port < 1 || port > 65535 || !allowedRelayHost(rawHost!))
     throw new Error('invalid-private-inputs');
-}
-function allowedRelayHost(raw: string): boolean {
-  const host = raw.toLowerCase();
-  if (
-    !host ||
-    host.length > 253 ||
-    host.startsWith('.') ||
-    host.endsWith('.') ||
-    host.includes('..')
-  )
-    return false;
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return false;
-  const labels = host.split('.');
-  if (labels.every((label) => /^(?:0x[0-9a-f]+|[0-9]+)$/.test(label))) {
-    if (labels.length !== 4 || labels.some((label) => !/^(?:0|[1-9][0-9]{0,2})$/.test(label)))
-      return false;
-    const [a, b, c, d] = labels.map(Number) as [number, number, number, number];
-    if (a > 255 || b > 255 || c > 255 || d > 255) return false;
-    if (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 0 && c === 0) ||
-      (a === 192 && b === 168) ||
-      (a === 198 && (b === 18 || b === 19)) ||
-      a >= 224
-    )
-      return false;
-  }
-  return true;
 }
 export function matchingToken(actual: RelayToken | undefined, expected: RelayToken) {
   return (

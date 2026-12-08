@@ -443,3 +443,70 @@ test('a failed session persist does not poison a later flush during shutdown', a
     cloud.close();
   }
 });
+
+test('cancelling one coalesced key-exchange waiter leaves another waiter intact, and cancelling the sole waiter lets an immediate retry succeed', async () => {
+  const f = fixture();
+  const baseFetch = f.options.fetch;
+  const initCloud = new MegaCloud({ ...f.options, minRequestIntervalMs: 0 });
+  await initCloud.connect();
+  initCloud.close();
+  f.session().identities = {};
+
+  let holdExchange = true;
+  let onExchangeEntered;
+  let exchangeEntered = new Promise((resolve) => {
+    onExchangeEntered = resolve;
+  });
+  let releaseExchange;
+  const gatedFetch = async (url, init) => {
+    if (String(url).endsWith('/openapi/oauth/key/exchange') && holdExchange) {
+      holdExchange = false;
+      onExchangeEntered();
+      await new Promise((resolve, reject) => {
+        releaseExchange = resolve;
+        init.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+    }
+    return baseFetch(url, init);
+  };
+
+  const cloud = new MegaCloud({ ...f.options, minRequestIntervalMs: 0, fetch: gatedFetch });
+  try {
+    await cloud.connect();
+    // Sole waiter cancels; an immediate retry inside .catch() must start a fresh exchange and succeed.
+    const sole = new AbortController();
+    const firstCall = cloud.call('security', '/app/house/get_devs_list', {}, sole.signal);
+    const retryPromise = firstCall.catch((error) => {
+      assert.equal(error.code, 'cancelled');
+      return cloud.call('security', '/app/house/get_devs_list', {});
+    });
+    await exchangeEntered;
+    sole.abort();
+    const retryResult = await retryPromise;
+    assert.ok(retryResult);
+
+    // Now clear identities again and test two concurrent waiters where only the first cancels.
+    f.session().identities = {};
+    holdExchange = true;
+    exchangeEntered = new Promise((resolve) => {
+      onExchangeEntered = resolve;
+    });
+    const cloud2 = new MegaCloud({ ...f.options, minRequestIntervalMs: 0, fetch: gatedFetch });
+    try {
+      await cloud2.connect();
+      const ac1 = new AbortController();
+      const ac2 = new AbortController();
+      const p1 = cloud2.call('security', '/app/house/get_devs_list', {}, ac1.signal);
+      const p2 = cloud2.call('security', '/app/house/get_devs_list', {}, ac2.signal);
+      await exchangeEntered;
+      ac1.abort();
+      await assert.rejects(p1, { code: 'cancelled' });
+      releaseExchange();
+      assert.ok(await p2);
+    } finally {
+      cloud2.close();
+    }
+  } finally {
+    cloud.close();
+  }
+});
