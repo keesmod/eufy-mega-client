@@ -1838,8 +1838,20 @@ speak commands, which 0.31.13-beta.4 did not change. This is a reported result,
 not independently reproduced. The type 48 row no longer lists [Camera-434] as
 remaining work.
 
+In a [third report][430-measured] on 2026-12-08, with the same versions, the
+reporter talked from the card in a headless Chromium on the Home Assistant
+host, with a fixed beep pattern as the microphone. A second camera a few metres
+away recorded every beep pair of two 20-second talks, the first about 3 seconds
+after Talk was pressed, with nothing dropped, also while the card showed the
+JPEG fallback. Stop talking ended the talk cleanly. One step during the JPEG
+fallback turned the camera and the turn showed in the picture. WebRTC live
+video did not start in that browser, so a step and the camera's sound during
+WebRTC live view remain untested. These are reported results, not
+independently reproduced.
+
 [430-steps]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7490079059
 [430-talk]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7490560254
+[430-measured]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7510512905
 
 ## Floodlight Cam E340 light switch, 0.31.9
 
