@@ -213,7 +213,12 @@ export class PushClient extends TypedEmitter<PushClientEvents> {
     switch (message.tag) {
       case MessageTag.DataMessageStanza:
         rootPushLogger.debug(`Push client - DataMessageStanza`, { message: JSON.stringify(message) });
-        if (message.object && message.object.persistentId) this.persistentIds.push(message.object.persistentId);
+        if (message.object && message.object.persistentId) {
+          this.persistentIds.push(message.object.persistentId);
+          if (this.persistentIds.length > 2048) {
+            this.persistentIds = this.persistentIds.slice(-2048);
+          }
+        }
 
         this.emit("message", this.convertPayloadMessage(message));
         break;
@@ -272,16 +277,18 @@ export class PushClient extends TypedEmitter<PushClientEvents> {
   }
 
   private convertPayloadMessage(message: Message): RawPushMessage {
-    const { appData, ...otherData } = message.object;
+    const { appData, ...otherData } = message.object ?? {};
     const messageData: Record<string, any> = {};
-    appData.forEach((kv: { key: string; value: any }) => {
-      if (kv.key === "payload") {
-        const payload = parseJSON(getNullTerminatedString(Buffer.from(kv.value, "base64"), "utf8"), rootPushLogger);
-        messageData[kv.key] = payload;
-      } else {
-        messageData[kv.key] = kv.value;
-      }
-    });
+    if (Array.isArray(appData)) {
+      appData.forEach((kv: { key: string; value: any }) => {
+        if (kv.key === "payload") {
+          const payload = parseJSON(getNullTerminatedString(Buffer.from(kv.value, "base64"), "utf8"), rootPushLogger);
+          messageData[kv.key] = payload;
+        } else {
+          messageData[kv.key] = kv.value;
+        }
+      });
+    }
 
     return {
       ...otherData,

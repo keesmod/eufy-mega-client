@@ -18,7 +18,7 @@ import {
 } from './framing.js';
 import { MapLifetime } from './lifetime.js';
 import { connectMqtt } from './mqtt.js';
-import { openSocket } from './socket.js';
+import { allowedRelayHost, openSocket } from './socket.js';
 import { MapKcp } from './kcp.js';
 import {
   RecordReader,
@@ -139,8 +139,9 @@ export function validateInputs(inputs: MapSessionProvisioning, now = Date.now())
     !/^tcp4:[A-Za-z0-9.-]+:[0-9]{1,5}$/.test(token.urls[0]!)
   )
     throw new Error('invalid-private-inputs');
-  const port = Number(token.urls[0]!.split(':')[2]);
-  if (!Number.isInteger(port) || port < 1 || port > 65535)
+  const [, rawHost, rawPort] = token.urls[0]!.split(':');
+  const port = Number(rawPort);
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || !allowedRelayHost(rawHost!))
     throw new Error('invalid-private-inputs');
 }
 export function matchingToken(actual: RelayToken | undefined, expected: RelayToken) {

@@ -752,3 +752,15 @@ test('return is written only from the stopped task, so stop then return runs on 
     [{ 1: false }, { 3: true }],
   );
 });
+
+test('a slow pre-write query times out before sending CONTROL_NEW so no command outcome is dropped', async (t) => {
+  const { peer, session } = await setup(t, {
+    timeoutMs: 120,
+    peer: { delayMs: 220 },
+  });
+  await assert.rejects(session.sendCommand({ kind: 'start', readBackMs: 1000 }), {
+    code: 'request_timeout',
+  });
+  assert.equal(peer.writes.length, 0);
+  assert.equal(await session.closed, 'timeout');
+});

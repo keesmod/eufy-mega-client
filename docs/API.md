@@ -695,7 +695,7 @@ counts from that start.
 | `announcedBytes`      | The file size in that announcement, 0 to 4294967295. `null` without one                                                                                                                     |
 | `startedMs`           | Milliseconds until the media started and the `RecordingDownload` was returned. `null` when it did not start                                                                                 |
 | `endedMs`             | Milliseconds until the operation ended, at its media start, failure or cancellation. Unlike `elapsedMs` it leaves out the connect stage                                                     |
-| `binaryDatagrams`     | Since 0.31.12-beta.3, BINARY datagrams that reached the session, repeats and out-of-order ones included. `null` without counts                                                              |
+| `binaryDatagrams`     | Since 0.31.12, BINARY datagrams that reached the session, repeats and out-of-order ones included. `null` without counts                                                                     |
 | `videoDatagrams`      | VIDEO datagrams that reached the session. A transfer sends its media as BINARY                                                                                                              |
 | `staleDatagrams`      | BINARY datagrams dropped because their sequence number counted as already processed                                                                                                         |
 | `queuedDatagrams`     | The largest number of BINARY datagrams that waited for an earlier sequence number                                                                                                           |
@@ -707,8 +707,8 @@ counts from that start.
 | `otherCommand`        | The command of the first BINARY message that media handling does not handle, 0 to 65535                                                                                                     |
 | `discarded`           | `key_undecryptable` or `key_missing` when the session dropped the BINARY stream for its AES key                                                                                             |
 | `signCode`            | The sign code of the first BINARY video frame, 0 to 255                                                                                                                                     |
-| `finishedBeforeStart` | Since 0.31.12-beta.4. Whether the owner finished the transfer while the session still waited for audio, so the session started it with its video then. `null` without counts                |
-| `channelMoved`        | Since 0.31.12-beta.4. Whether the announcement moved the transfer to another channel than the camera's. The download follows such a move. `null` without an announcement                    |
+| `finishedBeforeStart` | Since 0.31.12. Whether the owner finished the transfer while the session still waited for audio, so the session started it with its video then. `null` without counts                       |
+| `channelMoved`        | Since 0.31.12. Whether the announcement moved the transfer to another channel than the camera's. The download follows such a move. `null` without an announcement                           |
 
 Some transfer readings. A `download_timeout` with `resultCode: null` got no
 command result within the transfer's 40 s. A command that the owner
@@ -743,16 +743,16 @@ The counts tell where such media stopped. Each count is 0 to 99999.
   AES key. Such a frame does not start the transfer.
 - `videoFrames` above 0 without `discarded` and without a start: the first frame
   came within about 3 s of the deadline, or the operation ended during the
-  session's wait for audio. Before 0.31.12-beta.4 a finish within that wait, or a
+  session's wait for audio. Before 0.31.12 a finish within that wait, or a
   start on a channel the announcement moved the transfer to, also left it
   unstarted.
 
 A transfer without audio waits up to about 3 s for audio before it starts. Since
-0.31.12-beta.4 one that the owner finishes within that wait starts at the
+0.31.12 one that the owner finishes within that wait starts at the
 finish with the video it received, with `finishedBeforeStart: true`. Before, it
 ended unstarted and the download failed with `download_timeout`. With
 `channelMoved: true` the session reported the transfer on the announced
-channel, which the download follows since 0.31.12-beta.4.
+channel, which the download follows since 0.31.12.
 
 Every number is an integer. Times are bounded to one hour, counts of rows to
 10000, a storage type to 99 and an announced size to 4294967295, and codes are
@@ -1314,7 +1314,7 @@ A parameter reads as on for 1 or true and as off for 0 or false. On the `data`
 route the session already reads the first byte as on when it is 1 and as off
 otherwise, so `other` stays 0 there. The client requests the device information
 when a session opens, when it reads the guard mode, in the accessory round and,
-since 0.31.11-beta.2, every minute for an owner with a camera on its
+since 0.31.11, every minute for an owner with a camera on its
 [camera switch](#camera-switch-03111) route. A `camera_info` count therefore shows that a reply carried the parameter, not
 that the light changed.
 
@@ -1458,7 +1458,7 @@ not to its other sessions when another client, such as the Eufy app, switches
 the camera. Its device information carries the parameter for every camera on
 every reply, also without a change. The client requests it when a session
 opens, when it reads the guard mode and in the accessory round. Since
-0.31.11-beta.2 it also requests it every 60 seconds on each open session of a
+0.31.11 it also requests it every 60 seconds on each open session of a
 connection owner with a camera on its camera switch route, except while a
 command, a recording operation, or a live start or stream on that session holds
 it. On the bench a HomeBase 3 answered within 0.1 s, which suggests that it
@@ -1990,7 +1990,7 @@ doorbell chime T8026. They are read-only and not yet confirmed on hardware.
 - Since 0.31.3 an open session of a HomeBase with an admitted accessory reads
   the HomeBase's device information about every 5 minutes, skipped while that
   session is busy, so a keypad's charging state follows while it stays open.
-  Since 0.31.11-beta.2 that is every minute when the HomeBase also has a camera
+  Since 0.31.11 that is every minute when the HomeBase also has a camera
   on its [camera switch](#camera-switch-03111) route.
 
 See [HomeBase accessories](ACCESSORIES.md) for admission, delivery and the

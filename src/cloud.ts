@@ -45,6 +45,10 @@ export class MegaCloud {
   private session?: Session;
   private queue: Promise<unknown> = Promise.resolve();
   private writes: Promise<void> = Promise.resolve();
+  private readonly identityPending = new Map<
+    string,
+    { promise: Promise<MegaIdentity>; controller: AbortController; waiters: number }
+  >();
   private nextRequest = 0;
   private readonly timeout: number;
   private readonly interval: number;
@@ -105,8 +109,8 @@ export class MegaCloud {
   }
   private async persist(): Promise<void> {
     const snapshot = structuredClone(this.session!);
-    const write = this.writes.catch(() => {}).then(() => this.options.sessionStore.save(snapshot));
-    this.writes = write;
+    const write = this.writes.then(() => this.options.sessionStore.save(snapshot));
+    this.writes = write.catch(() => {});
     await write;
   }
   async flush(): Promise<void> {
@@ -169,8 +173,14 @@ export class MegaCloud {
             } finally {
               await reader.cancel().catch(() => {});
             }
-          const parsed = object(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-          const code = parsed.code;
+          const body = Buffer.concat(chunks).toString('utf8');
+          let parsed: Record<string, unknown> | undefined;
+          try {
+            parsed = object(JSON.parse(body));
+          } catch {
+            parsed = undefined;
+          }
+          const code = parsed?.code;
           // Consumer diagnostics must never alter protocol or authentication behavior.
           try {
             this.options.diagnostics?.({
@@ -187,7 +197,7 @@ export class MegaCloud {
           // non-2xx response remains an http_error.
           if (!response.ok && !identityRejected(code))
             throw new EufyError('http_error', response.status);
-          if (typeof code !== 'number') throw new EufyError('invalid_response');
+          if (!parsed || typeof code !== 'number') throw new EufyError('invalid_response');
           return { code, data: parsed.data };
         } catch (error) {
           if (error instanceof EufyError) throw error;
@@ -291,27 +301,86 @@ export class MegaCloud {
     const host = this.host('openapi');
     const cached = this.session!.identities[host];
     if (cached) return cached;
-    const exchange = buildKeyExchange();
-    const result = await this.signed(
-      host,
-      '/openapi/oauth/key/exchange',
-      undefined,
-      undefined,
-      { keyIdent: exchange.keyIdent, encrypted: exchange.clientPublicKeyBody },
-      signal,
-    );
-    if (!success(result.code)) throw new EufyError('key_exchange_failed', result.code);
-    const key = object(result.data).server_public_key;
-    if (typeof key !== 'string') throw new EufyError('invalid_key_exchange');
-    const identity = finalizeKeyExchange(
-      exchange.ecdh,
-      key,
-      exchange.keyIdent,
-      exchange.clientPublicKey,
-    );
-    this.session!.identities[host] = identity;
-    await this.persist();
-    return identity;
+    if (signal?.aborted) throw new EufyError('cancelled');
+    let entry = this.identityPending.get(host);
+    if (entry?.controller.signal.aborted) {
+      this.identityPending.delete(host);
+      entry = undefined;
+    }
+    if (!entry) {
+      const controller = new AbortController();
+      const promise = (async () => {
+        const exchange = buildKeyExchange();
+        const result = await this.signed(
+          host,
+          '/openapi/oauth/key/exchange',
+          undefined,
+          undefined,
+          { keyIdent: exchange.keyIdent, encrypted: exchange.clientPublicKeyBody },
+          controller.signal,
+        );
+        if (!success(result.code)) throw new EufyError('key_exchange_failed', result.code);
+        const key = object(result.data).server_public_key;
+        if (typeof key !== 'string') throw new EufyError('invalid_key_exchange');
+        const identity = finalizeKeyExchange(
+          exchange.ecdh,
+          key,
+          exchange.keyIdent,
+          exchange.clientPublicKey,
+        );
+        this.session!.identities[host] = identity;
+        await this.persist();
+        return identity;
+      })();
+      entry = { promise, controller, waiters: 0 };
+      this.identityPending.set(host, entry);
+      void promise
+        .finally(() => {
+          if (this.identityPending.get(host) === entry) this.identityPending.delete(host);
+        })
+        .catch(() => {});
+    }
+    entry.waiters += 1;
+    let released = false;
+    const release = (aborted: boolean) => {
+      if (released) return;
+      released = true;
+      entry.waiters -= 1;
+      if (aborted && entry.waiters <= 0) {
+        if (this.identityPending.get(host) === entry) this.identityPending.delete(host);
+        entry.controller.abort();
+      }
+    };
+    if (!signal) {
+      try {
+        return await entry.promise;
+      } finally {
+        release(false);
+      }
+    }
+    return new Promise<MegaIdentity>((resolve, reject) => {
+      const cancel = () => {
+        release(true);
+        reject(new EufyError('cancelled'));
+      };
+      if (signal.aborted) {
+        cancel();
+        return;
+      }
+      signal.addEventListener('abort', cancel, { once: true });
+      entry.promise.then(
+        (value) => {
+          signal.removeEventListener('abort', cancel);
+          release(false);
+          resolve(value);
+        },
+        (error) => {
+          signal.removeEventListener('abort', cancel);
+          release(false);
+          reject(error);
+        },
+      );
+    });
   }
   private async raw(
     service: string,

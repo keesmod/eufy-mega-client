@@ -62,6 +62,39 @@ for (const [name, change] of Object.entries({
   'invalid relay': (r) => {
     r.p2pConfig.tcpRelay.urls = ['http://PRIVATE-TOKEN@relay.invalid'];
   },
+  'loopback relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:127.0.0.1:443'];
+  },
+  'localhost relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:localhost:443'];
+  },
+  'private RFC1918 relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:192.168.1.10:443'];
+  },
+  'link-local metadata relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:169.254.169.254:80'];
+  },
+  'octal/decimal loopback relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:2130706433:443'];
+  },
+  'single-label internal service relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:supervisor:80'];
+  },
+  'dot-internal relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:metadata.google.internal:80'];
+  },
+  'home.arpa relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:router.home.arpa:443'];
+  },
+  'bare home.arpa relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:home.arpa:443'];
+  },
+  'invalid DNS label relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:-bad.example.invalid:443'];
+  },
+  'numeric TLD relay': (r) => {
+    r.p2pConfig.tcpRelay.urls = ['tcp4:host.123:443'];
+  },
   'missing ICE': (r) => {
     delete r.p2pConfig.ices;
   },
@@ -125,4 +158,19 @@ test('acquisition with a generated header completes and cancels through the synt
   assert.ok(result.lastComplete);
   assert.equal(peer.live, 0);
   await adapter.shutdown();
+});
+
+test('openSocket rejects a relay hostname that resolves to a private or loopback IPv4 address', async () => {
+  const { MapLifetime } = await import('../dist/mowers/maps/lifetime.js');
+  const { openSocket } = await import('../dist/mowers/maps/socket.js');
+  for (const resolved of ['127.0.0.1', '10.0.0.5', '169.254.169.254', '192.168.1.2']) {
+    const owner = new MapLifetime({ handshakeMs: 500, demandMs: 500 });
+    const io = openSocket(owner, {
+      host: 'relay.example.invalid',
+      port: 443,
+      lookup: (_host, _opts, cb) => cb(null, resolved, 4),
+    });
+    await assert.rejects(io.connect(), /relay-host-not-allowed/);
+    await owner.close();
+  }
 });

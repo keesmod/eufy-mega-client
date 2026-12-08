@@ -575,9 +575,16 @@ export class LocalMowerSession implements MowerLocalSession {
   }
 
   async #query(key: Buffer, abort: AbortSignal): Promise<MowerDpSnapshot> {
+    const queryTimeout = AbortSignal.timeout(this.#timeout);
+    const signal = AbortSignal.any([abort, queryTimeout]);
     this.#send(key, Command.DP_QUERY_NEW, Buffer.from('{}'));
-    const frame = await this.#receive(key, abort, Command.DP_QUERY_NEW, true);
-    return this.#snapshot(frame);
+    try {
+      const frame = await this.#receive(key, signal, Command.DP_QUERY_NEW, true);
+      return this.#snapshot(frame);
+    } catch (error) {
+      if (queryTimeout.aborted && !abort.aborted) throw new EufyError('request_timeout');
+      throw error;
+    }
   }
 
   #report(frame: ReceivedFrame): MowerDpReport {
@@ -671,6 +678,10 @@ export class LocalMowerSession implements MowerLocalSession {
           error.code.startsWith('mower_setting_')
         )
           throw error;
+        if (error.code === 'request_timeout') {
+          this.#finish('timeout');
+          throw error;
+        }
         if (error.code === 'mower_local_disconnected') this.#finish(this.#failure ?? 'peer_closed');
         else if (error.code === 'mower_local_authentication_failed')
           this.#finish('authentication_failed');
