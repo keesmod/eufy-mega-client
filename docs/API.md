@@ -1107,7 +1107,7 @@ in place, is not known.
 
 `startTalkback(cameraId, signal?)` starts talkback through a camera's speaker,
 for [ha-eufy-cam#434](https://github.com/keesmod/ha-eufy-cam/issues/434) and,
-for the doorbell, the floodlight and the C220,
+for the doorbells, the floodlight and the C220,
 [ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431).
 It resolves with a `TalkbackSession`. `write(frame)` sends one AAC ADTS frame to
 the camera, `stop()` ends talkback, and `ended` resolves with a

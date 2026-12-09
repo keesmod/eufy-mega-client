@@ -20,7 +20,7 @@ import {
 import { CommandType, P2PDataType, P2PDataTypeHeader } from '../dist/vendor/p2p/types.js';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
 
-// ha-eufy-cam#434 and #431: talkback for the exact T8170, T8160, T8214, T8425 and T8W11C under a HomeBase 3,
+// ha-eufy-cam#434 and #431: talkback for the exact T8170, T8160, T8213, T8214, T8425 and T8W11C under a HomeBase 3,
 // during the camera's own live stream. Fake stations establish the client's
 // ownership rules only. Whether a HomeBase 3 plays the audio is not known from
 // hardware. All rows, DIDs and addresses are synthetic.
