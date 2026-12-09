@@ -52,8 +52,8 @@ test('ha-eufy-cam#430: only T8170, T8425 and T8410 offer pan and tilt steps, eac
   assert.equal(deviceProfiles.T8410.experimentalStandalone, true);
 });
 
-test('ha-eufy-cam#434 and #431: only T8170, T8160, T8214, T8425 and T8W11C offer talkback', () => {
-  const models = ['T8170', 'T8160', 'T8214', 'T8425', 'T8W11C'];
+test('ha-eufy-cam#434 and #431: only T8170, T8160, T8213, T8214, T8425 and T8W11C offer talkback', () => {
+  const models = ['T8170', 'T8160', 'T8213', 'T8214', 'T8425', 'T8W11C'];
   for (const [model, profile] of Object.entries(deviceProfiles))
     assert.equal(profile.talkback, models.includes(model) ? true : undefined, model);
   for (const model of models) assert.equal(Object.isFrozen(deviceProfiles[model]), true, model);

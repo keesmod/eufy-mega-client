@@ -47,7 +47,9 @@ records decisions and working rules, not a second backlog.
   the exact `T8160` behind an admitted HomeBase 3. The same day the owner
   selected talkback for the exact Video Doorbell E340 `T8214`, Floodlight Cam
   E340 `T8425` and Indoor Cam C220 `T8W11C` behind an admitted HomeBase 3
-  through [ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431).
+  through [ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431),
+  and on 2026-12-09 added the exact Video Doorbell Dual `T8213` behind an
+  admitted HomeBase 3 for bench testing and answering the doorbell.
   Talkback for other models, without live view and two-way audio settings
   remain outside. On 2026-12-08 the owner took up a request in
   [ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430) to add
