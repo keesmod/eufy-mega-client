@@ -1796,15 +1796,16 @@ maintainer bench.
 same nested speak commands as the T8170, and the exact T8213/type 91,
 T8425/type 47 and T8W11C/type 10010 or 10008 there with the vendored
 `CMD_START_TALKBACK` and `CMD_STOP_TALKBACK`. Talkback through the bridge
-played speech on a T8160 on the maintainer bench, see below, was reported
-working on a T8170, see
+played speech on a T8160 and a T8213 on the maintainer bench, see below, was
+reported working on a T8170, see
 [reported S340 steps and talkback](#reported-s340-steps-and-talkback-2026-12-07),
 and was reported working on a T8214, see
-[reported T8214 talkback](#reported-t8214-talkback-2026-12-08). The T8213,
-T8425 and T8W11C have no hardware result yet. The feature table has no talkback
-column, so the type 91, 47, 10008 and 10010 rows list [Camera-431] as remaining
-work. The type 48 row listed [Camera-434] until that report, and the type 94
-row listed [Camera-431] until the T8214 report.
+[reported T8214 talkback](#reported-t8214-talkback-2026-12-08). The T8425 and
+T8W11C have no hardware result yet. The feature table has no talkback column,
+so the type 47, 10008 and 10010 rows list [Camera-431] as remaining work. The
+type 48 row listed [Camera-434] until that report, the type 94 row listed
+[Camera-431] until the T8214 report, and the type 91 row listed [Camera-431]
+until the T8213 bench result below.
 
 ### T8160 talkback on the maintainer bench, 2026-12-07
 
@@ -1823,6 +1824,17 @@ heard spoken audio through the whole path: Home Assistant's talkback relay of
 integration 0.8.67-beta.3, bridge 0.8.58-beta.4 and client 0.31.13-beta.4,
 during the camera's live view on an extra session. The type 19 row no longer
 lists [Camera-434] as remaining work.
+
+### T8213 talkback on the maintainer bench, 2026-12-09
+
+A Video Doorbell Dual T8213 (type 91) with firmware 0.2.1.8 under a HomeBase 3
+T8030 with firmware 3.8.9.4 ran client 0.31.13-beta.7 in bridge 0.8.58-beta.9
+with integration 0.8.67-beta.10. Through Home Assistant's live view and
+talkback relay, the HomeBase accepted `CMD_START_TALKBACK` (1005, value 0) and
+reached `ready` within 0.1 s, delivered 164 AAC ADTS frames over 10.5 s with no
+rejected or unconfirmed frames, and the owner heard the spoken Dutch phrase
+through a nearby camera's live audio. The type 91 row no longer lists
+[Camera-431] as remaining work.
 
 ## Reported S340 steps and talkback, 2026-12-07
 
@@ -2622,7 +2634,7 @@ battery lifetime claim is made.
 | 88    | T8171 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56]                             |
 | 89    | T8172 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#106]                                          |
 | 90    | T8790 / exact H3 profile                             | X         | U                   | X         | X               | X          | X          | X               | X             | [Integrated-software]                                        | [#39], [#35], [#36], [E2], [E6]                 |
-| 91    | T8213 / H3 only                                      | H         | H                   | H         | H               | H          | H          | H ring          | H             | [H58], [H0], [C0]                                            | [#25], [#26], [#58], [Camera-431]               |
+| 91    | T8213 / H3 only                                      | H         | H                   | H         | H               | H          | H          | H ring          | H             | [H58], [H0], [C0]                                            | [#25], [#26], [#58]                             |
 | 93    | T8203 / standalone inventory only                    | X         | X inventory         | N/A       | B2/U            | B2/U       | B2/U       | B2/U            | B2/U          | [Wired-software], [Catalogue]                                | [#27], [#28], [#36], [#59]                      |
 | 94    | T8214 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [261-report], [381-result]               | [#113]                                          |
 | 95    | T8224 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [Catalogue]                              | [#114]                                          |

@@ -337,5 +337,8 @@ Assistant Android app, see the
 [model matrix](MODEL_MATRIX.md#reported-t8214-talkback-2026-12-08). For the
 T8213 under a HomeBase 3, `isBatteryDoorbell` and the HomeBase firmware check
 select `CMD_START_TALKBACK` (1005) and `CMD_STOP_TALKBACK` (1006) with value 0.
-At 0.31.13-beta.7 this is a software path only for the T8213, not yet confirmed
-on hardware. Other battery doorbells have no talkback.
+On 2026-12-09 talkback played speech on hardware for a T8213 (firmware 0.2.1.8)
+under a HomeBase 3 (firmware 3.8.9.4) on the maintainer bench with
+0.31.13-beta.7, see the
+[model matrix](MODEL_MATRIX.md#t8213-talkback-on-the-maintainer-bench-2026-12-09).
+Other battery doorbells have no talkback.
