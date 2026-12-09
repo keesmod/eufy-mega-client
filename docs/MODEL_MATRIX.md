@@ -1793,17 +1793,18 @@ audio frames, except that since 0.31.13-beta.4 the T8160 starts and stops with
 `CMD_START_TALKBACK` and `CMD_STOP_TALKBACK`. The T8160 is admitted for the
 maintainer bench.
 [Camera-431] adds the exact T8214/type 94 under an admitted HomeBase 3 with the
-same nested speak commands as the T8170, and the exact T8425/type 47 and
-T8W11C/type 10010 or 10008 there with the vendored `CMD_START_TALKBACK` and
-`CMD_STOP_TALKBACK`. Talkback through the bridge played speech on a T8160 on
-the maintainer bench, see below, was reported working on a T8170, see
+same nested speak commands as the T8170, and the exact T8213/type 91,
+T8425/type 47 and T8W11C/type 10010 or 10008 there with the vendored
+`CMD_START_TALKBACK` and `CMD_STOP_TALKBACK`. Talkback through the bridge
+played speech on a T8160 on the maintainer bench, see below, was reported
+working on a T8170, see
 [reported S340 steps and talkback](#reported-s340-steps-and-talkback-2026-12-07),
 and was reported working on a T8214, see
-[reported T8214 talkback](#reported-t8214-talkback-2026-12-08). The T8425 and
-T8W11C have no hardware result yet. The feature table has no talkback column,
-so the type 47, 10008 and 10010 rows list [Camera-431] as remaining work. The
-type 48 row listed [Camera-434] until that report, and the type 94 row listed
-[Camera-431] until the T8214 report.
+[reported T8214 talkback](#reported-t8214-talkback-2026-12-08). The T8213,
+T8425 and T8W11C have no hardware result yet. The feature table has no talkback
+column, so the type 91, 47, 10008 and 10010 rows list [Camera-431] as remaining
+work. The type 48 row listed [Camera-434] until that report, and the type 94
+row listed [Camera-431] until the T8214 report.
 
 ### T8160 talkback on the maintainer bench, 2026-12-07
 
@@ -2621,7 +2622,7 @@ battery lifetime claim is made.
 | 88    | T8171 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56]                             |
 | 89    | T8172 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#106]                                          |
 | 90    | T8790 / exact H3 profile                             | X         | U                   | X         | X               | X          | X          | X               | X             | [Integrated-software]                                        | [#39], [#35], [#36], [E2], [E6]                 |
-| 91    | T8213 / H3 only                                      | H         | H                   | H         | H               | H          | H          | H ring          | H             | [H58], [H0], [C0]                                            | [#25], [#26], [#58]                             |
+| 91    | T8213 / H3 only                                      | H         | H                   | H         | H               | H          | H          | H ring          | H             | [H58], [H0], [C0]                                            | [#25], [#26], [#58], [Camera-431]               |
 | 93    | T8203 / standalone inventory only                    | X         | X inventory         | N/A       | B2/U            | B2/U       | B2/U       | B2/U            | B2/U          | [Wired-software], [Catalogue]                                | [#27], [#28], [#36], [#59]                      |
 | 94    | T8214 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [261-report], [381-result]               | [#113]                                          |
 | 95    | T8224 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [Catalogue]                              | [#114]                                          |

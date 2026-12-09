@@ -185,7 +185,11 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   // ha-eufy-cam#198: public evidence of T8210 and T8210C with type 7. Only these exact pairs.
   T8210: camera(7, 'battery-doorbell', 'h3', h3Media),
   T8210C: camera(7, 'battery-doorbell', 'h3', h3Media),
-  T8213: camera(91, 'battery-doorbell', 'h3', establishedMedia),
+  // ha-eufy-cam#431: talkback under an admitted HomeBase 3.
+  T8213: Object.freeze({
+    ...camera(91, 'battery-doorbell', 'h3', establishedMedia),
+    talkback: true,
+  }),
   // ha-eufy-cam#396: with the camera switch under an admitted HomeBase 3.
   // ha-eufy-cam#431: talkback under an admitted HomeBase 3.
   T8214: Object.freeze({

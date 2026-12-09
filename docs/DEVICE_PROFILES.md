@@ -142,6 +142,9 @@ media owner admission above. See [API.md](API.md#talkback-03113).
 T8160 also offers experimental talkback during its own live view, only with the H3
 media owner admission above. See [API.md](API.md#talkback-03113).
 
+T8213 also offers experimental talkback during its own live view, only with the H3
+media owner admission above. See [API.md](API.md#talkback-03113).
+
 T8214 also offers experimental talkback during its own live view, only with the H3
 media owner admission above. See [API.md](API.md#talkback-03113).
 

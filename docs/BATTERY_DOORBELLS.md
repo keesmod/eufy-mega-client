@@ -322,16 +322,20 @@ experimental software coverage only, not confirmed on hardware. The T8030 live
 envelope, the push shape and battery reads of the S4 are unverified until the
 reporter tests a release with this change.
 
-## Video Doorbell E340 talkback, 0.31.13
+## Video Doorbell Dual T8213 and E340 T8214 talkback, 0.31.13
 
-Since 0.31.13 the exact T8214/type 94 under an admitted HomeBase 3 has
-talkback during its own live view, for
-[ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431). The
-vendored type 94 command list registers `DeviceStartTalkback` and
+Since 0.31.13 the exact T8214/type 94 and T8213/type 91 under an admitted
+HomeBase 3 have talkback during their own live view, for
+[ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431). Both
+vendored command lists register `DeviceStartTalkback` and
 `DeviceStopTalkback`. Through `isBatteryDoorbellDualE340`,
 `Station.startTalkback` and `stopTalkback` select the nested speak commands of
-the T8170, see [talkback](API.md#talkback-03113). At 0.31.13-beta.3 this was a
-software path only. On 2026-12-08 the reporter of ha-eufy-cam#431 reported
-two-way talk working on a T8214 over HTTPS in the Home Assistant Android app,
-see the [model matrix](MODEL_MATRIX.md#reported-t8214-talkback-2026-12-08).
-Other battery doorbells have no talkback.
+the T8170 for the T8214, see [talkback](API.md#talkback-03113). At
+0.31.13-beta.3 that was a software path only. On 2026-12-08 the reporter of
+ha-eufy-cam#431 reported two-way talk working on a T8214 over HTTPS in the Home
+Assistant Android app, see the
+[model matrix](MODEL_MATRIX.md#reported-t8214-talkback-2026-12-08). For the
+T8213 under a HomeBase 3, `isBatteryDoorbell` and the HomeBase firmware check
+select `CMD_START_TALKBACK` (1005) and `CMD_STOP_TALKBACK` (1006) with value 0.
+At 0.31.13-beta.7 this is a software path only for the T8213, not yet confirmed
+on hardware. Other battery doorbells have no talkback.

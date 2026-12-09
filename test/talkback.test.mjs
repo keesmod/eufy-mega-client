@@ -20,7 +20,7 @@ import {
 import { CommandType, P2PDataType, P2PDataTypeHeader } from '../dist/vendor/p2p/types.js';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
 
-// ha-eufy-cam#434 and #431: talkback for the exact T8170, T8160, T8214, T8425 and T8W11C under a HomeBase 3,
+// ha-eufy-cam#434 and #431: talkback for the exact T8170, T8160, T8213, T8214, T8425 and T8W11C under a HomeBase 3,
 // during the camera's own live stream. Fake stations establish the client's
 // ownership rules only. Whether a HomeBase 3 plays the audio is not known from
 // hardware. All rows, DIDs and addresses are synthetic.
@@ -245,6 +245,7 @@ test('talkback admission needs an exact talkback model under an admitted HomeBas
     true,
   );
   for (const [model, type] of [
+    ['T8213', 91],
     ['T8214', 94],
     ['T8425', 47],
     ['T8W11C', 10010],
@@ -258,7 +259,8 @@ test('talkback admission needs an exact talkback model under an admitted HomeBas
   for (const [row, parent] of [
     [camera({ device_model: 'T8160-C', device_type: 19 }), homeBase()],
     [camera({ device_model: 'T8161', device_type: 23 }), homeBase()],
-    [camera({ device_model: 'T8213', device_type: 91 }), homeBase()],
+    [camera({ device_model: 'T8213R', device_type: 91 }), homeBase()],
+    [camera({ device_model: 'T8213', device_type: 94 }), homeBase()],
     [camera({ device_model: 'T8214R', device_type: 94 }), homeBase()],
     [camera({ device_model: 'T8214', device_type: 96 }), homeBase()],
     [camera({ device_model: 'T8215', device_type: 97 }), homeBase()],
@@ -880,9 +882,11 @@ for (const [model, type, channel, adapter] of [
     }
   });
 
-// ha-eufy-cam#431: under a HomeBase 3 the Floodlight Cam E340 T8425 and the Indoor Cam C220
-// T8W11C, also reported as type 10008, take the vendored talkback commands with a value.
+// ha-eufy-cam#431: under a HomeBase 3 the Video Doorbell Dual T8213, Floodlight Cam E340 T8425
+// and the Indoor Cam C220 T8W11C, also reported as type 10008, take the vendored talkback
+// commands with a value.
 for (const [model, type, channel, adapter] of [
+  ['T8213', 91, 2, BatteryDoorbellCamera],
   ['T8425', 47, 4, FloodlightCamera],
   ['T8W11C', 10010, 5, IndoorCamera],
   ['T8W11C', 10008, 5, IndoorCamera],
@@ -1007,6 +1011,7 @@ test('a T8160 starts with CMD_START_TALKBACK, sends a frame on the video channel
 
 for (const [model, type, channel, start] of [
   ['T8170', 48, 2, CommandType.CMD_DOORBELL_SET_PAYLOAD],
+  ['T8213', 91, 2, CommandType.CMD_START_TALKBACK],
   ['T8214', 94, 3, CommandType.CMD_DOORBELL_SET_PAYLOAD],
   ['T8425', 47, 4, CommandType.CMD_START_TALKBACK],
   ['T8W11C', 10010, 5, CommandType.CMD_START_TALKBACK],

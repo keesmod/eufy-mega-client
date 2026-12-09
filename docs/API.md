@@ -1107,7 +1107,7 @@ in place, is not known.
 
 `startTalkback(cameraId, signal?)` starts talkback through a camera's speaker,
 for [ha-eufy-cam#434](https://github.com/keesmod/ha-eufy-cam/issues/434) and,
-for the doorbell, the floodlight and the C220,
+for the doorbells, the floodlight and the C220,
 [ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431).
 It resolves with a `TalkbackSession`. `write(frame)` sends one AAC ADTS frame to
 the camera, `stop()` ends talkback, and `ended` resolves with a
@@ -1119,8 +1119,9 @@ whole ADTS frame of at most 2048 bytes with AAC LC, 16 kHz, one channel and one
 raw data block, and once the session ended.
 
 Only the exact SoloCam S340 `T8170`, type 48, eufyCam 3 `T8160`, type 19, Video
-Doorbell E340 `T8214`, type 94, Floodlight Cam E340 `T8425`, type 47, and Indoor
-Cam C220 `T8W11C`, type 10010 or 10008, under a HomeBase 3 have this operation,
+Doorbell Dual `T8213`, type 91, Video Doorbell E340 `T8214`, type 94,
+Floodlight Cam E340 `T8425`, type 47, and Indoor Cam C220 `T8W11C`, type 10010
+or 10008, under a HomeBase 3 have this operation,
 with the owner admission of [preset moves](#preset-moves-0303). The `talkback`
 field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it. The
 `T8160` is admitted so the maintainer bench can test the path. Other models, the
@@ -1131,7 +1132,7 @@ A user reported talkback from the companion card working on a `T8170`, see the
 [model matrix](MODEL_MATRIX.md#reported-s340-steps-and-talkback-2026-12-07),
 and another reported two-way talk working on a `T8214`, see
 [reported T8214 talkback](MODEL_MATRIX.md#reported-t8214-talkback-2026-12-08).
-The `T8425` and `T8W11C` have no hardware result yet.
+The `T8213`, `T8425` and `T8W11C` have no hardware result yet.
 
 Talkback needs the camera's own running live stream. The vendored station
 refuses it otherwise, and so does the client, with `live_not_running`. It runs
@@ -1154,7 +1155,7 @@ bropat/eufy-security-client 4.1.1-1, commit
 `{"commandType":1001}` to start and `{"commandType":1002}` to stop, and the
 session starts or stops talkback when the HomeBase answers. Upstream selects
 that branch for the `T8214` through `isBatteryDoorbellDualE340`, before its
-branch for other battery doorbells. For a `T8425` and a `T8W11C` under a
+branch for other battery doorbells. For a `T8213`, `T8425` and `T8W11C` under a
 HomeBase 3 they send `CMD_START_TALKBACK` (1005) to start and
 `CMD_STOP_TALKBACK` (1006) to stop, each with the value 0 on the camera's
 channel, and the session starts or stops talkback when the HomeBase answers.
