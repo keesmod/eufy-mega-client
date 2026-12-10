@@ -1,13 +1,12 @@
 # Changelog
 
-## 0.31.13 - Unreleased
+## 0.31.13 - 2026-12-10
 
-- New `panTiltStep` turns a SoloCam S340 `T8170` on a HomeBase 3 one step left, right, up or down ([ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, reported working on hardware.
-- Pan and tilt steps are also available for the Floodlight Cam E340 `T8425` on a HomeBase 3 and a standalone Indoor Cam Pan & Tilt `T8410` ([ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, reported working on hardware.
-- New `startTalkback` sends audio to the speaker of a SoloCam S340 `T8170` or eufyCam 3 `T8160` on a HomeBase 3 during its own live view ([ha-eufy-cam#434](https://github.com/keesmod/ha-eufy-cam/issues/434)), experimental, confirmed on hardware for the `T8160` and reported working on the `T8170`.
-- Talkback is also available for the Video Doorbell Dual `T8213`, Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and Indoor Cam C220 `T8W11C` on a HomeBase 3 ([ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, confirmed on hardware for the `T8213`, reported working on the `T8214`, not yet confirmed on the `T8425` or `T8W11C`.
-- A preset move during the camera's own live view now goes through instead of failing with `station_busy`, and so does a step ([ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
-- Hardened cloud HTTP error classification, cold key-exchange coalescing, session flush cleanup, live-stream stop teardown, mower pre-write query timeouts, map relay host validation and push client bounds ([#373](https://github.com/keesmod/eufy-mega-client/pull/373)), software-verified.
+- New `panTiltStep` turns a SoloCam S340 `T8170` or Floodlight Cam E340 `T8425` on a HomeBase 3, or a standalone Indoor Cam Pan & Tilt `T8410`, one step ([ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, reported working on hardware.
+- New `startTalkback` sends audio to the speaker of a SoloCam S340 `T8170` or eufyCam 3 `T8160` on a HomeBase 3 during its own live view ([ha-eufy-cam#434](https://github.com/keesmod/ha-eufy-cam/issues/434)), experimental, confirmed on the `T8160`, reported working on the `T8170`.
+- Talkback also works on the Video Doorbell Dual `T8213`, Video Doorbell E340 `T8214`, Floodlight Cam E340 `T8425` and Indoor Cam C220 `T8W11C` ([ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, confirmed on the `T8213`, reported working on the `T8214`, not yet confirmed on the others.
+- A preset move or step during the camera's own live view now goes through instead of failing with `station_busy` ([ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), not yet confirmed on hardware.
+- Hardened cloud errors, key exchange, session flush, live stop, mower query timeouts, map relay hosts and push bounds ([#373](https://github.com/keesmod/eufy-mega-client/pull/373)), software-verified.
 
 Upgrade: no changes needed. Rollback: 0.31.12.
 
