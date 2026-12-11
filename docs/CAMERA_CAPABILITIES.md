@@ -57,8 +57,9 @@ Treat a missing field as unavailable.
 
 Since 0.31.9 the result also has an optional `light` field for
 [ha-eufy-cam#360](https://github.com/keesmod/ha-eufy-cam/issues/360). This
-client always sets it. It is available only for the exact `T8425` under an
-admitted HomeBase 3, see [floodlight light](API.md#floodlight-light-0319). Every
+client always sets it. It is available only for the exact `T8425` and, since
+0.31.14, the exact `T8600` under an admitted HomeBase 3, see
+[floodlight light](API.md#floodlight-light-0319). Every
 other camera reports `{ available: false, status: 'unsupported', reason:
 'operation_outside_hardware_scope' }`, or an earlier failure such as
 `unknown_camera` as its reason. Older clients omit the field. Treat a missing

@@ -200,8 +200,8 @@ export interface Device {
   /** Last reported device status, not reachability inferred from its HomeBase. */
   availability?: 'online' | 'offline' | 'disabled' | null;
   /**
-   * Since 0.31.10, ha-eufy-cam#388: the floodlight light, only on a camera
-   * whose exact profile has the light switch, such as the T8425. The last on
+   * Since 0.31.10, ha-eufy-cam#388: the floodlight or spotlight, only on a camera
+   * whose exact profile has the light switch, the T8425 and T8600. The last on
    * or off that its HomeBase reported on the camera's own channel or accepted
    * as a light command, whichever came last. `null` while unknown and after a
    * light command without a result, unless a light message or hub notify

@@ -55,10 +55,11 @@ for (const profile of [
           ? { available: true, status: 'experimental', reason: null }
           : { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },
       );
-      // ha-eufy-cam#360: the light switch only for the exact T8425 under an admitted HomeBase 3.
+      // ha-eufy-cam#360 and #475: the light switch only for the exact T8425 and T8600 under an
+      // admitted HomeBase 3.
       assert.deepEqual(
         result.light,
-        profile.model === 'T8425'
+        ['T8425', 'T8600'].includes(profile.model)
           ? { available: true, status: 'experimental', reason: null }
           : { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },
       );
@@ -78,8 +79,8 @@ for (const profile of [
             'invalid_connection_credentials',
             key,
           );
-      if (profile.model === 'T8425')
-        for (const key of ['light', 'panTilt', 'presets'])
+      if (['T8425', 'T8600'].includes(profile.model))
+        for (const key of profile.model === 'T8425' ? ['light', 'panTilt', 'presets'] : ['light'])
           assert.equal(
             f.transport.cameraCapabilities(f.camera.device_sn)[key].reason,
             'invalid_connection_credentials',

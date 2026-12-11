@@ -29,8 +29,11 @@ records decisions and working rules, not a second backlog.
   floodlight light on and off for the exact `T8425` behind an admitted
   HomeBase 3 through
   [ha-eufy-cam#360](https://github.com/keesmod/ha-eufy-cam/issues/360), as an
-  experimental feature. Brightness, motion-activated light, the light enable
-  setting and the lights of other models remain outside. On 2026-12-06 the
+  experimental feature. On 2026-12-11 the owner selected the same switch for
+  the spotlight of the exact `T8600` behind an admitted HomeBase 3 through
+  [ha-eufy-cam#475](https://github.com/keesmod/ha-eufy-cam/issues/475).
+  Brightness, motion-activated light, the light enable setting and the lights
+  of other models remain outside. On 2026-12-06 the
   owner selected switching cameras themselves on and off through
   [ha-eufy-cam#396](https://github.com/keesmod/ha-eufy-cam/issues/396), as an
   experimental feature, for the exact `T8114-Z`, `T8160`, `T8214` and `T8425`

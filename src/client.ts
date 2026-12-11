@@ -325,8 +325,9 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     return (await this.deviceTransport()).startTalkback(cameraId, signal);
   }
   /**
-   * ha-eufy-cam#360: switches the floodlight light of an admitted T8425 under
-   * a HomeBase 3 on (`true`) or off (`false`). Resolves when the HomeBase
+   * ha-eufy-cam#360: switches the light of an admitted T8425 floodlight or,
+   * since 0.31.14 (ha-eufy-cam#475), T8600 spotlight under a HomeBase 3 on
+   * (`true`) or off (`false`). Resolves when the HomeBase
    * accepts the command, which is not proof of the light's state. Since
    * 0.31.10 the accepted value becomes the camera's `Device.light`. Never
    * retried. See docs/API.md, floodlight light. Since 0.31.9.
