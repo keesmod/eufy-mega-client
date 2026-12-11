@@ -9,15 +9,15 @@ import { LightReportCounter, lightValue } from '../dist/light-reports.js';
 import { hasCameraLight } from '../dist/camera-media.js';
 import { DeviceTransport } from '../dist/device-transport.js';
 import { discover } from '../dist/discovery.js';
-import { Station, FloodlightCamera, PropertyName } from '../dist/vendor/http/index.js';
+import { Station, Camera, FloodlightCamera, PropertyName } from '../dist/vendor/http/index.js';
 import { CommandType, P2PDataType } from '../dist/vendor/p2p/types.js';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
 
-// ha-eufy-cam#360: the floodlight light of the exact T8425 under a HomeBase 3.
-// Fake stations establish the client's ownership rules only. Whether a
-// HomeBase 3 forwards the light command to a T8425, and whether the light
-// follows, is not known from hardware. All rows, DIDs and addresses are
-// synthetic.
+// ha-eufy-cam#360: the floodlight light of the exact T8425 under a HomeBase 3,
+// and since ha-eufy-cam#475 the spotlight of the exact T8600 there. Fake
+// stations establish the client's ownership rules only. What a HomeBase 3 and
+// the light do is known only from reports in MODEL_MATRIX.md. All rows, DIDs
+// and addresses are synthetic.
 const LIGHT = CommandType.CMD_SET_FLOODLIGHT_MANUAL_SWITCH;
 const settled = (promise) =>
   promise.then(
@@ -184,7 +184,7 @@ test("the owner's default bound is 40 seconds, after the session's 30-second res
   released(f, s);
 });
 
-test('light admission needs the exact T8425 under an admitted HomeBase 3', () => {
+test('light admission needs the exact T8425 or T8600 under an admitted HomeBase 3', () => {
   const homeBase = (extra = {}) => ({
     device_sn: 'T8030_OWNER',
     device_model: 'T8030',
@@ -201,7 +201,17 @@ test('light admission needs the exact T8425 under an admitted HomeBase 3', () =>
   });
   assert.equal(hasCameraLight(e340(), homeBase()), true);
   assert.equal(hasCameraLight(e340(), homeBase({ main_sw_version: '3.8.5.2' })), true);
+  // ha-eufy-cam#475: the eufyCam E330 Professional.
+  const e330 = (extra = {}) => e340({ device_model: 'T8600', device_type: 24, ...extra });
+  assert.equal(hasCameraLight(e330(), homeBase()), true);
   for (const [camera, parent] of [
+    [e330({ device_type: 23 }), homeBase()],
+    [e330({ device_type: 47 }), homeBase()],
+    [e330({ device_type: '24' }), homeBase()],
+    [e340({ device_model: 'T8161', device_type: 24 }), homeBase()],
+    [e330(), homeBase({ main_sw_version: '2.0.9.6' })],
+    [e330({ parent_sn: 'T8030_OTHER' }), homeBase()],
+    [e330(), homeBase({ device_model: 'T8010', device_type: 0 })],
     [e340({ device_model: 'T8426', device_type: 87 }), homeBase()],
     [e340({ device_model: 'T8424', device_type: 39 }), homeBase()],
     [e340({ device_model: 'T8170', device_type: 48 }), homeBase()],
@@ -393,6 +403,27 @@ test('a light command connects the primary session, sends once and reports the a
     assert.deepEqual(f.primary.lights, [true, false]);
     assert.equal(f.primary.closes, 0);
     assert.equal(f.t.state(HB).connected, true);
+    f.released();
+  } finally {
+    await f.t.close();
+  }
+});
+
+test('a T8600 light command connects the primary session, sends once and reports the accepted state (ha-eufy-cam#475)', async () => {
+  const f = transport({ model: 'T8600', type: 24, connected: false });
+  try {
+    assert.deepEqual(f.t.cameraCapabilities('CAM').light, {
+      available: true,
+      status: 'experimental',
+      reason: null,
+    });
+    assert.equal(f.t.device('CAM').light, null);
+    assert.equal((await f.t.setLight('CAM', true)).on, true);
+    assert.equal(f.t.device('CAM').light, true);
+    assert.equal((await f.t.setLight('CAM', false)).on, false);
+    assert.equal(f.t.device('CAM').light, false);
+    assert.deepEqual(f.primary.lights, [true, false]);
+    assert.equal(f.primary.closes, 0);
     f.released();
   } finally {
     await f.t.close();
@@ -610,6 +641,8 @@ test('other models, owners and the standalone route are refused before any conne
     { model: 'T8170', type: 48 },
     { model: 'T8160', type: 19 },
     { model: 'T8425', type: 87 },
+    { model: 'T8600', type: 23 },
+    { model: 'T8161', type: 24 },
     { firmware: '2.0.9.6' },
     { firmware: 'unknown' },
     { parent: 'T8030_OTHER' },
@@ -1091,6 +1124,15 @@ const e340 = {
   main_sw_version: '1.2.3',
   params: [],
 };
+// ha-eufy-cam#475: the eufyCam E330 Professional, on another channel than the E340.
+const e330 = {
+  ...e340,
+  device_sn: 'T8600_FIXTURE',
+  device_model: 'T8600',
+  device_type: 24,
+  device_channel: 3,
+  device_name: 'Synthetic eufyCam E330 Professional',
+};
 
 test('T8425 sends the vendored light envelope on its own channel', async () => {
   const t = new DeviceTransport();
@@ -1138,21 +1180,69 @@ test('T8425 sends the vendored light envelope on its own channel', async () => {
   }
 });
 
+test('T8600 sends the vendored int-string light command on its own channel (ha-eufy-cam#475)', async () => {
+  const t = new DeviceTransport();
+  try {
+    await t.load(new Map([[e330.device_sn, e330]]));
+    const camera = t.cameras.get(e330.device_sn);
+    assert.equal(camera.constructor, Camera);
+    assert.equal(camera.isCameraProfessional247(), true);
+    assert.ok(camera.hasProperty(PropertyName.DeviceLight));
+    const sent = [];
+    const station = Object.create(Station.prototype);
+    station.rawStation = {
+      station_sn: 'T8030_OWNER',
+      device_type: 18,
+      main_sw_version: '3.8.7.4',
+      member: { admin_user_id: 'fixture' },
+    };
+    station.p2pSession = {
+      sendCommandWithStringPayload: () => assert.fail('the T8425 envelope is not the T8600 branch'),
+      sendCommandWithIntString: (command, customData) => sent.push({ command, customData }),
+    };
+    for (const on of [true, false]) {
+      const switching = switchLight(station, camera, on, new AbortController().signal);
+      assert.deepEqual(sent.at(-1), {
+        command: {
+          commandType: LIGHT,
+          value: on ? 1 : 0,
+          valueSub: 3,
+          strValue: 'fixture',
+          channel: 3,
+        },
+        customData: { property: { name: PropertyName.DeviceLight, value: on } },
+      });
+      station.emit('command result', station, {
+        command_type: LIGHT,
+        channel: 3,
+        return_code: 0,
+        customData: sent.at(-1).customData,
+      });
+      assert.ok(Number.isInteger(await switching));
+    }
+    assert.equal(sent.length, 2);
+  } finally {
+    await t.close();
+  }
+});
+
 /**
  * A loaded transport with a real vendor Station and P2P session for the
  * HomeBase, as in preset.test.mjs. The session builds and queues the real
  * frame. Only its socket writes are captured: command sends in `frames`, and
- * the session's direct retransmissions in `retransmits`.
+ * the session's direct retransmissions in `retransmits`. The camera is the
+ * E340 unless another row is given.
  */
-async function sessionRig() {
+async function sessionRig(cameraRow = e340) {
   const t = new DeviceTransport();
-  const inventory = discover([homeBase, e340]);
+  const inventory = discover([homeBase, cameraRow]);
   await t.load(inventory.raw, inventory);
   const station = t.stations.get('T8030_OWNER');
   assert.ok(station instanceof Station);
   const session = station.p2pSession;
   const frames = [],
     payloads = [],
+    intStrings = [],
     retransmits = [];
   session.sendMessage = async (_name, _address, _type, data) => {
     frames.push(data);
@@ -1171,6 +1261,11 @@ async function sessionRig() {
   session.sendCommandWithStringPayload = (command, customData) => {
     payloads.push(structuredClone({ command, customData }));
     send(command, customData);
+  };
+  const sendIntString = session.sendCommandWithIntString.bind(session);
+  session.sendCommandWithIntString = (command, customData) => {
+    intStrings.push(structuredClone({ command, customData }));
+    sendIntString(command, customData);
   };
   let closes = 0;
   const close = station.close.bind(station);
@@ -1197,13 +1292,15 @@ async function sessionRig() {
     session,
     frames,
     payloads,
+    intStrings,
     retransmits,
     open,
     closes: () => closes,
     /** The HomeBase's ACK for the command's current sequence, through the session's own parser. */
     ack() {
-      const states = [...session.messageStates.values()].filter(
-        (state) => state.commandType === CommandType.CMD_DOORBELL_SET_PAYLOAD,
+      // The E340's envelope, or the E330's direct light command.
+      const states = [...session.messageStates.values()].filter((state) =>
+        [CommandType.CMD_DOORBELL_SET_PAYLOAD, LIGHT].includes(state.commandType),
       );
       assert.equal(states.length, 1);
       const [state] = states;
@@ -1439,6 +1536,62 @@ test('light reports from the real session set the state and never settle the com
     assert.deepEqual(r.t.device(e340.device_sn), { ...before, light: true });
     assert.equal(r.payloads.length, 1);
     assert.equal(camera.getStationSerial(), 'T8030_OWNER');
+  } finally {
+    await r.done();
+  }
+});
+
+test('a T8600 light command and its result go through the real session, and its reports set the state (ha-eufy-cam#475)', async () => {
+  const r = await sessionRig(e330);
+  const id = e330.device_sn;
+  try {
+    assert.deepEqual(r.t.cameraCapabilities(id).light, {
+      available: true,
+      status: 'experimental',
+      reason: null,
+    });
+    assert.equal(r.t.device(id).light, null);
+    for (const on of [true, false]) {
+      const switching = settled(r.t.setLight(id, on));
+      await turn();
+      assert.deepEqual(r.intStrings.at(-1), {
+        command: {
+          commandType: LIGHT,
+          value: on ? 1 : 0,
+          valueSub: 3,
+          strValue: 'synthetic-admin',
+          channel: 3,
+        },
+        customData: { property: { name: PropertyName.DeviceLight, value: on } },
+      });
+      const state = r.ack();
+      assert.equal(state.acknowledged, true);
+      assert.equal(state.channel, 3);
+      assert.equal(await pending(switching), 'pending');
+      r.result(state, 0);
+      assert.equal((await switching).value.on, on);
+      assert.equal(r.t.device(id).light, on);
+    }
+    assert.equal(r.intStrings.length, 2);
+    assert.equal(r.payloads.length, 0);
+    assert.equal(r.frames.length, 2);
+    assert.equal(r.closes(), 0);
+    assert.equal(r.session.messageStates.size, 0);
+    // A change made elsewhere arrives as a light message, device information or a hub notify.
+    r.lightMessage(3, true);
+    assert.equal(r.t.device(id).light, true);
+    r.cameraInfo([{ dev_type: 3, param_type: LIGHT, param_value: '0' }]);
+    assert.equal(r.t.device(id).light, false);
+    r.hub([{ dev_type: 3, param_type: LIGHT, param_value: '1' }]);
+    assert.equal(r.t.device(id).light, true);
+    // A report on another channel names no camera of this HomeBase.
+    r.lightMessage(2, false);
+    assert.equal(r.t.device(id).light, true);
+    assert.deepEqual(r.t.lightReportStatus().routes.data.targets, {
+      light_camera: 1,
+      other_camera: 0,
+      no_camera: 1,
+    });
   } finally {
     await r.done();
   }

@@ -157,6 +157,9 @@ media owner admission above. See [API.md](API.md#talkback-03113).
 T8425 also offers experimental talkback during its own live view, only with the H3
 media owner admission above. See [API.md](API.md#talkback-03113).
 
+T8600 also offers an experimental light switch, on and off, only with the H3 media
+owner admission above. See [API.md](API.md#floodlight-light-0319).
+
 T8425 also offers an experimental light switch, on and off, only with the H3 media
 owner admission above. See [API.md](API.md#floodlight-light-0319).
 

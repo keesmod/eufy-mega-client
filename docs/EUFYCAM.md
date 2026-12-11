@@ -317,6 +317,13 @@ Factory classification remains separate from media evidence. Existing T8160,
 T8142, T8134 and T8213 routes are preserved. No settings or non-camera controls
 are added.
 
+## T8600 spotlight switch, 0.31.14
+
+Since 0.31.14 the exact T8600 under an admitted HomeBase 3 has an experimental
+spotlight switch, on and off, see [API.md](API.md#floodlight-light-0319) and
+[ha-eufy-cam#475](https://github.com/keesmod/ha-eufy-cam/issues/475). It is not
+yet confirmed on hardware.
+
 ## Remaining obligations
 
 - [#20](https://github.com/keesmod/eufy-mega-client/issues/20) delivers the software

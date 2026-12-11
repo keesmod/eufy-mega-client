@@ -867,7 +867,10 @@ export class DeviceTransport extends EventEmitter {
       throw new EufyError('operation_outside_hardware_scope');
     return camera;
   }
-  /** ha-eufy-cam#360: an admitted T8425 under a HomeBase 3. Never the standalone route. */
+  /**
+   * ha-eufy-cam#360, #475: an admitted T8425 or T8600 under a HomeBase 3. Never the
+   * standalone route.
+   */
   private lightCamera(id: string): ProtocolDevice {
     const camera = this.camera(id);
     const raw = this.raw.get(id);

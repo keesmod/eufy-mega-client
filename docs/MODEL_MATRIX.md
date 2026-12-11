@@ -2064,6 +2064,23 @@ result, not independently reproduced. The type 47 feature cells are unchanged.
 [388-result]: https://github.com/keesmod/ha-eufy-cam/issues/388#issuecomment-7437928810
 [388-motion]: https://github.com/keesmod/ha-eufy-cam/issues/388#issuecomment-7441172623
 
+## eufyCam E330 Professional light switch, 0.31.14
+
+[Camera-475] adds the same light switch for the spotlight of the exact
+T8600/type 24 under an admitted HomeBase 3, see
+[floodlight light](API.md#floodlight-light-0319). The unchanged vendored command
+has its own branch for this type: one `CMD_SET_FLOODLIGHT_MANUAL_SWITCH` (1400)
+int-string command on the camera's channel. That is the form of the
+[T8160 camera switch](#t8160-camera-switch-2026-12-06), which a HomeBase 3
+accepted on the maintainer bench. The reporter of [Camera-475] switches the
+same camera's light with another integration, whose public source sends
+command 1400 in this int-string form. At 0.31.14-beta.1 this is a software path
+only. No hardware has shown with this client that a HomeBase 3 forwards the
+command to a T8600, which code it returns, that the light switches, or whether
+the HomeBase reports the light's state. The feature table has no light column,
+so the type 24 row lists [Camera-475] as remaining work until a reported
+result.
+
 ## Camera switch, 0.31.11
 
 [Camera-396] asks to switch cameras themselves on and off, as in the Eufy app,
@@ -2644,7 +2661,7 @@ battery lifetime claim is made.
 | 16    | T8220 / T8221 / T8222 candidates / listed topologies | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                            | [#110], [#111], [#112]                          |
 | 19    | T8160 / H3 only. T8160-C reported, no H              | H         | H                   | H         | H               | H          | H          | H person        | H             | [H55], [H0], [C0]                                            | [#19], [#20], [#55], [149-report]               |
 | 23    | T8161 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#102]                                          |
-| 24    | T8600 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#103]                                          |
+| 24    | T8600 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#103], [Camera-475]                            |
 | 26    | T8162 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#104]                                          |
 | 30    | T8400 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57]               |
 | 31    | T8410 / T8410C / actual H3 owner only                | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57], [149-report] |
@@ -2950,6 +2967,7 @@ S1 alone is not the discovery test. Review both files for the exact assertion.
 [Camera-430]: https://github.com/keesmod/ha-eufy-cam/issues/430
 [Camera-431]: https://github.com/keesmod/ha-eufy-cam/issues/431
 [Camera-434]: https://github.com/keesmod/ha-eufy-cam/issues/434
+[Camera-475]: https://github.com/keesmod/ha-eufy-cam/issues/475
 [Live-tests]: https://github.com/keesmod/eufy-mega-client/blob/e69624d79cd43e810a216602cc39eff70a27d046/test/live.test.mjs
 [Recording-tests]: https://github.com/keesmod/eufy-mega-client/blob/e69624d79cd43e810a216602cc39eff70a27d046/test/recordings.test.mjs
 [Event-tests]: https://github.com/keesmod/eufy-mega-client/blob/e69624d79cd43e810a216602cc39eff70a27d046/test/events.test.mjs

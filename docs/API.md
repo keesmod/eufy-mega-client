@@ -1229,7 +1229,10 @@ is a `LightSwitchResult` with `on`, the state the HomeBase accepted, and
 `elapsedMs`, the time from the send to the HomeBase result.
 
 Only the exact Floodlight Cam E340 `T8425`, type 47, under a HomeBase 3 has this
-operation. It needs the same owner admission as camera media: the actual `T8030`
+operation. Since 0.31.14 the exact eufyCam E330 Professional `T8600`, type 24,
+has it there too, for its spotlight
+([ha-eufy-cam#475](https://github.com/keesmod/ha-eufy-cam/issues/475)). Both
+need the same owner admission as camera media: the actual `T8030`
 parent, the `T8030` serial prefix and owner firmware at or above 2.0.9.7. The
 `light` field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
 Other floodlight and spotlight models, the standalone route, brightness,
@@ -1240,6 +1243,8 @@ hardware, see the
 [model matrix](MODEL_MATRIX.md#reported-t8425-light-switch-2026-12-04). The
 same user later reported the light state working, see
 [reported light state](MODEL_MATRIX.md#reported-t8425-light-state-2026-12-05).
+The `T8600` is not yet confirmed on hardware, see the
+[model matrix](MODEL_MATRIX.md#eufycam-e330-professional-light-switch-03114).
 
 The command is the unchanged vendored `Station.switchLight` from
 bropat/eufy-security-client 4.1.1-1, commit
@@ -1257,6 +1262,12 @@ for off:
 HomeBase result arrives as command 1400 on the camera's channel. Upstream code
 is the only source for `time` 0 and `type` 2. Whether the light stays on or
 turns itself off after a while is unknown.
+
+For a T8600 the same vendored method sends one `CMD_SET_FLOODLIGHT_MANUAL_SWITCH`
+(1400) int-string command on the camera's channel, with value 1 for on and 0 for
+off, the channel as sub value and the HomeBase's admin user id as text. That is
+the form of the [camera switch](#camera-switch-03111) command. The HomeBase
+result arrives as command 1400 on the camera's channel.
 
 The client sends the command once on the HomeBase's primary session, under the
 same rules as a [preset move](#preset-moves-0303), except that every live stream
@@ -1341,8 +1352,8 @@ The route counts show it.
 `Device.light` is the floodlight light's last known state, `true` for on and
 `false` for off, for
 [ha-eufy-cam#388](https://github.com/keesmod/ha-eufy-cam/issues/388). Only a
-camera whose exact profile has the light switch, such as the T8425, has the
-field, also while its switch is unavailable. Every other device leaves it out.
+camera whose exact profile has the light switch, the T8425 and since 0.31.14 the
+T8600, has the field, also while its switch is unavailable. Every other device leaves it out.
 Discovery rows, from `discoverDevices` and `listDevices`, always give `null`,
 because the client never reads the parameter 1400 of the cloud inventory as the
 state. Only `getDeviceState` and the `device` event carry a known state. A
