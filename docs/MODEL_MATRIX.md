@@ -1923,13 +1923,13 @@ E340 `T8425`, in the Home Assistant Android app over HTTPS, with integration
 names no HomeBase. The issue was opened for a HomeBase 3 `T8030` with firmware
 3.8.8.0. Both cameras played the reporter's voice from their speaker, the C220
 clearly. On the T8425, talk took a few seconds to start, so the reporter had to
-say "hello" several times before the speaker played it. After that it was
-mostly fine, with an occasional clipped word. Room audio stopped while talking
-on both, because the card's standard layout muted its live sound during a
-talk. The C220 type and firmware were not given in the report. The same reporter's C220 cameras reported type
-10010 and firmware 2.2.1.7 in [ha-eufy-cam#403][403-result]. This is a reported
-result, not independently reproduced. The type 47 and 10010 feature cells are
-unchanged.
+say "hello" several times before the speaker played it. After that it was mostly
+fine, with an occasional clipped word. Room audio stopped while talking on both,
+because the card's standard layout muted its live sound during a talk. The C220
+type and firmware were not given in the report. The same reporter's C220 cameras
+reported type 10010 and firmware 2.2.1.7 in [ha-eufy-cam#403][403-result]. This
+is a reported result, not independently reproduced. The type 47 and 10010
+feature cells are unchanged.
 
 [431-t8425-t8w11c-talk]: https://github.com/keesmod/ha-eufy-cam/issues/431#issuecomment-7635289200
 
