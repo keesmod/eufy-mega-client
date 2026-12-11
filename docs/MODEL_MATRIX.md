@@ -1918,14 +1918,15 @@ unchanged, and the row no longer lists [Camera-431] as remaining work.
 
 On 2026-12-11 the reporter of [Camera-431][431-t8425-t8w11c-talk] tested talk
 from the companion card on their Indoor Cam C220 `T8W11C` and Floodlight Cam
-E340 `T8425` under the same HomeBase 3 `T8030` (firmware 3.8.8.0) as their
-T8214, in the Home Assistant Android app over HTTPS, with integration
-0.8.68-beta.1, bridge 0.8.58 and client 0.31.13. Both cameras played the
-reporter's voice from their speaker, the C220 clearly. On the T8425 the first
-seconds of speech were lost after each start, and later a word was clipped now
-and then. Room audio stopped while talking on both, because the card's
-standard layout muted its live sound during a talk. The C220 type and firmware
-were not given in the report. The same reporter's C220 cameras reported type
+E340 `T8425`, in the Home Assistant Android app over HTTPS, with integration
+0.8.68-beta.1 and bridge 0.8.58. That bridge carries client 0.31.13. The report
+names no HomeBase. The issue was opened for a HomeBase 3 `T8030` with firmware
+3.8.8.0. Both cameras played the reporter's voice from their speaker, the C220
+clearly. On the T8425, talk took a few seconds to start, so the reporter had to
+say "hello" several times before the speaker played it. After that it was
+mostly fine, with an occasional clipped word. Room audio stopped while talking
+on both, because the card's standard layout muted its live sound during a
+talk. The C220 type and firmware were not given in the report. The same reporter's C220 cameras reported type
 10010 and firmware 2.2.1.7 in [ha-eufy-cam#403][403-result]. This is a reported
 result, not independently reproduced. The type 47 and 10010 feature cells are
 unchanged.
