@@ -2,7 +2,7 @@
 
 ## 0.31.14 - Unreleased
 
-- Updated `date-and-time` to 4.9.0 and Prettier to 3.10.2.
+- Updated `date-and-time` to 4.9.0 and Prettier to 3.10.2 ([#381](https://github.com/keesmod/eufy-mega-client/pull/381)).
 
 Upgrade: no changes needed. Rollback: 0.31.13.
 
