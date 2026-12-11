@@ -1800,12 +1800,16 @@ played speech on a T8160 and a T8213 on the maintainer bench, see below, was
 reported working on a T8170, see
 [reported S340 steps and talkback](#reported-s340-steps-and-talkback-2026-12-07),
 and was reported working on a T8214, see
-[reported T8214 talkback](#reported-t8214-talkback-2026-12-08). The T8425 and
-T8W11C have no hardware result yet. The feature table has no talkback column,
-so the type 47, 10008 and 10010 rows list [Camera-431] as remaining work. The
-type 48 row listed [Camera-434] until that report, the type 94 row listed
-[Camera-431] until the T8214 report, and the type 91 row listed [Camera-431]
-until the T8213 bench result below.
+[reported T8214 talkback](#reported-t8214-talkback-2026-12-08), and was
+reported playing speech on a T8425 and a T8W11C, see
+[reported T8425 and T8W11C talkback](#reported-t8425-and-t8w11c-talkback-2026-12-11).
+The feature table has no talkback column. The type 10008 row lists
+[Camera-431] as remaining work, because no C220 of that type has a result. The
+type 10010 row listed it until the T8W11C report. The type 47 row now lists it
+for the [T8425 preset moves](#t8425-preset-moves-03114). The type 48 row listed
+[Camera-434] until that report, the type 94 row listed [Camera-431] until the
+T8214 report, and the type 91 row listed [Camera-431] until the T8213 bench
+result below.
 
 ### T8160 talkback on the maintainer bench, 2026-12-07
 
@@ -1909,6 +1913,38 @@ reported result, not independently reproduced. The type 94 feature cells are
 unchanged, and the row no longer lists [Camera-431] as remaining work.
 
 [432-t8214-talk]: https://github.com/keesmod/ha-eufy-cam/issues/432#issuecomment-7531376516
+
+## Reported T8425 and T8W11C talkback, 2026-12-11
+
+On 2026-12-11 the reporter of [Camera-431][431-t8425-t8w11c-talk] tested talk
+from the companion card on their Indoor Cam C220 `T8W11C` and Floodlight Cam
+E340 `T8425` under the same HomeBase 3 `T8030` (firmware 3.8.8.0) as their
+T8214, in the Home Assistant Android app over HTTPS, with integration
+0.8.68-beta.1, bridge 0.8.58 and client 0.31.13. Both cameras played the
+reporter's voice from their speaker, the C220 clearly. On the T8425 the first
+seconds of speech were lost after each start, and later a word was clipped now
+and then. Room audio stopped while talking on both, because the card's
+standard layout muted its live sound during a talk. The C220 type and firmware
+were not given in the report. The same reporter's C220 cameras reported type
+10010 and firmware 2.2.1.7 in [ha-eufy-cam#403][403-result]. This is a reported
+result, not independently reproduced. The type 47 and 10010 feature cells are
+unchanged.
+
+[431-t8425-t8w11c-talk]: https://github.com/keesmod/ha-eufy-cam/issues/431#issuecomment-7635289200
+
+## T8425 preset moves, 0.31.14
+
+[Camera-431] adds preset moves for the exact T8425/type 47 under an admitted
+HomeBase 3, see [preset moves](API.md#preset-moves-0303). The reporter asked on
+2026-12-11 for a button that returns the camera to a home view next to the
+card's arrows. The vendored command list of type 47 contains the preset move,
+and the vendored code sends the T8425 the same `CMD_DOORBELL_SET_PAYLOAD`
+envelope with the nested 6035 command as the T8170, which a HomeBase 3 answered
+for a T8170 in the [reported S340 moves](#reported-s340-preset-moves-2026-11-07).
+The T8425 steps already use the payload of the T8170 and were
+[reported](#reported-t8425-and-standalone-t8410-steps-2026-12-08) working. No
+hardware has shown a preset move for a T8425 yet, so the type 47 row lists
+[Camera-431] as remaining work until a move is reported.
 
 ## Floodlight Cam E340 light switch, 0.31.9
 
@@ -2659,7 +2695,7 @@ battery lifetime claim is made.
 | 10005 | T81A0 / H3 media, W descriptor                       | X         | X                   | X         | X               | X          | X          | X               | X             | [Wall-software], [Catalogue]                                 | [#32], [#35], [#36], [#61]                      |
 | 10008 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-10008]                              | [403-request], [#142], [#143], [Camera-431]     |
 | 10009 | T8419 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [319-report]                              | [319-report], [#142], [#143]                    |
-| 10010 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-H3], [403-result], [403-2], [403-5] | [403-request], [#142], [#143], [Camera-431]     |
+| 10010 | T8W11C / actual H3 owner only                        | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C220-H3], [403-result], [403-2], [403-5] | [403-request], [#142], [#143]                   |
 | 10011 | T8419N per catalogue only / listed topologies        | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                            | [#23], [#24], [#57]                             |
 | 10031 | T817L / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [C31-report]                              | [C31-report], [#35], [#36], [#57]               |
 | 10035 | T8110 / exact H3 profile                             | X         | X                   | X         | X               | X          | X          | X               | X             | [Integrated-software], [Catalogue]                           | [#39], [#35], [#36], [E2], [E6]                 |

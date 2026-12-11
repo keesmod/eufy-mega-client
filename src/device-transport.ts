@@ -832,7 +832,7 @@ export class DeviceTransport extends EventEmitter {
     if (feature && !this.hasMedia(id, feature)) throw new EufyError('camera_media_unverified');
     return camera;
   }
-  /** ha-eufy-cam#229: an admitted T8170 under a HomeBase 3. Never the standalone route. */
+  /** ha-eufy-cam#229, #431: an admitted T8170 or T8425 under a HomeBase 3. Never the standalone route. */
   private presetCamera(id: string): ProtocolDevice {
     const camera = this.camera(id);
     const raw = this.raw.get(id);

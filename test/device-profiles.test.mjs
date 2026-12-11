@@ -36,10 +36,11 @@ test('registry contains exactly the characterized profiles with explicit immutab
   }
 });
 
-test('ha-eufy-cam#229: only T8170 offers preset moves', () => {
+test('ha-eufy-cam#229, #431: only T8170 and T8425 offer preset moves', () => {
   for (const [model, profile] of Object.entries(deviceProfiles))
-    assert.equal(profile.presets, model === 'T8170' ? true : undefined, model);
+    assert.equal(profile.presets, ['T8170', 'T8425'].includes(model) ? true : undefined, model);
   assert.equal(Object.isFrozen(deviceProfiles.T8170), true);
+  assert.equal(Object.isFrozen(deviceProfiles.T8425), true);
 });
 
 test('ha-eufy-cam#430: only T8170, T8425 and T8410 offer pan and tilt steps, each on one route', () => {

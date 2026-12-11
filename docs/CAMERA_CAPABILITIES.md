@@ -24,8 +24,10 @@ metadata calls, as described below.
 
 Since 0.30.3 the result also has an optional `presets` field for
 [ha-eufy-cam#229](https://github.com/keesmod/ha-eufy-cam/issues/229). This
-client always sets it. It is available only for the exact `T8170` under an
-admitted HomeBase 3, see [preset moves](API.md#preset-moves-0303). Every other
+client always sets it. It is available only for the exact `T8170` and, since
+0.31.14 for
+[ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431), the exact `T8425`
+under an admitted HomeBase 3, see [preset moves](API.md#preset-moves-0303). Every other
 camera reports `{ available: false, status: 'unsupported', reason:
 'operation_outside_hardware_scope' }`, or an earlier failure such as
 `unknown_camera` as its reason. Older clients omit the field. Treat a missing

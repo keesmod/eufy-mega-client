@@ -8,14 +8,15 @@ import { movePreset } from '../dist/preset.js';
 import { hasCameraPresets } from '../dist/camera-media.js';
 import { DeviceTransport } from '../dist/device-transport.js';
 import { discover } from '../dist/discovery.js';
-import { Station, SoloCamera, CommandName } from '../dist/vendor/http/index.js';
+import { Station, SoloCamera, FloodlightCamera, CommandName } from '../dist/vendor/http/index.js';
 import { CommandType, P2PDataType } from '../dist/vendor/p2p/types.js';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
 
-// ha-eufy-cam#229: preset moves for the exact T8170 under a HomeBase 3. Fake
-// stations establish the client's ownership rules only. Whether a HomeBase 3
-// answers a preset move for a T8170 is not known from hardware. All rows, DIDs
-// and addresses are synthetic.
+// ha-eufy-cam#229: preset moves for the exact T8170 under a HomeBase 3, and
+// since ha-eufy-cam#431 for the exact T8425 there. Fake stations establish the
+// client's ownership rules only. Whether a HomeBase 3 answers a preset move for
+// a T8425 is not known from hardware. All rows, DIDs and addresses are
+// synthetic.
 const PRESET = CommandType.CMD_FLOODLIGHT_SET_MOTION_PRESET_POSITION;
 const settled = (promise) =>
   promise.then(
@@ -171,7 +172,7 @@ test("the owner's default bound is 40 seconds, after the session's 30-second res
   released(f, s);
 });
 
-test('preset admission needs the exact T8170 under an admitted HomeBase 3', () => {
+test('preset admission needs the exact T8170 or T8425 under an admitted HomeBase 3', () => {
   const homeBase = (extra = {}) => ({
     device_sn: 'T8030_OWNER',
     device_model: 'T8030',
@@ -188,10 +189,15 @@ test('preset admission needs the exact T8170 under an admitted HomeBase 3', () =
   });
   assert.equal(hasCameraPresets(s340(), homeBase()), true);
   assert.equal(hasCameraPresets(s340(), homeBase({ main_sw_version: '3.8.6.0' })), true);
+  const floodlight = (extra = {}) => s340({ device_model: 'T8425', device_type: 47, ...extra });
+  assert.equal(hasCameraPresets(floodlight(), homeBase()), true);
   for (const [camera, parent] of [
     [s340({ device_model: 'T8171', device_type: 88 }), homeBase()],
     [s340({ device_model: 'T8173', device_type: 98 }), homeBase()],
-    [s340({ device_model: 'T8425', device_type: 47 }), homeBase()],
+    [s340({ device_model: 'T8426', device_type: 87 }), homeBase()],
+    [floodlight({ device_type: 48 }), homeBase()],
+    [floodlight(), homeBase({ main_sw_version: '2.0.9.6' })],
+    [floodlight({ parent_sn: 'T8030_OTHER' }), homeBase()],
     [s340({ device_model: 'T8410', device_type: 31 }), homeBase()],
     [s340({ device_type: 88 }), homeBase()],
     [s340({ device_type: '48' }), homeBase()],
@@ -324,26 +330,29 @@ function transport({
 }
 
 test('a move connects the primary session, sends once and reports the accepted preset', async () => {
-  const f = transport({ connected: false });
-  try {
-    assert.deepEqual(f.t.cameraCapabilities('CAM').presets, {
-      available: true,
-      status: 'experimental',
-      reason: null,
-    });
-    const moving = f.t.moveToPreset('CAM', 2);
-    // The lock is held from before the connection until the result.
-    assert.equal(f.t.commands.has(HB), true);
-    const result = await moving;
-    assert.deepEqual(Object.keys(result).sort(), ['elapsedMs', 'preset']);
-    assert.equal(result.preset, 2);
-    assert.ok(Number.isInteger(result.elapsedMs) && result.elapsedMs >= 0);
-    assert.deepEqual(f.primary.moves, [2]);
-    assert.equal(f.primary.closes, 0);
-    assert.equal(f.t.state(HB).connected, true);
-    f.released();
-  } finally {
-    await f.t.close();
+  // ha-eufy-cam#431: the T8425 follows the same session rules as the T8170.
+  for (const camera of [{}, { model: 'T8425', type: 47 }]) {
+    const f = transport({ ...camera, connected: false });
+    try {
+      assert.deepEqual(f.t.cameraCapabilities('CAM').presets, {
+        available: true,
+        status: 'experimental',
+        reason: null,
+      });
+      const moving = f.t.moveToPreset('CAM', 2);
+      // The lock is held from before the connection until the result.
+      assert.equal(f.t.commands.has(HB), true);
+      const result = await moving;
+      assert.deepEqual(Object.keys(result).sort(), ['elapsedMs', 'preset']);
+      assert.equal(result.preset, 2);
+      assert.ok(Number.isInteger(result.elapsedMs) && result.elapsedMs >= 0);
+      assert.deepEqual(f.primary.moves, [2]);
+      assert.equal(f.primary.closes, 0);
+      assert.equal(f.t.state(HB).connected, true);
+      f.released();
+    } finally {
+      await f.t.close();
+    }
   }
 });
 
@@ -560,7 +569,8 @@ test('other models, owners and the standalone route are refused before any conne
   const refusals = [
     { model: 'T8171', type: 88 },
     { model: 'T8173', type: 98 },
-    { model: 'T8425', type: 47 },
+    { model: 'T8426', type: 87 },
+    { model: 'T8425', type: 48 },
     { model: 'T8170', type: 88 },
     { firmware: '2.0.9.6' },
     { parent: 'T8030_OTHER' },
@@ -629,14 +639,33 @@ const s340 = {
   params: [],
 };
 
-test('T8170 sends the vendored preset envelope on its own channel', async () => {
+// ha-eufy-cam#431: a synthetic Floodlight Cam E340 on the same HomeBase 3.
+const floodlight = {
+  ...s340,
+  device_sn: 'T8425_FIXTURE',
+  device_model: 'T8425',
+  device_type: 47,
+  device_channel: 3,
+  device_name: 'Synthetic Floodlight Cam E340',
+};
+
+test('T8170 and T8425 send the vendored preset envelope on their own channel', async () => {
+  for (const [row, kind] of [
+    [s340, SoloCamera],
+    [floodlight, FloodlightCamera],
+  ])
+    await vendoredEnvelope(row, kind);
+});
+
+async function vendoredEnvelope(row, kind) {
   const t = new DeviceTransport();
   try {
-    await t.load(new Map([[s340.device_sn, s340]]));
-    const camera = t.cameras.get(s340.device_sn);
-    assert.equal(camera.constructor, SoloCamera);
+    await t.load(new Map([[row.device_sn, row]]));
+    const camera = t.cameras.get(row.device_sn);
+    assert.equal(camera.constructor, kind);
     assert.equal(camera.getStationSerial(), 'T8030_OWNER');
     assert.ok(camera.hasCommand(CommandName.DevicePresetPosition));
+    const channel = row.device_channel;
     const sent = [];
     const station = Object.create(Station.prototype);
     station.rawStation = {
@@ -654,13 +683,13 @@ test('T8170 sends the vendored preset envelope on its own channel', async () => 
         command: {
           commandType: CommandType.CMD_DOORBELL_SET_PAYLOAD,
           value: `{"commandType":${PRESET},"data":{"value":${preset}}}`,
-          channel: 2,
+          channel,
         },
         customData: { command: { name: CommandName.DevicePresetPosition, value: preset } },
       });
       station.emit('command result', station, {
         command_type: PRESET,
-        channel: 2,
+        channel,
         return_code: 0,
         customData: sent.at(-1).customData,
       });
@@ -670,7 +699,7 @@ test('T8170 sends the vendored preset envelope on its own channel', async () => 
   } finally {
     await t.close();
   }
-});
+}
 
 /**
  * A loaded transport with a real vendor Station and P2P session for the

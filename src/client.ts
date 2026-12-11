@@ -289,7 +289,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     return (await this.deviceTransport()).setGuardMode(id, mode, signal);
   }
   /**
-   * ha-eufy-cam#229: moves an admitted T8170 under a HomeBase 3 to saved preset
+   * ha-eufy-cam#229, #431: moves an admitted T8170 or T8425 under a HomeBase 3 to saved preset
    * 0..3, the app's preset 1..4. Resolves when the HomeBase accepts the move,
    * not when the camera stops. Never retried. See docs/API.md, preset moves.
    */
