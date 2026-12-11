@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.14 - Unreleased
+
+- Updated `date-and-time` to 4.9.0 and Prettier to 3.10.2 ([#381](https://github.com/keesmod/eufy-mega-client/pull/381)).
+
+Upgrade: no changes needed. Rollback: 0.31.13.
+
 ## 0.31.13 - 2026-12-10
 
 - New `panTiltStep` turns a SoloCam S340 `T8170` or Floodlight Cam E340 `T8425` on a HomeBase 3, or a standalone Indoor Cam Pan & Tilt `T8410`, one step ([ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430)), experimental, reported working on hardware.
