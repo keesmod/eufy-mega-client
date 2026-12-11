@@ -95,8 +95,11 @@ of the four presets saved in the Eufy app, for
 vendored type 47 command list registers `DevicePresetPosition`. Through
 `isFloodLightT8425`, `Station.presetPosition` sends the T8425 the same
 `CMD_DOORBELL_SET_PAYLOAD` envelope with the nested 6035 command as the SoloCam
-S340 T8170, see [preset moves](API.md#preset-moves-0303). This is a software
-path only. No hardware has shown a preset move on a T8425. The standalone route
+S340 T8170, see [preset moves](API.md#preset-moves-0303). On 2026-12-11 a
+user reported the preset capability available for two T8425 and a preset move
+with index 0 through another integration moving a T8425, see the
+[model matrix](MODEL_MATRIX.md#reported-t8425-preset-buttons-2026-12-11). No
+move through this client has been reported yet. The standalone route
 and other floodlight models have no preset move.
 
 ## T8425 pan and tilt steps, 0.31.13

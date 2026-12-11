@@ -1947,6 +1947,21 @@ The T8425 steps already use the payload of the T8170 and were
 hardware has shown a preset move for a T8425 yet, so the type 47 row lists
 [Camera-431] as remaining work until a move is reported.
 
+### Reported T8425 preset buttons, 2026-12-11
+
+On 2026-12-11 the reporter of [Camera-431][431-t8425-presets] installed
+integration 0.8.68-beta.3 with bridge 0.8.59-beta.2, which carries client
+0.31.14-beta.1. The four preset buttons appeared for both of their T8425, so
+the HomeBase 3 route admits presets for them. A move through this client was
+not yet tested. Their own dashboard sends a preset move with index 0, which
+another Home Assistant integration labels HOME, and that moved a T8425 back each
+time. Whether that integration sends the same command as this client is not
+known. Index 0 is also what this client sends for the app's preset 1. The type
+47 row keeps [Camera-431] as remaining work until a move through this client is
+reported.
+
+[431-t8425-presets]: https://github.com/keesmod/ha-eufy-cam/issues/431#issuecomment-7637047054
+
 ## Floodlight Cam E340 light switch, 0.31.9
 
 [Camera-360] adds switching the light on and off for the exact T8425/type 47
