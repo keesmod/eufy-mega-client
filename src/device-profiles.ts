@@ -238,12 +238,14 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   // ha-eufy-cam#396: and the camera switch there.
   // ha-eufy-cam#431: and talkback there.
   // ha-eufy-cam#430: and pan and tilt steps there.
+  // ha-eufy-cam#431: and preset moves there, with the vendored T8425 preset envelope.
   T8425: Object.freeze({
     ...camera(47, 'floodlight', 'h3-or-standalone', h3Media),
     light: true,
     enable: 'h3',
     talkback: true,
     panTilt: 'h3',
+    presets: true,
   }),
   T8426: camera(87, 'floodlight', 'h3-or-standalone', h3Media),
   // ha-eufy-cam#129: a T8424 stays its own station when HomeBase 3 stores its video.

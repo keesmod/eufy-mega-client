@@ -2,6 +2,7 @@
 
 ## 0.31.14 - Unreleased
 
+- `moveToPreset` also moves a Floodlight Cam E340 `T8425` on a HomeBase 3 to a preset saved in the Eufy app ([ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, not yet confirmed on hardware.
 - Updated `date-and-time` to 4.9.0 and Prettier to 3.10.2 ([#381](https://github.com/keesmod/eufy-mega-client/pull/381)).
 
 Upgrade: no changes needed. Rollback: 0.31.13.

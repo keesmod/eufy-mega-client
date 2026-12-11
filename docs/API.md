@@ -953,18 +953,24 @@ index 0. That mapping is not yet confirmed on hardware. The result is a
 `PresetMoveResult` with `preset` and `elapsedMs`, the time from the send to the
 HomeBase result.
 
-Only the exact SoloCam S340 `T8170`, type 48, under a HomeBase 3 has this
-operation. It needs the same owner admission as camera media: the actual `T8030`
-parent, the `T8030` serial prefix and owner firmware at or above 2.0.9.7. The
-`presets` field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
-Other pan/tilt models, the standalone route, 360° rotation, saving, deleting or
-renaming presets, preset names, the current position and move completion are
-not provided. Since 0.31.13 the same camera has
-[pan and tilt steps](#pan-and-tilt-steps-03113). A user reported moves working on hardware,
-see the [model matrix](MODEL_MATRIX.md#reported-s340-preset-moves-2026-11-07).
+Only the exact SoloCam S340 `T8170`, type 48, and since 0.31.14 the exact
+Floodlight Cam E340 `T8425`, type 47, under a HomeBase 3 have this operation,
+the `T8425` for
+[ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431). It needs the same owner
+admission as camera media: the actual `T8030` parent, the `T8030` serial prefix
+and owner firmware at or above 2.0.9.7. The `presets` field of
+[`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it. Other pan/tilt
+models, the standalone route, 360° rotation, saving, deleting or renaming
+presets, preset names, the current position and move completion are not
+provided. Since 0.31.13 both cameras have
+[pan and tilt steps](#pan-and-tilt-steps-03113). A user reported moves working
+on a `T8170`, see the
+[model matrix](MODEL_MATRIX.md#reported-s340-preset-moves-2026-11-07). The
+`T8425` has no hardware result yet.
 
 The client sends one `CMD_DOORBELL_SET_PAYLOAD` with the nested preset command
-6035 on the HomeBase's primary session. A move fails with `station_busy` and is
+6035 on the HomeBase's primary session, for both cameras the envelope that the
+vendored code sends. A move fails with `station_busy` and is
 never queued while a station command, a recording operation, a live start,
 another camera's live stream or a stream that is stopping holds that session.
 With the default `maxLiveStreamsPerStation` of 1, live view runs on the primary

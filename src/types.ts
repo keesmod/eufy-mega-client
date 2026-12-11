@@ -49,7 +49,8 @@ export interface CameraCapabilities {
   recordings: CameraMediaCapability;
   /**
    * Since 0.30.3, ha-eufy-cam#229: moves to a saved preset. This client always
-   * sets it. Available only for an admitted T8170 under a HomeBase 3.
+   * sets it. Available only for an admitted T8170, and since 0.31.14
+   * (ha-eufy-cam#431) an admitted T8425, under a HomeBase 3.
    */
   readonly presets?: CameraMediaCapability;
   /**

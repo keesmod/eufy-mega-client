@@ -77,13 +77,27 @@ PTZ, talkback and settings are not enabled. Since 0.31.9 only the T8425 under an
 admitted HomeBase 3 can switch its light on and off, see
 [T8425 light switch](#t8425-light-switch-0319). Since 0.31.13 it also has
 talkback there, see [T8425 talkback](#t8425-talkback-03113), and pan and tilt
-steps, see [T8425 pan and tilt steps](#t8425-pan-and-tilt-steps-03113).
+steps, see [T8425 pan and tilt steps](#t8425-pan-and-tilt-steps-03113). Since
+0.31.14 it also moves to a saved preset there, see
+[T8425 preset moves](#t8425-preset-moves-03114).
 
 No physical test, consumer upgrade or publication is performed. The
 [community process](COMMUNITY_VALIDATION.md) records voluntary results per model,
 firmware, topology and feature. Missing hardware feedback alone does not block
 ordinary upgrades. There is no session-store migration. Keep the preceding
 package, lockfile and private store for rollback.
+
+## T8425 preset moves, 0.31.14
+
+Since 0.31.14 the exact T8425/type 47 under an admitted HomeBase 3 moves to one
+of the four presets saved in the Eufy app, for
+[ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431). The
+vendored type 47 command list registers `DevicePresetPosition`. Through
+`isFloodLightT8425`, `Station.presetPosition` sends the T8425 the same
+`CMD_DOORBELL_SET_PAYLOAD` envelope with the nested 6035 command as the SoloCam
+S340 T8170, see [preset moves](API.md#preset-moves-0303). This is a software
+path only. No hardware has shown a preset move on a T8425. The standalone route
+and other floodlight models have no preset move.
 
 ## T8425 pan and tilt steps, 0.31.13
 
@@ -106,8 +120,10 @@ during its own live view, for [ha-eufy-cam#431](https://github.com/keesmod/ha-eu
 `DeviceStartTalkback` and `DeviceStopTalkback`. Through `isFloodLightT8425`,
 `Station.startTalkback` and `stopTalkback` send `CMD_START_TALKBACK` and
 `CMD_STOP_TALKBACK` with the value 0, see [talkback](API.md#talkback-03113).
-This is a software path only. No hardware has shown that the floodlight plays
-the audio. Other floodlight models have no talkback.
+At 0.31.13 this was a software path only. On 2026-12-11 a user reported the
+floodlight playing their voice, see the
+[model matrix](MODEL_MATRIX.md#reported-t8425-and-t8w11c-talkback-2026-12-11).
+Other floodlight models have no talkback.
 
 ## T8425 light switch, 0.31.9
 
