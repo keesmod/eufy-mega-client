@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.31.14 - Unreleased
+## 0.31.14 - 2026-12-12
 
 - `moveToPreset` also moves a Floodlight Cam E340 `T8425` on a HomeBase 3 to a preset saved in the Eufy app ([ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, not yet confirmed on hardware.
 - `setLight` now also switches the spotlight of a eufyCam E330 Professional `T8600` on a HomeBase 3 ([ha-eufy-cam#475](https://github.com/keesmod/ha-eufy-cam/issues/475)), experimental, reported working on hardware.
