@@ -150,10 +150,10 @@ Restart with the same store to reuse a valid session. `connected` becomes false
 before the stored token expires; call `connect()` to authenticate again. Since
 0.31.15 a request of the authenticated session that the cloud refuses with HTTP
 401 also ends that session, for example when the cloud no longer accepts a
-restored token. The session is saved without its token. That request fails with
-`authentication_required` and `remoteCode` 401, and a request of that session
-still waiting in the queue fails with `authentication_required` without being
-sent. Push registration reports it as `event_registration_failed`. `connected`
+restored token. The session is saved without its token when the store accepts
+the save. That request fails with `authentication_required` and `remoteCode`
+401, and a request of that session still waiting in the queue fails with
+`authentication_required` without being sent. Push registration reports it as `event_registration_failed`. `connected`
 becomes false, so, as before an expiry, device operations fail with
 `authentication_required` until `connect()` signs in with the password. Nothing
 is retried automatically. A 401 on a request of `connect()` itself stays

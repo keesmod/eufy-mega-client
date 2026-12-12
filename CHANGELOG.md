@@ -4,7 +4,7 @@
 
 - A stored session that the Eufy cloud refuses with HTTP 401 now ends, so the next `connect()` signs in with the password instead of failing again ([ha-eufy-cam#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), reported, not yet confirmed on hardware.
 
-Upgrade: a caller that matched `http_error` 401 now gets `authentication_required` and calls `connect()`. Rollback: 0.31.14.
+Upgrade: a caller that matched `http_error` 401 now gets `authentication_required` and should call `connect()`. Rollback: 0.31.14.
 
 ## 0.31.14 - 2026-12-12
 

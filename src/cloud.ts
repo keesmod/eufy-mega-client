@@ -150,10 +150,12 @@ export class MegaCloud {
             signal: requestAbort,
           });
           requestAbort.throwIfAborted();
-          this.nextRequest = Date.now() + this.interval;
           // Sign only after waiting for our slot. Never replay a previous signature.
+          // A request that is refused before sending leaves the slot to the next one.
+          const init = makeRequest();
+          this.nextRequest = Date.now() + this.interval;
           const response = await this.request(`https://${host}${path}`, {
-            ...makeRequest(),
+            ...init,
             method: 'POST',
             redirect: 'error',
             signal: requestAbort,
