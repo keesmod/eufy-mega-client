@@ -199,24 +199,36 @@ test('expired Mega session recovers through a fresh Mega login', async () => {
     c.close();
   }
 });
-test('a stored token that the cloud refuses with HTTP 401 ends the session, and the next connect signs in again', async () => {
-  const f = fixture();
-  let c = new EufyMegaClient(f.options);
-  await c.connect();
-  c.close();
-  let refused = 0;
-  c = new EufyMegaClient({
+/**
+ * A client that restores the fixture's saved session as a copy, so the fixture
+ * sees only what is saved, and whose first `refusals` inventory requests get 401.
+ */
+async function refusingClient(f, refusals = 1, store = f.options.sessionStore) {
+  const login = new EufyMegaClient(f.options);
+  await login.connect();
+  login.close();
+  const state = { refused: 0 };
+  const client = new EufyMegaClient({
     ...f.options,
+    sessionStore: {
+      load: async () => structuredClone(await store.load()),
+      save: (session) => store.save(session),
+    },
     fetch: async (url, init) => {
       // The fixture still records the call and verifies its token and signature.
       const response = await f.options.fetch(url, init);
-      if (refused === 0 && new URL(url).pathname === '/app/house/get_devs_list') {
-        refused++;
+      if (state.refused < refusals && new URL(url).pathname === '/app/house/get_devs_list') {
+        state.refused++;
         return new Response(JSON.stringify({ code: 401, msg: 'fixture' }), { status: 401 });
       }
       return response;
     },
   });
+  return { client, state };
+}
+test('a stored token that the cloud refuses with HTTP 401 ends the session, and the next connect signs in again', async () => {
+  const f = fixture();
+  const { client: c, state } = await refusingClient(f);
   try {
     // The saved session is restored without a login, as before.
     assert.equal((await c.connect()).state, 'connected');
@@ -250,7 +262,51 @@ test('a stored token that the cloud refuses with HTTP 401 ends the session, and 
       ['/passport/login', '/app/house/get_devs_list'],
     );
     assert.equal(f.session().phase, 'authenticated');
-    assert.equal(refused, 1);
+    assert.equal(state.refused, 1);
+  } finally {
+    c.close();
+  }
+});
+test('a call that waits behind a refused one is not sent once the session has ended', async () => {
+  const f = fixture();
+  const { client: c, state } = await refusingClient(f);
+  try {
+    assert.equal((await c.connect()).state, 'connected');
+    const sent = f.calls.length;
+    const [first, second] = await Promise.allSettled([c.listDevices(), c.listDevices()]);
+    assert.equal(first.reason.code, 'authentication_required');
+    assert.equal(first.reason.remoteCode, 401);
+    assert.equal(second.reason.code, 'authentication_required');
+    assert.equal(second.reason.remoteCode, undefined);
+    // Only the refused request reached the cloud, never one without its token.
+    assert.deepEqual(
+      f.calls.slice(sent).map((x) => x.path),
+      ['/app/house/get_devs_list'],
+    );
+    assert.equal(state.refused, 1);
+    assert.equal(f.session().phase, 'new');
+  } finally {
+    c.close();
+  }
+});
+test('a refused session that cannot be saved still ends with authentication_required', async () => {
+  const f = fixture();
+  let failing = false;
+  const store = {
+    load: () => f.options.sessionStore.load(),
+    save: async (session) => {
+      if (failing) throw new Error('EACCES /private/session.json');
+      await f.options.sessionStore.save(session);
+    },
+  };
+  const { client: c } = await refusingClient(f, 1, store);
+  try {
+    assert.equal((await c.connect()).state, 'connected');
+    failing = true;
+    await assert.rejects(c.listDevices(), { code: 'authentication_required', remoteCode: 401 });
+    assert.equal(c.connected, false);
+    // The stored copy still holds the token and is ended again after a restart.
+    assert.equal(f.session().phase, 'authenticated');
   } finally {
     c.close();
   }
