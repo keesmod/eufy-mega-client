@@ -1243,8 +1243,8 @@ hardware, see the
 [model matrix](MODEL_MATRIX.md#reported-t8425-light-switch-2026-12-04). The
 same user later reported the light state working, see
 [reported light state](MODEL_MATRIX.md#reported-t8425-light-state-2026-12-05).
-The `T8600` is not yet confirmed on hardware, see the
-[model matrix](MODEL_MATRIX.md#eufycam-e330-professional-light-switch-03114).
+A `T8600` owner reported on and off working on hardware, see the
+[model matrix](MODEL_MATRIX.md#reported-t8600-light-switch-2026-12-11).
 
 The command is the unchanged vendored `Station.switchLight` from
 bropat/eufy-security-client 4.1.1-1, commit

@@ -2089,12 +2089,26 @@ int-string command on the camera's channel. That is the form of the
 [T8160 camera switch](#t8160-camera-switch-2026-12-06), which a HomeBase 3
 accepted on the maintainer bench. The reporter of [Camera-475] switches the
 same camera's light with another integration, whose public source sends
-command 1400 in this int-string form. At 0.31.14-beta.1 this is a software path
-only. No hardware has shown with this client that a HomeBase 3 forwards the
+command 1400 in this int-string form. At 0.31.14-beta.1 this was a software
+path only. No hardware had shown with this client that a HomeBase 3 forwards the
 command to a T8600, which code it returns, that the light switches, or whether
 the HomeBase reports the light's state. The feature table has no light column,
-so the type 24 row lists [Camera-475] as remaining work until a reported
-result.
+so the type 24 row listed [Camera-475] as remaining work until the
+[reported result](#reported-t8600-light-switch-2026-12-11) below.
+
+## Reported T8600 light switch, 2026-12-11
+
+On 2026-12-11 the [reporter of ha-eufy-cam#475][475-result] reported switching
+the spotlight of their `T8600` on a HomeBase 3 on and off working, with
+integration 0.8.68-beta.3 and bridge 0.8.59-beta.2, which carries client
+0.31.14-beta.1. That integration showed the light through the `light`
+capability, still named **Floodlight**. So a HomeBase 3 forwards the command to
+a T8600 and the light switches. Whether the HomeBase reports a light change made
+outside Home Assistant was not part of the report. Firmware was not given. This is a
+reported result, not independently reproduced. The type 24 feature cells are
+unchanged, and the row no longer lists [Camera-475] as remaining work.
+
+[475-result]: https://github.com/keesmod/ha-eufy-cam/issues/475#issuecomment-7638200613
 
 ## Camera switch, 0.31.11
 
@@ -2676,7 +2690,7 @@ battery lifetime claim is made.
 | 16    | T8220 / T8221 / T8222 candidates / listed topologies | B1/U      | B1/U                | B1/U      | B1/U            | B1/U       | B1/U       | B1/U            | B1/U          | [C0], [Catalogue]                                            | [#110], [#111], [#112]                          |
 | 19    | T8160 / H3 only. T8160-C reported, no H              | H         | H                   | H         | H               | H          | H          | H person        | H             | [H55], [H0], [C0]                                            | [#19], [#20], [#55], [149-report]               |
 | 23    | T8161 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#102]                                          |
-| 24    | T8600 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#103], [Camera-475]                            |
+| 24    | T8600 / H3 only                                      | X         | X                   | N/A       | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#103]                                          |
 | 26    | T8162 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X motion/person | X             | [Eufycam-software], [Catalogue]                              | [#104]                                          |
 | 30    | T8400 / actual H3 owner only                         | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57]               |
 | 31    | T8410 / T8410C / actual H3 owner only                | X         | X identity/firmware | U         | X               | X          | X          | X motion/person | X             | [Indoor-software], [Catalogue]                               | [#23], [#24], [#35], [#36], [#57], [149-report] |
