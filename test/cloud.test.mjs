@@ -289,6 +289,45 @@ test('a call that waits behind a refused one is not sent once the session has en
     c.close();
   }
 });
+test('a call refused before sending leaves its request slot to the next request', async () => {
+  const f = fixture();
+  const interval = 300;
+  const login = new EufyMegaClient(f.options);
+  await login.connect();
+  login.close();
+  const sent = [];
+  const timed = new EufyMegaClient({
+    ...f.options,
+    minRequestIntervalMs: interval,
+    sessionStore: {
+      load: async () => structuredClone(await f.options.sessionStore.load()),
+      save: (session) => f.options.sessionStore.save(session),
+    },
+    fetch: async (url, init) => {
+      const path = new URL(url).pathname;
+      sent.push({ path, at: Date.now() });
+      const response = await f.options.fetch(url, init);
+      if (path === '/app/house/get_devs_list' && sent.length === 1)
+        return new Response(JSON.stringify({ code: 401 }), { status: 401 });
+      return response;
+    },
+  });
+  try {
+    assert.equal((await timed.connect()).state, 'connected');
+    const calls = [timed.listDevices(), timed.listDevices(), timed.listDevices()];
+    await Promise.allSettled(calls);
+    assert.equal((await timed.connect()).state, 'connected');
+    assert.deepEqual(
+      sent.map((x) => x.path),
+      ['/app/house/get_devs_list', '/passport/login'],
+    );
+    // One interval after the refused request, not one more per refused call.
+    const gap = sent[1].at - sent[0].at;
+    assert.ok(gap >= interval - 20 && gap < 2 * interval, `gap ${gap} ms`);
+  } finally {
+    timed.close();
+  }
+});
 test('a refused session that cannot be saved still ends with authentication_required', async () => {
   const f = fixture();
   let failing = false;

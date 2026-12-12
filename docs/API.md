@@ -153,11 +153,11 @@ before the stored token expires; call `connect()` to authenticate again. Since
 restored token. The session is saved without its token when the store accepts
 the save. That request fails with `authentication_required` and `remoteCode`
 401, and a request of that session still waiting in the queue fails with
-`authentication_required` without being sent. Push registration reports it as `event_registration_failed`. `connected`
-becomes false, so, as before an expiry, device operations fail with
-`authentication_required` until `connect()` signs in with the password. Nothing
-is retried automatically. A 401 on a request of `connect()` itself stays
-`http_error`. Other HTTP errors keep the session. No
+`authentication_required` without being sent. Push registration reports it as
+`event_registration_failed`. `connected` becomes false, so, as before an expiry,
+device operations fail with `authentication_required` until `connect()` signs
+in with the password. Nothing is retried automatically. A 401 on a request of
+`connect()` itself stays `http_error`. Other HTTP errors keep the session. No
 device command is automatically replayed after authentication or transport loss.
 Account changes do not restore another account's session. Concurrent login
 attempts fail with `authentication_busy`.
