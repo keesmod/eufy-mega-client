@@ -321,8 +321,9 @@ are added.
 
 Since 0.31.14 the exact T8600 under an admitted HomeBase 3 has an experimental
 spotlight switch, on and off, see [API.md](API.md#floodlight-light-0319) and
-[ha-eufy-cam#475](https://github.com/keesmod/ha-eufy-cam/issues/475). It is not
-yet confirmed on hardware.
+[ha-eufy-cam#475](https://github.com/keesmod/ha-eufy-cam/issues/475). On
+2026-12-11 its owner reported switching on and off working, see the
+[model matrix](MODEL_MATRIX.md#reported-t8600-light-switch-2026-12-11).
 
 ## Remaining obligations
 
