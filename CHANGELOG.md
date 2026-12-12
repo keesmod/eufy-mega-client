@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.15 - Unreleased
+
+- A stored session that the Eufy cloud refuses with HTTP 401 now ends, so the next `connect()` signs in with the password instead of failing again ([ha-eufy-cam#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), reported, not yet confirmed on hardware.
+
+Upgrade: a caller that matched `http_error` 401 now gets `authentication_required` and should call `connect()`. Rollback: 0.31.14.
+
 ## 0.31.14 - 2026-12-12
 
 - `moveToPreset` also moves a Floodlight Cam E340 `T8425` on a HomeBase 3 to a preset saved in the Eufy app ([ha-eufy-cam#431](https://github.com/keesmod/ha-eufy-cam/issues/431)), experimental, not yet confirmed on hardware.
