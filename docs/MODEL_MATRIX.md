@@ -2458,6 +2458,27 @@ H or P cells.
 
 [403-5]: https://github.com/keesmod/ha-eufy-cam/issues/403#issuecomment-7478866768
 
+## Reported C220 person push, 2026-12-12
+
+On 2026-12-12 the [reporter of ha-eufy-cam#432][432-c220-push] found why
+neither this client nor another Home Assistant integration had received an
+event from their two Indoor Cam C220 `T8W11C` under a HomeBase 3 `T8030`. In
+the HomeBase's Home mode both cameras were set to record only, without
+notification, so Eufy sent no push for them. A recording of one of them in
+that mode left no `unrouted_push` line in the bridge log. With notification
+turned on for that camera in Home mode, its next detection arrived through push
+within a second of its detection time, at the same moment as the Eufy app's
+notification, as a person event with Eufy event type 3102 and recognition
+`unidentified`. The reporter ran integration 0.8.68-beta.4 and bridge
+0.8.59-beta.2 with client 0.31.14-beta.1. The same reporter's C220 cameras
+reported type 10010 in [ha-eufy-cam#403][403-result]. This matches the
+[reported T8142-R events](#reported-t8142-r-and-t8142-z-results-2026-11-24),
+which also arrived only after push notifications were on in the Home and Away
+modes. This is a reported result, not independently reproduced. The type 10010
+feature cells are unchanged.
+
+[432-c220-push]: https://github.com/keesmod/ha-eufy-cam/issues/432#issuecomment-7659805171
+
 ## Integrated camera software evidence, 0.12.0
 
 [Issue #39][#39] adds [integrated camera software evidence](INTEGRATED_CAMERAS.md)
