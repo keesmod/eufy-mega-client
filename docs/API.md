@@ -147,7 +147,12 @@ Its session format is independent of legacy eufy-security-client sessions.
 | `disconnected`          | No authenticated session is available.                                                        |
 
 Restart with the same store to reuse a valid session. `connected` becomes false
-before the stored token expires; call `connect()` to authenticate again. No
+before the stored token expires; call `connect()` to authenticate again. Since
+0.31.15 a cloud request that the server refuses with HTTP 401 also ends the
+stored session, for example when the cloud no longer accepts a restored token.
+That request fails with `authentication_required` and `remoteCode` 401,
+`connected` becomes false and the next `connect()` signs in with the password.
+Nothing is retried automatically. Other HTTP errors keep the session. No
 device command is automatically replayed after authentication or transport loss.
 Account changes do not restore another account's session. Concurrent login
 attempts fail with `authentication_busy`.

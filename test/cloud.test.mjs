@@ -199,6 +199,85 @@ test('expired Mega session recovers through a fresh Mega login', async () => {
     c.close();
   }
 });
+test('a stored token that the cloud refuses with HTTP 401 ends the session, and the next connect signs in again', async () => {
+  const f = fixture();
+  let c = new EufyMegaClient(f.options);
+  await c.connect();
+  c.close();
+  let refused = 0;
+  c = new EufyMegaClient({
+    ...f.options,
+    fetch: async (url, init) => {
+      // The fixture still records the call and verifies its token and signature.
+      const response = await f.options.fetch(url, init);
+      if (refused === 0 && new URL(url).pathname === '/app/house/get_devs_list') {
+        refused++;
+        return new Response(JSON.stringify({ code: 401, msg: 'fixture' }), { status: 401 });
+      }
+      return response;
+    },
+  });
+  try {
+    // The saved session is restored without a login, as before.
+    assert.equal((await c.connect()).state, 'connected');
+    assert.equal(f.calls.filter((x) => x.path === '/passport/login').length, 1);
+    const identities = structuredClone(f.session().identities);
+    let failure;
+    await assert.rejects(c.listDevices(), (error) => {
+      failure = error;
+      return error.code === 'authentication_required' && error.remoteCode === 401;
+    });
+    assert.equal(failure.message, 'authentication_required (401)');
+    assert.equal(c.connected, false);
+    assert.equal(f.session().phase, 'new');
+    for (const key of ['token', 'userId', 'expiresAt']) assert.equal(key in f.session(), false);
+    assert.deepEqual(f.session().identities, identities);
+    assert.equal(f.diagnostics.at(-1).status, 401);
+    // Nothing is retried: a call before connect fails without a request.
+    const sent = f.calls.length;
+    await assert.rejects(c.listDevices(), {
+      code: 'authentication_required',
+      remoteCode: undefined,
+    });
+    assert.equal(f.calls.length, sent);
+    assert.equal((await c.connect()).state, 'connected');
+    assert.deepEqual(
+      (await c.listDevices()).map((d) => d.model),
+      ['T8030', 'T8160'],
+    );
+    assert.deepEqual(
+      f.calls.slice(sent).map((x) => x.path),
+      ['/passport/login', '/app/house/get_devs_list'],
+    );
+    assert.equal(f.session().phase, 'authenticated');
+    assert.equal(refused, 1);
+  } finally {
+    c.close();
+  }
+});
+test('HTTP errors other than 401 keep the stored session', async () => {
+  for (const status of [403, 500]) {
+    const f = fixture();
+    const c = new EufyMegaClient({
+      ...f.options,
+      fetch: async (url, init) => {
+        const response = await f.options.fetch(url, init);
+        if (new URL(url).pathname === '/app/house/get_devs_list')
+          return new Response(JSON.stringify({ code: status }), { status });
+        return response;
+      },
+    });
+    try {
+      await c.connect();
+      await assert.rejects(c.listDevices(), { code: 'http_error', remoteCode: status });
+      assert.equal(c.connected, true);
+      assert.equal(f.session().phase, 'authenticated');
+      assert.equal(f.session().token, 'secret-auth-token');
+    } finally {
+      c.close();
+    }
+  }
+});
 test('already cancelled requests are rejected with a sanitized library error', async () => {
   const f = fixture(),
     c = new EufyMegaClient(f.options);

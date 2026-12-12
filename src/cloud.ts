@@ -415,9 +415,32 @@ export class MegaCloud {
     signal?: AbortSignal,
   ): Promise<unknown> {
     if (!this.connected) throw new EufyError('authentication_required');
-    const result = await this.raw(service, path, payload, signal);
+    const token = this.session!.token;
+    let result: Result;
+    try {
+      result = await this.raw(service, path, payload, signal);
+    } catch (error) {
+      // HTTP 401 means the cloud no longer accepts the stored token, also before
+      // its expiry time (ha-eufy-cam#417). End the session so that the next
+      // connect() signs in with the password. Nothing is retried here.
+      if (error instanceof EufyError && error.code === 'http_error' && error.remoteCode === 401) {
+        await this.endSession(token);
+        throw new EufyError('authentication_required', 401);
+      }
+      throw error;
+    }
     if (!success(result.code)) throw new EufyError('request_rejected', result.code);
     return result.data;
+  }
+  /** Ends the authenticated session of this token. A newer login is left alone. */
+  private async endSession(token: string | undefined): Promise<void> {
+    const s = this.session;
+    if (!s || s.phase !== 'authenticated' || s.token !== token) return;
+    s.phase = 'new';
+    delete s.token;
+    delete s.userId;
+    delete s.expiresAt;
+    await this.persist();
   }
   async connect(answer?: AuthAnswer, signal?: AbortSignal): Promise<AuthState> {
     await this.initialize();
