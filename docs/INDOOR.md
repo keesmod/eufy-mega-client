@@ -299,7 +299,9 @@ station, `CMD_DOORBELL_SET_PAYLOAD` with the nested `CMD_INDOOR_ROTATE` and no
 was a software path only. On 2026-12-08 a user reported steps working on a
 standalone T8410, with firmware not given, see the
 [model matrix](MODEL_MATRIX.md#reported-t8425-and-standalone-t8410-steps-2026-12-08).
-A T8410 under a HomeBase 3 and the T8410C have no step.
+Since 0.31.15 a T8410 under a HomeBase 3 steps too, see
+[T8400 and T8410 under a HomeBase 3](#t8400-and-t8410-camera-switch-and-steps-under-a-homebase-3-03115).
+The T8410C has no step.
 
 ## Indoor Cam Pan&Tilt 2K T8410C, 0.29.2
 
@@ -767,6 +769,43 @@ takes the vendored command list of type 10008, which registers
 see [talkback](API.md#talkback-03113). The standalone route has no talkback.
 This is a software path only. No hardware has shown that the camera plays the
 audio.
+
+## T8400 and T8410 camera switch and steps under a HomeBase 3, 0.31.15
+
+On 2026-12-13 the reporter of
+[ha-eufy-cam#488](https://github.com/keesmod/ha-eufy-cam/issues/488) said they
+had moved a standalone `T8400` and `T8410` to a HomeBase 3. Their
+camera switch and the `T8410` pan and tilt steps were offered only on the
+experimental standalone route, so both became unavailable. Since 0.31.15 the
+exact `T8400`/30 and `T8410`/31 also have the
+[camera switch](API.md#camera-switch-03111), and the `T8410`/31 the
+[pan and tilt steps](API.md#pan-and-tilt-steps-03113), under an admitted
+HomeBase 3. The standalone route is unchanged.
+
+- The vendored `Station.panAndTilt` takes the same default branch as on the
+  standalone route: `CMD_DOORBELL_SET_PAYLOAD` with the nested
+  `CMD_INDOOR_ROTATE` and no `zoom`, here to the HomeBase on the camera's
+  channel.
+- The vendored `Station.enableDevice` sends an Indoor camera under a HomeBase on
+  firmware 2.3.1.0 or later the wrapped privacy command
+  `CMD_INDOOR_ENABLE_PRIVACY_MODE_S350` in `CMD_SET_PAYLOAD`, with 0 for on and 1
+  for off. The client waits for that command's own result and reads the state
+  from parameter 6250, where a vendored comment says a HomeBase 3 keeps it for a
+  camera switched only with the wrapped command. The vendored property of these
+  cameras reads 1035 instead, which the same comment says goes stale then. No
+  hardware has shown either parameter for these cameras to this client.
+- Below firmware 2.3.1.0 the vendored send would use `CMD_DEVS_SWITCH` with the
+  standalone values, 1 for on, which a HomeBase 3 reads as off. The client
+  therefore refuses the switch there with `operation_outside_hardware_scope`.
+  Public reports gave two standalone T8410 firmware 2.3.2.4 and 2.3.1.6. No
+  T8400 firmware has been reported.
+
+At the change no T8400 or T8410 under a HomeBase 3 had used either command
+through this client, and the reporter's firmware was not known. The
+[enable tests](../test/enable.test.mjs) and
+[pan and tilt tests](../test/pan-tilt.test.mjs) cover the admission, the
+firmware boundary, the vendored envelopes and the nested results through a real
+vendor session without a socket.
 
 ## Remaining obligations
 

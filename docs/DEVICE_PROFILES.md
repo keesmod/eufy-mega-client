@@ -130,8 +130,9 @@ admission above. See [API.md](API.md#preset-moves-0303).
 T8425 also offers experimental moves to a saved preset, only with the H3 media owner
 admission above. See [API.md](API.md#preset-moves-0303).
 
-T8410 also offers experimental pan and tilt steps, only on the experimental
-standalone route. See [API.md](API.md#pan-and-tilt-steps-03113).
+T8410 also offers experimental pan and tilt steps, with the H3 media owner
+admission above and on the experimental standalone route.
+See [API.md](API.md#pan-and-tilt-steps-03113).
 
 T8170 also offers experimental pan and tilt steps, only with the H3 media owner
 admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
@@ -163,11 +164,15 @@ owner admission above. See [API.md](API.md#floodlight-light-0319).
 T8425 also offers an experimental light switch, on and off, only with the H3 media
 owner admission above. See [API.md](API.md#floodlight-light-0319).
 
-T8400 also offers an experimental camera switch, on and off, only on the experimental
-standalone route. See [API.md](API.md#camera-switch-03111).
+T8400 also offers an experimental camera switch, on and off, with the H3 media owner
+admission above and on the experimental standalone route.
+Under a HomeBase 3 it needs four-part numeric camera firmware 2.3.1.0 or later.
+See [API.md](API.md#camera-switch-03111).
 
-T8410 also offers an experimental camera switch, on and off, only on the experimental
-standalone route. See [API.md](API.md#camera-switch-03111).
+T8410 also offers an experimental camera switch, on and off, with the H3 media owner
+admission above and on the experimental standalone route.
+Under a HomeBase 3 it needs four-part numeric camera firmware 2.3.1.0 or later.
+See [API.md](API.md#camera-switch-03111).
 
 T8114-Z also offers an experimental camera switch, on and off, only with the H3 media
 owner admission above. See [API.md](API.md#camera-switch-03111).

@@ -28,14 +28,14 @@ export function hasCameraPresets(camera: WireDevice | undefined, owner?: WireDev
 }
 
 /**
- * ha-eufy-cam#430: an exact pan and tilt profile for the HomeBase 3 route,
- * under the same HomeBase 3 owner admission. The standalone route is decided
- * by the device transport, which knows the camera's actual route.
+ * ha-eufy-cam#430, #488: an exact pan and tilt profile for the HomeBase 3
+ * route, under the same HomeBase 3 owner admission. The standalone route is
+ * decided by the device transport, which knows the camera's actual route.
  */
 export function hasCameraPanTilt(camera: WireDevice | undefined, owner?: WireDevice): boolean {
   return (
     camera !== undefined &&
-    exactDeviceProfile(camera)?.panTilt === 'h3' &&
+    exactDeviceProfile(camera)?.panTilt?.includes('h3') === true &&
     admittedH3Owner(camera, owner)
   );
 }
@@ -59,14 +59,15 @@ export function hasCameraLight(camera: WireDevice | undefined, owner?: WireDevic
 }
 
 /**
- * ha-eufy-cam#396: an exact camera switch profile for the HomeBase 3 route,
- * under the same HomeBase 3 owner admission. The standalone route is decided
- * by the device transport, which knows the camera's actual route.
+ * ha-eufy-cam#396, #488: an exact camera switch profile for the HomeBase 3
+ * route, under the same HomeBase 3 owner admission. The standalone route is
+ * decided by the device transport, which knows the camera's actual route. The
+ * switch form, such as the firmware of an Indoor camera, is decided there too.
  */
 export function hasCameraEnable(camera: WireDevice | undefined, owner?: WireDevice): boolean {
   return (
     camera !== undefined &&
-    exactDeviceProfile(camera)?.enable === 'h3' &&
+    exactDeviceProfile(camera)?.enable?.includes('h3') === true &&
     admittedH3Owner(camera, owner)
   );
 }

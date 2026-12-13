@@ -17,6 +17,9 @@ export type CameraFamily =
   | 'integrated'
   | 'lte';
 export type CameraTopology = 'h3' | 'h3-or-standalone' | 'standalone';
+// ha-eufy-cam#396, #430: a camera command route, under an admitted HomeBase 3 or the
+// experimental standalone route.
+export type CommandRoute = 'h3' | 'standalone';
 export interface DeviceProfile {
   readonly type: number;
   // Additional exact types for this model, each with a dated report in MODEL_MATRIX.md.
@@ -31,9 +34,9 @@ export interface DeviceProfile {
   readonly standaloneEvents?: true;
   // ha-eufy-cam#229: moves to a saved preset, only under an admitted HomeBase 3.
   readonly presets?: true;
-  // ha-eufy-cam#430: pan and tilt steps, only on this route: under an admitted HomeBase 3 or
-  // on the experimental standalone route.
-  readonly panTilt?: 'h3' | 'standalone';
+  // ha-eufy-cam#430, #488: pan and tilt steps, only on these routes: under an admitted
+  // HomeBase 3, on the experimental standalone route, or both.
+  readonly panTilt?: readonly CommandRoute[];
   // ha-eufy-cam#434: talkback during the camera's own live view, only under an admitted HomeBase 3.
   readonly talkback?: true;
   // ha-eufy-cam#434: talkback starts and stops with CMD_START_TALKBACK and CMD_STOP_TALKBACK,
@@ -41,9 +44,9 @@ export interface DeviceProfile {
   readonly talkbackCommand?: true;
   // ha-eufy-cam#360: switches the floodlight light on or off, only under an admitted HomeBase 3.
   readonly light?: true;
-  // ha-eufy-cam#396: switches the camera itself on or off, only on this route: under an
-  // admitted HomeBase 3 or on the experimental standalone route.
-  readonly enable?: 'h3' | 'standalone';
+  // ha-eufy-cam#396, #488: switches the camera itself on or off, only on these routes: under
+  // an admitted HomeBase 3, on the experimental standalone route, or both.
+  readonly enable?: readonly CommandRoute[];
   // ha-eufy-cam#283: a push that names the camera as its own station belongs to its HomeBase 3.
   readonly selfNamedPushes?: true;
 }
@@ -60,6 +63,7 @@ const blockedMedia: MediaPolicy = Object.freeze({
   live: 'blocked',
   recordings: 'blocked',
 });
+const routes = (...list: CommandRoute[]): readonly CommandRoute[] => Object.freeze(list);
 const camera = (
   type: number,
   family: CameraFamily,
@@ -90,17 +94,20 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8400: Object.freeze({
     ...camera(30, 'indoor', 'h3-or-standalone', h3Media),
     experimentalStandalone: true,
-    // ha-eufy-cam#396: the camera switch on the standalone route only.
-    enable: 'standalone',
+    // ha-eufy-cam#396: the camera switch on the standalone route.
+    // ha-eufy-cam#488: and under an admitted HomeBase 3.
+    enable: routes('h3', 'standalone'),
   }),
   // ha-eufy-cam#152: standalone T8410 behind experimentalStandalone. H3 media is unchanged.
   T8410: Object.freeze({
     ...camera(31, 'indoor', 'h3-or-standalone', h3Media),
     experimentalStandalone: true,
-    // ha-eufy-cam#396: the camera switch on the standalone route only.
-    enable: 'standalone',
-    // ha-eufy-cam#430: pan and tilt steps on the standalone route only.
-    panTilt: 'standalone',
+    // ha-eufy-cam#396: the camera switch on the standalone route.
+    // ha-eufy-cam#488: and under an admitted HomeBase 3.
+    enable: routes('h3', 'standalone'),
+    // ha-eufy-cam#430: pan and tilt steps on the standalone route.
+    // ha-eufy-cam#488: and under an admitted HomeBase 3.
+    panTilt: routes('h3', 'standalone'),
   }),
   // ha-eufy-cam#149, 2026-10-12: public evidence of T8410C/type 31 under a HomeBase 3.
   // ha-eufy-cam#168: standalone T8410C behind experimentalStandalone. H3 media is unchanged.
@@ -157,7 +164,7 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8114: camera(9, 'eufycam', 'h3', h3Media),
   // ha-eufy-cam#352: an eufyCam 2 reported as T8114-Z/9 under a HomeBase 3. Only this exact model.
   // ha-eufy-cam#396: with the camera switch under an admitted HomeBase 3.
-  'T8114-Z': Object.freeze({ ...camera(9, 'eufycam', 'h3', h3Media), enable: 'h3' }),
+  'T8114-Z': Object.freeze({ ...camera(9, 'eufycam', 'h3', h3Media), enable: routes('h3') }),
   T8140: camera(14, 'eufycam', 'h3', h3Media),
   // ha-eufy-cam#327: eufyCam 2 Pro cameras reported as T8140-Z/14 under a T8030. Only this exact model.
   'T8140-Z': camera(14, 'eufycam', 'h3', h3Media),
@@ -173,7 +180,7 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   // command did.
   T8160: Object.freeze({
     ...camera(19, 'eufycam', 'h3', establishedMedia),
-    enable: 'h3',
+    enable: routes('h3'),
     talkback: true,
     talkbackCommand: true,
   }),
@@ -195,7 +202,7 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   // ha-eufy-cam#431: talkback under an admitted HomeBase 3.
   T8214: Object.freeze({
     ...camera(94, 'battery-doorbell', 'h3', h3Media),
-    enable: 'h3',
+    enable: routes('h3'),
     talkback: true,
   }),
   // ha-eufy-cam#40: an inventory reports a C30 with the C31 type. Only this exact pair.
@@ -215,7 +222,7 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8170: Object.freeze({
     ...camera(48, 'solo', 'h3-or-standalone', h3Media),
     presets: true,
-    panTilt: 'h3',
+    panTilt: routes('h3'),
     // ha-eufy-cam#434: talkback under an admitted HomeBase 3.
     talkback: true,
   }),
@@ -243,9 +250,9 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8425: Object.freeze({
     ...camera(47, 'floodlight', 'h3-or-standalone', h3Media),
     light: true,
-    enable: 'h3',
+    enable: routes('h3'),
     talkback: true,
-    panTilt: 'h3',
+    panTilt: routes('h3'),
     presets: true,
   }),
   T8426: camera(87, 'floodlight', 'h3-or-standalone', h3Media),

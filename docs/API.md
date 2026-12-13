@@ -1043,16 +1043,19 @@ recordings.
 is a `PanTiltStepResult` with `direction` and `elapsedMs`, the time from the
 send to the result of the camera's connection owner.
 
-Only these exact profiles have the operation, each on one route. The `panTilt`
-field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
+Only these exact profiles have the operation, on the routes below. The
+`panTilt` field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
 
-| Route                                          | Models and types       | Admission                                                                      |
-| ---------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------ |
-| HomeBase 3                                     | `T8170`/48, `T8425`/47 | The owner admission of [preset moves](#preset-moves-0303)                      |
-| [Standalone](#experimental-standalone-cameras) | `T8410`/31             | The camera on the experimental standalone route, with `experimentalStandalone` |
+| Route                                          | Models and types                   | Admission                                                                      |
+| ---------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------ |
+| HomeBase 3                                     | `T8170`/48, `T8425`/47, `T8410`/31 | The owner admission of [preset moves](#preset-moves-0303)                      |
+| [Standalone](#experimental-standalone-cameras) | `T8410`/31                         | The camera on the experimental standalone route, with `experimentalStandalone` |
 
-A `T8410` under a HomeBase 3, a HomeBase 3 profile on the standalone route and
-every other pan/tilt model are refused with `operation_outside_hardware_scope`.
+The `T8410` under a HomeBase 3 is admitted since 0.31.15, for
+[ha-eufy-cam#488](https://github.com/keesmod/ha-eufy-cam/issues/488), whose
+reporter moved a standalone `T8410` to a HomeBase 3. A HomeBase 3 profile on the
+standalone route and every other pan/tilt model are refused with
+`operation_outside_hardware_scope`.
 360° rotation, continuous movement, the step size, the current position and
 move completion are not provided. Users reported steps working on a `T8170`,
 see the
@@ -1072,8 +1075,8 @@ for left, 2 for right, 3 for up and 4 for down. For a T8170 and, through
 {"commandType":6030,"data":{"cmd_type":1,"rotate_type":1,"zoom":1}}
 ```
 
-A T8410, type 31, takes the vendored default branch, the same payload without
-`zoom`:
+A T8410, type 31, takes the vendored default branch on both routes, the same
+payload without `zoom`:
 
 ```text
 {"commandType":6030,"data":{"cmd_type":1,"rotate_type":1}}
@@ -1082,7 +1085,9 @@ A T8410, type 31, takes the vendored default branch, the same payload without
 6030 is `CMD_INDOOR_ROTATE`. The session records the nested type, so the
 result arrives as command 6030 on the camera's channel. On the standalone route
 the camera is its own station, so the step goes on the camera's own channel and
-the camera answers it itself. Upstream code is the only source for `cmd_type` 1
+the camera answers it itself. Under a HomeBase 3 a T8410 step goes to the
+HomeBase on the camera's channel, and no hardware has answered it through this
+client. Upstream code is the only source for `cmd_type` 1
 and `zoom` 1. Rotate type 0, a 360° rotation, is never sent.
 
 A step follows the session rules of a [preset move](#preset-moves-0303) on the
@@ -1417,30 +1422,47 @@ off (`false`), as the camera switch in the Eufy app does, for
 `EnableSwitchResult` with `enabled`, the state its connection owner accepted,
 and `elapsedMs`, the time from the send to that result.
 
-Only these exact profiles have the operation, each on one route. The `enable`
-field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
+Only these exact profiles have the operation, on the routes below. The
+`enable` field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
 
 | Route                                          | Models and types                                | Admission                                                                                                               |
 | ---------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | HomeBase 3                                     | `T8114-Z`/9, `T8160`/19, `T8214`/94, `T8425`/47 | The same owner admission as camera media: the actual `T8030` parent, its serial prefix and firmware at or above 2.0.9.7 |
+| HomeBase 3                                     | `T8400`/30, `T8410`/31                          | The same owner admission, and four-part numeric camera firmware at or above 2.3.1.0                                     |
 | [Standalone](#experimental-standalone-cameras) | `T8400`/30, `T8410`/31                          | The camera on the experimental standalone route, with `experimentalStandalone`                                          |
 
-A `T8400` or `T8410` under a HomeBase 3, a HomeBase 3 profile on the standalone
-route and every other model are refused with `operation_outside_hardware_scope`.
-The vendored command sends another envelope for some of them, for example the
-wrapped privacy command of an indoor camera behind a HomeBase 3, and no
-hardware result exists for those.
+The `T8400` and `T8410` under a HomeBase 3 are admitted since 0.31.15, for
+[ha-eufy-cam#488](https://github.com/keesmod/ha-eufy-cam/issues/488), whose
+reporter moved both from the standalone route to a HomeBase 3. Below camera
+firmware 2.3.1.0 the vendored command would send `CMD_DEVS_SWITCH` with the
+standalone values, where 1 means on, while a HomeBase 3 reads 1 as off, so such
+a camera is refused. A HomeBase 3 profile on the standalone route and every
+other model are refused with `operation_outside_hardware_scope` too.
 
 The command is the unchanged vendored `Station.enableDevice` from
 bropat/eufy-security-client 4.1.1-1, commit
 `d75e7996d4cbce3839a6075bed95b752ccc3ee43`, under the MIT license in
-[NOTICE.md](../NOTICE.md). For every admitted profile it sends one
-`CMD_DEVS_SWITCH` (1035) with the camera's channel and the account's
-administrator user ID, and the result arrives as command 1035 on the camera's
-channel. Under a HomeBase 3 the value is inverted: 1 switches the camera off and
-0 switches it on. On a standalone indoor camera 1 switches it on and 0 off. A
-standalone session that continued without a command key sends it unencrypted,
-see [experimental standalone cameras](#experimental-standalone-cameras).
+[NOTICE.md](../NOTICE.md). For the `T8114-Z`, `T8160`, `T8214` and `T8425`, and
+on the standalone route, it sends one `CMD_DEVS_SWITCH` (1035) with the camera's
+channel and the account's administrator user ID, and the result arrives as
+command 1035 on the camera's channel. Under a HomeBase 3 the value is inverted: 1
+switches the camera off and 0 switches it on. On a standalone indoor camera 1
+switches it on and 0 off. A standalone session that continued without a command
+key sends it unencrypted, see
+[experimental standalone cameras](#experimental-standalone-cameras).
+
+For a `T8400` or `T8410` under a HomeBase 3 the vendored command wraps the
+privacy command `CMD_INDOOR_ENABLE_PRIVACY_MODE_S350` (6250) in one
+`CMD_SET_PAYLOAD` (1350) on the camera's channel, with the same inverted value:
+
+```text
+{"account_id":"<admin user id>","cmd":6250,"mChannel":2,"mValue3":0,"payload":{"switch":1}}
+```
+
+`switch` 1 switches the camera off and 0 switches it on. The session records the
+nested type, so the result arrives as command 6250 on the camera's channel.
+Upstream code is the only source for this envelope. No hardware has answered it
+through this client.
 
 The command follows the rules of the [floodlight light](#floodlight-light-0319)
 on the primary session of the camera's connection owner, which is the camera
@@ -1476,7 +1498,12 @@ The state is the camera's enabled parameter: 1035 under a HomeBase 3, where 0
 reads as on and 1 as off, and the open-device parameter 2001 on the standalone
 route, where true reads as on and false as off, the form the vendored property
 reads. No hardware has shown that parameter, so a number there stays unknown.
-Anything else is unknown too. Whichever of these comes last sets it:
+For a `T8400` or `T8410` under a HomeBase 3 it is the privacy parameter 6250,
+read like 1035. A vendored comment says a HomeBase 3 keeps the state there for a
+camera switched only with the wrapped command and leaves 1035 stale, while the
+vendored property of these cameras still reads 1035. No hardware has shown either
+parameter for these cameras to this client. Any other value is unknown too.
+Whichever of these comes last sets it:
 
 | Source                                                                                  | Value                       |
 | --------------------------------------------------------------------------------------- | --------------------------- |

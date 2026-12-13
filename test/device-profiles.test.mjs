@@ -8,6 +8,7 @@ import {
   profileEvidence,
 } from '../dist/device-profiles.js';
 import { discover } from '../dist/discovery.js';
+import { enableForm } from '../dist/enable.js';
 import { hasCameraMedia } from '../dist/camera-media.js';
 import { EufyError } from '../dist/index.js';
 import { BatteryDoorbellCamera, CommandName, IndoorCamera } from '../dist/vendor/http/index.js';
@@ -43,12 +44,15 @@ test('ha-eufy-cam#229, #431: only T8170 and T8425 offer preset moves', () => {
   assert.equal(Object.isFrozen(deviceProfiles.T8425), true);
 });
 
-test('ha-eufy-cam#430: only T8170, T8425 and T8410 offer pan and tilt steps, each on one route', () => {
-  const routes = { T8170: 'h3', T8425: 'h3', T8410: 'standalone' };
+test('ha-eufy-cam#430 and #488: only T8170, T8425 and T8410 offer pan and tilt steps', () => {
+  // ha-eufy-cam#488: the T8410 on both routes, under a HomeBase 3 and standalone.
+  const routes = { T8170: ['h3'], T8425: ['h3'], T8410: ['h3', 'standalone'] };
   for (const [model, profile] of Object.entries(deviceProfiles))
-    assert.equal(profile.panTilt, routes[model], model);
-  for (const model of Object.keys(routes))
+    assert.deepEqual(profile.panTilt, routes[model], model);
+  for (const model of Object.keys(routes)) {
     assert.equal(Object.isFrozen(deviceProfiles[model]), true, model);
+    assert.equal(Object.isFrozen(deviceProfiles[model].panTilt), true, model);
+  }
   // The standalone route needs the standalone opt-in of the same profile.
   assert.equal(deviceProfiles.T8410.experimentalStandalone, true);
 });
@@ -72,18 +76,30 @@ test('ha-eufy-cam#360 and #475: only T8425 and T8600 offer the light switch', ()
   assert.equal(Object.isFrozen(deviceProfiles.T8600), true);
 });
 
-test('ha-eufy-cam#396: only six exact models offer the camera switch, each on one route', () => {
+test('ha-eufy-cam#396 and #488: only six exact models offer the camera switch', () => {
+  // ha-eufy-cam#488: the T8400 and T8410 on both routes, under a HomeBase 3 and standalone.
   const routes = {
-    'T8114-Z': 'h3',
-    T8160: 'h3',
-    T8214: 'h3',
-    T8425: 'h3',
-    T8400: 'standalone',
-    T8410: 'standalone',
+    'T8114-Z': ['h3'],
+    T8160: ['h3'],
+    T8214: ['h3'],
+    T8425: ['h3'],
+    T8400: ['h3', 'standalone'],
+    T8410: ['h3', 'standalone'],
   };
   for (const [model, profile] of Object.entries(deviceProfiles)) {
-    assert.equal(profile.enable, routes[model], model);
-    if (routes[model]) assert.equal(Object.isFrozen(profile), true, model);
+    assert.deepEqual(profile.enable, routes[model], model);
+    if (routes[model]) {
+      assert.equal(Object.isFrozen(profile), true, model);
+      assert.equal(Object.isFrozen(profile.enable), true, model);
+    }
+    // ha-eufy-cam#488: every admitted type has a switch form on each listed route, so a
+    // profile never offers a switch whose vendored envelope the client cannot confirm.
+    for (const type of profile.enable ? [profile.type, ...(profile.reportedTypes ?? [])] : [])
+      for (const route of profile.enable)
+        assert.ok(
+          enableForm(route, { device_model: model, device_type: type, main_sw_version: '9.9.9.9' }),
+          `${model}/${type} ${route}`,
+        );
   }
   // The standalone route needs the experimental standalone admission of the same profile.
   for (const model of ['T8400', 'T8410'])
@@ -437,7 +453,7 @@ test('T8114-Z carries the exact T8114 policy and actual H3 owner', () => {
   const profile = deviceProfiles['T8114-Z'];
   // ha-eufy-cam#396: the camera switch is the only difference.
   const { enable, ...policy } = profile;
-  assert.equal(enable, 'h3');
+  assert.deepEqual(enable, ['h3']);
   assert.deepEqual(policy, { ...deviceProfiles.T8114 });
   assert.deepEqual(
     { ...policy, features: { ...policy.features } },
@@ -657,7 +673,8 @@ test('T8400 keeps its H3 policy and admits only the exact pair to the standalone
   const profile = deviceProfiles.T8400;
   const { experimentalStandalone, enable, ...h3 } = profile;
   assert.equal(experimentalStandalone, true);
-  assert.equal(enable, 'standalone');
+  // ha-eufy-cam#396 and #488: the camera switch on both routes.
+  assert.deepEqual(enable, ['h3', 'standalone']);
   assert.equal(profile.standaloneEvents, undefined);
   assert.equal(Object.isFrozen(profile), true);
   assert.deepEqual(
@@ -762,10 +779,11 @@ test('T8410C has the T8410 H3 policy and its experimental standalone flag', () =
   for (const model of ['T8410', 'T8410C']) {
     const { experimentalStandalone, enable, panTilt, ...h3 } = deviceProfiles[model];
     assert.equal(experimentalStandalone, true, model);
-    // ha-eufy-cam#396 and #430: only the T8410 has the camera switch and pan and tilt steps,
-    // both on the standalone route.
-    assert.equal(enable, model === 'T8410' ? 'standalone' : undefined, model);
-    assert.equal(panTilt, model === 'T8410' ? 'standalone' : undefined, model);
+    // ha-eufy-cam#396, #430 and #488: only the T8410 has the camera switch and pan and tilt
+    // steps, both on both routes.
+    const routes = model === 'T8410' ? ['h3', 'standalone'] : undefined;
+    assert.deepEqual(enable, routes, model);
+    assert.deepEqual(panTilt, routes, model);
     assert.equal(Object.isFrozen(deviceProfiles[model]), true, model);
     assert.deepEqual({ ...h3, features: { ...h3.features } }, { ...indoor, features: h3Policy });
   }

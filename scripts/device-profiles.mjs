@@ -8,10 +8,29 @@ import {
   h3MediaOwner,
   profileEvidence,
 } from '../dist/device-profiles.js';
+import { enableForm, privacyMinimumFirmware } from '../dist/enable.js';
 
 const document = new URL('../docs/DEVICE_PROFILES.md', import.meta.url);
 const start = '<!-- generated device profiles: start -->';
 const end = '<!-- generated device profiles: end -->';
+
+// ha-eufy-cam#430, #488: the lines for a command on one or both routes. `h3` is the
+// HomeBase 3 sentence as it broke before ha-eufy-cam#488, so one-route lines stay unchanged.
+// `note` is an extra condition line placed before the link.
+const routeLines = (model, offer, routes, anchor, h3, note) => {
+  const link = `See [API.md](API.md#${anchor}).`;
+  const tail = note ? [note, link] : [link];
+  if (routes.length > 1)
+    return [
+      `${model} also offers ${offer}, with the H3 media owner`,
+      'admission above and on the experimental standalone route.',
+      ...tail,
+    ];
+  const [first, second] =
+    routes[0] === 'h3' ? h3 : ['only on the experimental', 'standalone route.'];
+  if (note) return [`${model} also offers ${offer}, ${first}`, second, ...tail];
+  return [`${model} also offers ${offer}, ${first}`, `${second} ${link}`];
+};
 
 export async function renderDeviceProfiles(text) {
   const rows = Object.entries(deviceProfiles).map(([model, profile]) => {
@@ -44,12 +63,13 @@ export async function renderDeviceProfiles(text) {
       .filter(([, profile]) => profile.panTilt)
       .flatMap(([model, profile]) => [
         '',
-        profile.panTilt === 'h3'
-          ? `${model} also offers experimental pan and tilt steps, only with the H3 media owner`
-          : `${model} also offers experimental pan and tilt steps, only on the experimental`,
-        profile.panTilt === 'h3'
-          ? 'admission above. See [API.md](API.md#pan-and-tilt-steps-03113).'
-          : 'standalone route. See [API.md](API.md#pan-and-tilt-steps-03113).',
+        ...routeLines(
+          model,
+          'experimental pan and tilt steps',
+          profile.panTilt,
+          'pan-and-tilt-steps-03113',
+          ['only with the H3 media owner', 'admission above.'],
+        ),
       ]),
     ...Object.entries(deviceProfiles)
       .filter(([, profile]) => profile.talkback)
@@ -69,12 +89,21 @@ export async function renderDeviceProfiles(text) {
       .filter(([, profile]) => profile.enable)
       .flatMap(([model, profile]) => [
         '',
-        profile.enable === 'h3'
-          ? `${model} also offers an experimental camera switch, on and off, only with the H3 media`
-          : `${model} also offers an experimental camera switch, on and off, only on the experimental`,
-        profile.enable === 'h3'
-          ? 'owner admission above. See [API.md](API.md#camera-switch-03111).'
-          : 'standalone route. See [API.md](API.md#camera-switch-03111).',
+        ...routeLines(
+          model,
+          'an experimental camera switch, on and off',
+          profile.enable,
+          'camera-switch-03111',
+          ['only with the H3 media', 'owner admission above.'],
+          profile.enable.includes('h3') &&
+            [profile.type, ...(profile.reportedTypes ?? [])].some(
+              (t) =>
+                enableForm('h3', { device_type: t, main_sw_version: privacyMinimumFirmware }) ===
+                'h3-privacy',
+            )
+            ? `Under a HomeBase 3 it needs four-part numeric camera firmware ${privacyMinimumFirmware} or later.`
+            : undefined,
+        ),
       ]),
     ...Object.entries(deviceProfiles)
       .filter(([, profile]) => profile.selfNamedPushes)
