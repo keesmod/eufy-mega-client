@@ -82,11 +82,22 @@ test('an Indoor camera under a HomeBase 3 takes the privacy form from firmware 2
     ['T8425', 47],
   ])
     assert.equal(enableForm('h3', row(model, type, '1.0.0.0')), 'h3', model);
+  // The vendored send picks its branch by type, not by the client's family. An Indoor
+  // family model that is no vendored Indoor camera keeps CMD_DEVS_SWITCH, and an
+  // Indoor camera type takes the privacy form whatever model the row names.
+  for (const [model, type] of [
+    ['T817L', 10031],
+    ['T8404', 314],
+  ])
+    assert.equal(enableForm('h3', row(model, type, '2.3.2.4')), 'h3', model);
+  for (const model of ['T8171', 'UNKNOWN'])
+    assert.equal(enableForm('h3', row(model, 30, '2.3.2.4')), 'h3-privacy', model);
 });
 
 test('types for which the vendored switch has another envelope have no form', () => {
-  // The Indoor Cam Mini envelope, and the wrapped command that S350-type and outdoor
-  // pan/tilt cameras get on every route, have no client form, so the result never settles.
+  // The Indoor Cam Mini has its own envelope. S350-type and outdoor pan/tilt cameras get
+  // the wrapped command on every route, and no source shows where they keep the state
+  // under a HomeBase 3, so the client refuses them on both routes.
   for (const [model, type] of [
     ['T8414', 100],
     ['T8416', 104],

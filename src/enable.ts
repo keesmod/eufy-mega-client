@@ -32,9 +32,11 @@ export const privacyMinimumFirmware = '2.3.1.0';
  * ha-eufy-cam#396, #488: the form of the camera switch for a camera on this
  * route, or undefined when the client does not send it there. It follows the
  * branches of the vendored `Station.enableDevice`, which picks the command by
- * the raw device type. The client has no form for the Indoor Cam Mini envelope
- * or for the wrapped command that S350-type and outdoor pan/tilt cameras get on
- * every route, so those are refused. An Indoor camera under a HomeBase 3 needs
+ * the raw device type. The client has no form for the Indoor Cam Mini envelope.
+ * S350-type and outdoor pan/tilt cameras get the wrapped command on every route,
+ * also standalone, where the client has no form. Under a HomeBase 3 their
+ * envelope matches `h3-privacy`, but no source shows where they keep the state,
+ * so those types are refused on both routes. An Indoor camera under a HomeBase 3 needs
  * four-part numeric firmware at or above `privacyMinimumFirmware`, the version
  * the vendored send compares to. A firmware that the vendored check reads
  * differently is refused, never sent.
