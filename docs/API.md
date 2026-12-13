@@ -1502,7 +1502,7 @@ For a `T8400` or `T8410` under a HomeBase 3 it is the privacy parameter 6250,
 read like 1035. A vendored comment says a HomeBase 3 keeps the state there for a
 camera switched only with the wrapped command and leaves 1035 stale, while the
 vendored property of these cameras still reads 1035. No hardware has shown either
-parameter for these cameras to this client. Anything else is unknown too.
+parameter for these cameras to this client. Any other value is unknown too.
 Whichever of these comes last sets it:
 
 | Source                                                                                  | Value                       |
