@@ -6,7 +6,11 @@ import {
   hasCameraPresets,
   hasCameraTalkback,
 } from './camera-media.js';
-import { exactDeviceProfile, type CameraMediaFeature } from './device-profiles.js';
+import {
+  exactDeviceProfile,
+  type CameraMediaFeature,
+  type CommandRoute,
+} from './device-profiles.js';
 import { observedDeviceState, observedInteger } from './device-state.js';
 import {
   isIndoorCamera,
@@ -42,9 +46,10 @@ import { switchLight } from './light.js';
 import {
   cloudEnabled,
   enabledValue,
+  enableForm,
   enableParameters,
   switchEnabled,
-  type EnableRoute,
+  type EnableForm,
 } from './enable.js';
 import { LightReportCounter, lightValue } from './light-reports.js';
 import { awaitEvent } from './operations.js';
@@ -598,29 +603,34 @@ export class DeviceTransport extends EventEmitter {
     };
   }
   /**
-   * ha-eufy-cam#396: the camera switch route of the camera's exact profile, when
-   * the camera is on that route: the experimental standalone route, or a
-   * connection owner of its own HomeBase.
+   * ha-eufy-cam#396, #488: the camera switch form on the camera's actual
+   * route, when its exact profile has the switch on that route and the client
+   * sends it there: the experimental standalone route, or a connection owner
+   * of its own HomeBase.
    */
-  private enableRoute(id: string): EnableRoute | undefined {
+  private switchForm(id: string): EnableForm | undefined {
     const raw = this.raw.get(id);
-    return this.onRoute(id, raw && exactDeviceProfile(raw)?.enable);
+    const route = this.onRoute(id, raw && exactDeviceProfile(raw)?.enable);
+    return raw && route ? enableForm(route, raw) : undefined;
   }
   /**
-   * ha-eufy-cam#396, #430: a profile's command route, when the camera is on
-   * it: the experimental standalone route, or a connection owner of its own
-   * HomeBase.
+   * ha-eufy-cam#396, #430, #488: the camera's actual command route, when the
+   * profile lists it: the experimental standalone route, or a connection owner
+   * of its own HomeBase.
    */
-  private onRoute<R extends 'h3' | 'standalone'>(id: string, route: R | undefined): R | undefined {
-    if (!route) return undefined;
-    return (route === 'standalone') === this.standalone.has(id) ? route : undefined;
+  private onRoute(
+    id: string,
+    routes: readonly CommandRoute[] | undefined,
+  ): CommandRoute | undefined {
+    const route = this.standalone.has(id) ? 'standalone' : 'h3';
+    return routes?.includes(route) ? route : undefined;
   }
   /** ha-eufy-cam#396: see `enables`. Null on a route without the camera switch. */
   private enabledState(id: string): boolean | null {
-    const route = this.enableRoute(id);
-    if (!route) return null;
+    const form = this.switchForm(id);
+    if (!form) return null;
     if (this.enables.has(id)) return this.enables.get(id)!;
-    return cloudEnabled(route, this.raw.get(id));
+    return cloudEnabled(form, this.raw.get(id));
   }
   /** ha-eufy-cam#396: sets a camera's enabled state and emits its device row on a change. */
   private enableState(id: string, enabled: boolean | null): void {
@@ -841,9 +851,9 @@ export class DeviceTransport extends EventEmitter {
     return camera;
   }
   /**
-   * ha-eufy-cam#430: a pan and tilt profile on its own route: an admitted
-   * T8170 or T8425 under a HomeBase 3, or a T8410 on the experimental
-   * standalone route.
+   * ha-eufy-cam#430, #488: a pan and tilt profile on one of its own routes: an
+   * admitted T8170, T8410 or T8425 under a HomeBase 3, or a T8410 on the
+   * experimental standalone route.
    */
   private panTiltCamera(id: string): ProtocolDevice {
     const camera = this.camera(id);
@@ -879,17 +889,18 @@ export class DeviceTransport extends EventEmitter {
     return camera;
   }
   /**
-   * ha-eufy-cam#396: an admitted camera switch profile on its own route: an
-   * admitted T8114-Z, T8160, T8214 or T8425 under a HomeBase 3, or a T8400 or
-   * T8410 on the experimental standalone route.
+   * ha-eufy-cam#396, #488: an admitted camera switch profile on one of its own
+   * routes: an admitted T8114-Z, T8160, T8214, T8425, or T8400 or T8410 on
+   * firmware 2.3.1.0 or later, under a HomeBase 3, or a T8400 or T8410 on the
+   * experimental standalone route.
    */
   private enableCamera(id: string): ProtocolDevice {
     const camera = this.camera(id);
     const raw = this.raw.get(id);
-    const route = this.enableRoute(id);
+    const form = this.switchForm(id);
     if (
-      route === undefined ||
-      (route === 'h3' && !hasCameraEnable(raw, this.raw.get(this.ownerOf(raw) ?? '')))
+      form === undefined ||
+      (form !== 'standalone' && !hasCameraEnable(raw, this.raw.get(this.ownerOf(raw) ?? '')))
     )
       throw new EufyError('operation_outside_hardware_scope');
     return camera;
@@ -1397,16 +1408,16 @@ export class DeviceTransport extends EventEmitter {
    * the light (ha-eufy-cam#388).
    */
   private reportEnabled(stationId: string, id: string, params: RawValues): void {
-    const route = this.enableRoute(id);
-    if (!route) return;
+    const form = this.switchForm(id);
+    if (!form) return;
     const channel = this.cameras.get(id)!.getChannel();
     let named = 0;
     for (const camera of this.cameras.values())
       if (camera.getStationSerial() === stationId && camera.getChannel() === channel) named++;
     if (named !== 1) return;
-    const param = params[enableParameters[route]];
+    const param = params[enableParameters[form]];
     if (param?.source !== 'p2p') return;
-    this.enableState(id, enabledValue(route, param.value));
+    this.enableState(id, enabledValue(form, param.value));
   }
   /** ha-eufy-cam#360: synchronous, no I/O. Counts since this transport was created. */
   lightReportStatus(): LightReportObservation {
@@ -2186,7 +2197,7 @@ export class DeviceTransport extends EventEmitter {
   private enableOwners(): Set<string> {
     const owners = new Set<string>();
     for (const [id, camera] of this.cameras)
-      if (this.enableRoute(id)) owners.add(camera.getStationSerial());
+      if (this.switchForm(id)) owners.add(camera.getStationSerial());
     return owners;
   }
   /**
@@ -2512,6 +2523,7 @@ export class DeviceTransport extends EventEmitter {
     signal?: AbortSignal,
   ): Promise<EnableSwitchResult> {
     const camera = this.enableCamera(id);
+    const form = this.switchForm(id)!;
     if (typeof enabled !== 'boolean') throw new EufyError('invalid_enable_value');
     const stationId = camera.getStationSerial(),
       station = this.station(stationId);
@@ -2530,7 +2542,7 @@ export class DeviceTransport extends EventEmitter {
       // connect() closes its own failed attempt. connection_busy leaves the other attempt alone.
       await this.connect(stationId, abort);
       try {
-        const elapsedMs = await switchEnabled(station, camera, enabled, abort);
+        const elapsedMs = await switchEnabled(station, camera, enabled, form, abort);
         this.enableState(id, enabled);
         return { enabled, elapsedMs };
       } catch (error) {

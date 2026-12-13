@@ -2135,6 +2135,10 @@ rows are unchanged and this section records the coverage:
   see [reported camera switch](#reported-camera-switch-2026-12-06) and its
   [follow-up](#reported-camera-switch-follow-up-2026-12-06).
 
+Since 0.31.15 the `T8400` and `T8410` also have the switch under an admitted
+HomeBase 3, with a wrapped command, see
+[T8400 and T8410 on a HomeBase 3](#reported-t8400-and-t8410-on-a-homebase-3-2026-12-13).
+
 [Camera-396]: https://github.com/keesmod/ha-eufy-cam/issues/396
 
 ## T8160 camera switch, 2026-12-06
@@ -2222,6 +2226,32 @@ for the household's cameras, without a per-model result. This is a reported
 result, not independently reproduced.
 
 [396-follow-up]: https://github.com/keesmod/ha-eufy-cam/issues/396#issuecomment-7462483718
+
+## Reported T8400 and T8410 on a HomeBase 3, 2026-12-13
+
+On 2026-12-13 the owner of the six Camera-396 models reported in [Camera-488]
+that they had moved their standalone `T8400` and `T8410` to a HomeBase 3, with
+Home Assistant 2026.12.2, integration 0.8.69-beta.1 and bridge 0.8.60-beta.1
+(client 0.31.15-beta.1, inferred from that bridge). After a restart the camera
+switch of both and the `T8410` pan and tilt controls were unavailable. That was
+the client's policy at that version: both commands were admitted for these
+models only on the experimental standalone route. The report gives no firmware
+or inventory row, so whether the cameras report exactly `T8400`/30 and
+`T8410`/31 under the HomeBase is inferred from the earlier standalone result.
+
+Client 0.31.15 admits the camera switch for both and the steps for the `T8410`
+under an admitted HomeBase 3, see
+[INDOOR.md](INDOOR.md#t8400-and-t8410-camera-switch-and-steps-under-a-homebase-3-03115):
+
+- Unconfirmed implementation: the `T8400` and `T8410` camera switch under a
+  HomeBase 3, the wrapped privacy command `CMD_INDOOR_ENABLE_PRIVACY_MODE_S350`
+  on camera firmware 2.3.1.0 or later, with its state from parameter 6250.
+- Unconfirmed implementation: `T8410` pan and tilt steps under a HomeBase 3, the
+  same envelope as on the standalone route.
+- Not implemented: the camera switch below camera firmware 2.3.1.0 under a
+  HomeBase 3.
+
+[Camera-488]: https://github.com/keesmod/ha-eufy-cam/issues/488
 
 ## Indoor Cam C220 T8W11C, 0.31.11
 

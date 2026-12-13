@@ -4,7 +4,14 @@ import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { setImmediate as turn } from 'node:timers/promises';
 import { EufyMegaClient } from '../dist/index.js';
-import { switchEnabled, enabledValue, enableParameters } from '../dist/enable.js';
+import {
+  switchEnabled,
+  enabledValue,
+  enableForm,
+  enableParameters,
+  enableResults,
+  privacyMinimumFirmware,
+} from '../dist/enable.js';
 import { hasCameraEnable } from '../dist/camera-media.js';
 import { DeviceTransport } from '../dist/device-transport.js';
 import { discover } from '../dist/discovery.js';
@@ -23,7 +30,10 @@ import { cloudFixture } from './fixtures/mega-cloud.mjs';
 // CMD_DEVS_SWITCH for a T8160 off and on on 2026-12-06 and then reported
 // parameter 1035 as 1 and 0 in its device information. Fake stations establish
 // the client's ownership rules only. All rows, DIDs and addresses are synthetic.
+// ha-eufy-cam#488: a T8400 or T8410 under a HomeBase 3 gets the vendored wrapped
+// privacy command. No hardware has answered it through this client.
 const SWITCH = CommandType.CMD_DEVS_SWITCH;
+const PRIVACY = CommandType.CMD_INDOOR_ENABLE_PRIVACY_MODE_S350;
 const settled = (promise) =>
   promise.then(
     (value) => ({ value }),
@@ -35,8 +45,43 @@ const pending = async (promise) => {
 };
 
 test('the enabled parameters are the switch type under a HomeBase 3 and open-device standalone', () => {
-  assert.deepEqual({ ...enableParameters }, { h3: 1035, standalone: 2001 });
+  assert.deepEqual({ ...enableParameters }, { h3: 1035, 'h3-privacy': 6250, standalone: 2001 });
   assert.equal(Object.isFrozen(enableParameters), true);
+  // ha-eufy-cam#488: the session reports the nested type of the wrapped privacy command.
+  assert.deepEqual({ ...enableResults }, { h3: 1035, 'h3-privacy': 6250, standalone: 1035 });
+  assert.equal(Object.isFrozen(enableResults), true);
+});
+
+test('an Indoor camera under a HomeBase 3 takes the privacy form from firmware 2.3.1.0', () => {
+  assert.equal(privacyMinimumFirmware, '2.3.1.0');
+  const row = (model, type, main_sw_version) => ({
+    device_sn: 'CAMERA',
+    device_model: model,
+    device_type: type,
+    main_sw_version,
+  });
+  for (const [model, type] of [
+    ['T8400', 30],
+    ['T8410', 31],
+  ]) {
+    for (const firmware of ['2.3.1.0', '2.3.1.6', '2.3.2.4', '2.4.0.0', '3.0.0.1', '10.0.0.0'])
+      assert.equal(enableForm('h3', row(model, type, firmware)), 'h3-privacy', firmware);
+    // Below the vendored branch, or firmware the client does not read, is never sent.
+    for (const firmware of ['2.3.0.9', '2.2.9.9', '1.9.9.9', '2.3.1', 'v2.3.2.4', '', 'unknown'])
+      assert.equal(enableForm('h3', row(model, type, firmware)), undefined, firmware);
+    assert.equal(enableForm('h3', row(model, type, undefined)), undefined);
+    assert.equal(enableForm('h3', row(model, type, 2.3)), undefined);
+    // The standalone route never depends on the firmware.
+    assert.equal(enableForm('standalone', row(model, type, '1.0.0.0')), 'standalone');
+  }
+  // Other families keep CMD_DEVS_SWITCH under a HomeBase 3, at any firmware.
+  for (const [model, type] of [
+    ['T8114-Z', 9],
+    ['T8160', 19],
+    ['T8214', 94],
+    ['T8425', 47],
+  ])
+    assert.equal(enableForm('h3', row(model, type, '1.0.0.0')), 'h3', model);
 });
 
 test('an enabled parameter reads strictly, inverted under a HomeBase 3', () => {
@@ -54,7 +99,8 @@ test('an enabled parameter reads strictly, inverted under a HomeBase 3', () => {
     [null, null],
     [undefined, null],
   ])
-    assert.equal(enabledValue('h3', value), read, `h3 ${String(value)}`);
+    for (const form of ['h3', 'h3-privacy'])
+      assert.equal(enabledValue(form, value), read, `${form} ${String(value)}`);
   // Only the vendored form. No hardware has shown a number in parameter 2001.
   for (const [value, read] of [
     ['true', true],
@@ -116,7 +162,7 @@ test('a camera switch command resolves on its own result and sends once', async 
   for (const enabled of [true, false]) {
     const f = owner(),
       s = tracked();
-    const switching = settled(switchEnabled(f.station, f.camera, enabled, s.signal));
+    const switching = settled(switchEnabled(f.station, f.camera, enabled, 'h3', s.signal));
     assert.deepEqual(f.sends, [{ channel: 2, enabled }]);
     // Results for another command, channel, value or property never settle it.
     f.result(-1, { command_type: CommandType.CMD_SET_FLOODLIGHT_MANUAL_SWITCH, enabled });
@@ -144,7 +190,7 @@ test('a refused camera switch keeps the code, and every end without a result is 
   ]) {
     const f = owner(),
       s = tracked();
-    const switching = settled(switchEnabled(f.station, f.camera, false, s.signal));
+    const switching = settled(switchEnabled(f.station, f.camera, false, 'h3', s.signal));
     f.result(code, { enabled: false });
     assert.deepEqual(await switching, { code: expected, remoteCode: code });
     released(f, s);
@@ -158,7 +204,7 @@ test('a refused camera switch keeps the code, and every end without a result is 
   for (const [name, end] of Object.entries(ends)) {
     const f = owner(),
       s = tracked();
-    const switching = settled(switchEnabled(f.station, f.camera, false, s.signal, 20));
+    const switching = settled(switchEnabled(f.station, f.camera, false, 'h3', s.signal, 20));
     end(f, s);
     assert.deepEqual(
       await switching,
@@ -171,15 +217,36 @@ test('a refused camera switch keeps the code, and every end without a result is 
   let f = owner(),
     s = tracked();
   s.controller.abort();
-  await assert.rejects(switchEnabled(f.station, f.camera, true, s.signal), { code: 'cancelled' });
+  await assert.rejects(switchEnabled(f.station, f.camera, true, 'h3', s.signal), {
+    code: 'cancelled',
+  });
   assert.equal(f.sends.length, 0);
   f = owner({ fail: true });
   s = tracked();
-  assert.deepEqual(await settled(switchEnabled(f.station, f.camera, true, s.signal)), {
+  assert.deepEqual(await settled(switchEnabled(f.station, f.camera, true, 'h3', s.signal)), {
     code: 'enable_switch_failed',
     remoteCode: undefined,
   });
   released(f, s);
+});
+
+test('the privacy form settles only on the nested privacy result, the others on 1035', async () => {
+  for (const [form, own, other] of [
+    ['h3-privacy', PRIVACY, SWITCH],
+    ['h3', SWITCH, PRIVACY],
+    ['standalone', SWITCH, PRIVACY],
+  ]) {
+    const f = owner(),
+      s = tracked();
+    const switching = settled(switchEnabled(f.station, f.camera, true, form, s.signal));
+    f.result(-1, { command_type: other });
+    f.result(-1, { command_type: CommandType.CMD_SET_PAYLOAD });
+    assert.equal(await pending(switching), 'pending', form);
+    f.result(-1, { command_type: own });
+    assert.deepEqual(await switching, { code: 'enable_switch_rejected', remoteCode: -1 }, form);
+    assert.equal(f.sends.length, 1, form);
+    released(f, s);
+  }
 });
 
 test('HomeBase 3 admission needs an exact camera switch profile under an admitted HomeBase 3', () => {
@@ -202,6 +269,9 @@ test('HomeBase 3 admission needs an exact camera switch profile under an admitte
     ['T8160', 19],
     ['T8214', 94],
     ['T8425', 47],
+    // ha-eufy-cam#488: the transport checks their camera firmware.
+    ['T8400', 30],
+    ['T8410', 31],
   ]) {
     assert.equal(hasCameraEnable(cam(model, type), homeBase()), true, model);
     assert.equal(
@@ -221,10 +291,8 @@ test('HomeBase 3 admission needs an exact camera switch profile under an admitte
     ['T8213', 91],
     ['T8426', 87],
     ['T8170', 48],
-    // The standalone profiles are refused under a HomeBase 3.
-    ['T8400', 30],
-    ['T8410', 31],
     ['T8410C', 31],
+    ['T8400', 31],
   ])
     assert.equal(hasCameraEnable(cam(model, type), homeBase()), false, model);
   assert.equal(hasCameraEnable(undefined, homeBase()), false);
@@ -246,6 +314,8 @@ function fakeStation(serial, connected = false) {
     stops: 0,
     // The result for a camera switch command, or undefined for no answer.
     answer: 0,
+    // The type of that result, the nested type for the wrapped privacy command.
+    resultType: SWITCH,
     silent: false,
     getSerial: () => serial,
     hasProperty: () => false,
@@ -263,7 +333,7 @@ function fakeStation(serial, connected = false) {
       const code = station.answer;
       queueMicrotask(() =>
         station.emit('command result', station, {
-          command_type: SWITCH,
+          command_type: station.resultType,
           channel: camera.getChannel(),
           return_code: code,
           customData: { property: { name: PropertyName.DeviceEnabled, value: enabled } },
@@ -314,12 +384,16 @@ function fakeCamera(id, model, stationId, channel, params = {}) {
     removeAllListeners() {},
   };
 }
-/** A camera under a HomeBase 3, or with `standalone` its own connection owner. */
+/**
+ * A camera under a HomeBase 3, or with `standalone` its own connection owner.
+ * `cameraFirmware` is the camera's own firmware, `firmware` the HomeBase's.
+ */
 function transport({
   options,
   model = 'T8160',
   type = 19,
   firmware = '3.8.9.4',
+  cameraFirmware,
   parent = HB,
   connected = true,
   standalone = false,
@@ -328,6 +402,8 @@ function transport({
   const t = new DeviceTransport(options);
   const stationId = standalone ? 'CAM' : HB;
   const primary = fakeStation(stationId, connected);
+  // The vendored send wraps the privacy command for an Indoor camera under a HomeBase.
+  if (!standalone && ['T8400', 'T8410'].includes(model)) primary.resultType = PRIVACY;
   const extras = [];
   t.createExtraStation = async (id) => {
     const station = fakeStation(id);
@@ -350,6 +426,7 @@ function transport({
     parent_sn: standalone ? '' : parent,
     device_model: model,
     device_type: type,
+    ...(cameraFirmware !== undefined && { main_sw_version: cameraFirmware }),
     params: Object.entries(params).map(([type, value]) => ({
       param_type: Number(type),
       param_value: value,
@@ -374,6 +451,9 @@ function transport({
 }
 const standaloneIndoor = (model = 'T8400', type = 30, extra = {}) =>
   transport({ model, type, standalone: true, ...extra });
+// ha-eufy-cam#488: an Indoor camera under a HomeBase 3, on firmware a public report gave a T8410.
+const homeBaseIndoor = (model = 'T8400', type = 30, extra = {}) =>
+  transport({ model, type, cameraFirmware: '2.3.2.4', ...extra });
 
 test('a camera switch connects the owner, sends once and reports the accepted state', async () => {
   const cases = [
@@ -384,6 +464,8 @@ test('a camera switch connects the owner, sends once and reports the accepted st
   ].map(([model, type]) => [model, () => transport({ model, type, connected: false })]);
   cases.push(['standalone T8400', () => standaloneIndoor('T8400', 30, { connected: false })]);
   cases.push(['standalone T8410', () => standaloneIndoor('T8410', 31, { connected: false })]);
+  cases.push(['T8400 under a HomeBase 3', () => homeBaseIndoor('T8400', 30, { connected: false })]);
+  cases.push(['T8410 under a HomeBase 3', () => homeBaseIndoor('T8410', 31, { connected: false })]);
   for (const [name, make] of cases) {
     const f = make();
     try {
@@ -414,7 +496,7 @@ test('a camera switch connects the owner, sends once and reports the accepted st
 });
 
 test('a camera switch is refused while a command, a primary live, a start or a recording holds the owner', async () => {
-  for (const make of [() => transport(), () => standaloneIndoor()]) {
+  for (const make of [() => transport(), () => standaloneIndoor(), () => homeBaseIndoor()]) {
     const f = make();
     try {
       const busy = async () => {
@@ -597,9 +679,18 @@ test('other models, owners and routes are refused before any connection', async 
     { firmware: '2.0.9.6' },
     { firmware: 'unknown' },
     { parent: 'T8030_OTHER' },
-    // A standalone profile under a HomeBase 3 sends another command there.
+    // ha-eufy-cam#488: an Indoor camera under a HomeBase 3 below the wrapped privacy branch,
+    // where the vendored send would use CMD_DEVS_SWITCH with the standalone values, or with
+    // firmware the client does not read.
     { model: 'T8400', type: 30 },
     { model: 'T8410', type: 31 },
+    { model: 'T8400', type: 30, cameraFirmware: '2.3.0.9' },
+    { model: 'T8410', type: 31, cameraFirmware: '2.2.0.5' },
+    { model: 'T8410', type: 31, cameraFirmware: 'unknown' },
+    // And under an unadmitted HomeBase or another owner.
+    { model: 'T8400', type: 30, cameraFirmware: '2.3.2.4', firmware: '2.0.9.6' },
+    { model: 'T8410', type: 31, cameraFirmware: '2.3.2.4', parent: 'T8030_OTHER' },
+    { model: 'T8410C', type: 31, cameraFirmware: '2.3.2.4' },
     // A HomeBase 3 profile on the standalone route.
     { model: 'T8425', type: 47, standalone: true },
     // A standalone indoor camera without the switch.
@@ -700,6 +791,30 @@ test('the enabled state follows the cloud parameter, then reports and accepted c
   } finally {
     await s.t.close();
   }
+  // ha-eufy-cam#488: an Indoor camera under a HomeBase 3 reads the wrapped privacy parameter,
+  // inverted like 1035. The vendored source says 1035 goes stale for cameras on that command.
+  const h = homeBaseIndoor('T8410', 31, {
+    params: { [PRIVACY]: '0', [SWITCH]: '1', 2001: 'false' },
+  });
+  try {
+    assert.equal(h.t.device('CAM').enabled, true);
+    const report = (key, value) =>
+      h.primary.emit('raw device property changed', 'CAM', { [key]: { value, source: 'p2p' } });
+    report(SWITCH, '1');
+    report(2001, 'false');
+    assert.equal(h.t.device('CAM').enabled, true);
+    report(PRIVACY, '1');
+    assert.equal(h.t.device('CAM').enabled, false);
+    await h.t.setEnabled('CAM', true);
+    assert.equal(h.t.device('CAM').enabled, true);
+    report(PRIVACY, 'true');
+    assert.equal(h.t.device('CAM').enabled, null);
+    report(PRIVACY, '0');
+    assert.equal(h.t.device('CAM').enabled, true);
+    assert.deepEqual(h.primary.enables, [true]);
+  } finally {
+    await h.t.close();
+  }
 });
 
 test('only a camera switch profile carries the field, null off its route', async () => {
@@ -708,7 +823,17 @@ test('only a camera switch profile carries the field, null off its route', async
     [{ model: 'T8114', type: 9, params: { [SWITCH]: '0' } }, undefined],
     // Under an unadmitted HomeBase firmware the state still reads.
     [{ firmware: '2.0.9.6', params: { [SWITCH]: '0' } }, true],
-    [{ model: 'T8400', type: 30, params: { 2001: '1', [SWITCH]: '0' } }, null],
+    // ha-eufy-cam#488: an Indoor camera under a HomeBase 3 without the privacy form.
+    [{ model: 'T8400', type: 30, params: { 2001: '1', [SWITCH]: '0', [PRIVACY]: '0' } }, null],
+    [
+      {
+        model: 'T8400',
+        type: 30,
+        cameraFirmware: '2.3.0.9',
+        params: { 2001: '1', [SWITCH]: '0', [PRIVACY]: '0' },
+      },
+      null,
+    ],
     [{ model: 'T8425', type: 47, standalone: true, params: { [SWITCH]: '0' } }, null],
   ]) {
     const f = transport(options);
@@ -718,6 +843,7 @@ test('only a camera switch profile carries the field, null off its route', async
       else assert.equal(device.enabled, expected, JSON.stringify(options));
       f.primary.emit('raw device property changed', 'CAM', {
         [SWITCH]: { value: '1', source: 'p2p' },
+        [PRIVACY]: { value: '1', source: 'p2p' },
         2001: { value: '0', source: 'p2p' },
       });
       // A report changes nothing off the camera's route.
@@ -838,8 +964,10 @@ test('each admitted model sends the vendored switch on its own channel and reads
         sendCommandWithIntString: (command, customData) => sent.push({ command, customData }),
         sendCommandWithStringPayload: () => assert.fail('no wrapped envelope for this model'),
       };
+      const form = row.parent_sn ? 'h3' : 'standalone';
       for (const enabled of [false, true]) {
-        const switching = switchEnabled(station, camera, enabled, new AbortController().signal);
+        const signal = new AbortController().signal;
+        const switching = switchEnabled(station, camera, enabled, form, signal);
         assert.deepEqual(sent.at(-1), {
           command: {
             commandType: SWITCH,
@@ -864,6 +992,74 @@ test('each admitted model sends the vendored switch on its own channel and reads
   }
 });
 
+test('a T8400 or T8410 under a HomeBase 3 sends the vendored wrapped privacy command', async () => {
+  // Firmware 2.3.1.6 and 2.3.2.4: public reports of two standalone T8410 (ha-eufy-cam#152).
+  const rows = [
+    { ...h3Camera('T8400', 30, 1), main_sw_version: '2.3.2.4' },
+    { ...h3Camera('T8410', 31, 2), main_sw_version: '2.3.1.6' },
+  ];
+  const inventory = discover([homeBase, ...rows]);
+  assert.deepEqual(inventory.result.issues, []);
+  const t = new DeviceTransport();
+  try {
+    await t.load(inventory.raw, inventory);
+    for (const row of rows) {
+      const camera = t.cameras.get(row.device_sn);
+      assert.equal(camera.constructor, IndoorCamera, row.device_model);
+      assert.equal(t.cameraCapabilities(row.device_sn).enable.available, true, row.device_model);
+      // The vendored property reads 1035 here. The client reads the privacy parameter, where
+      // the vendored source says a HomeBase 3 keeps the state of a camera on this command.
+      assert.equal(camera.getPropertyMetadata(PropertyName.DeviceEnabled).key, SWITCH);
+      assert.equal(enableParameters['h3-privacy'], PRIVACY);
+      const sent = [];
+      const station = Object.create(Station.prototype);
+      station.rawStation = {
+        station_sn: camera.getStationSerial(),
+        device_type: 18,
+        member: { admin_user_id: 'fixture' },
+      };
+      station.p2pSession = {
+        sendCommandWithIntString: () => assert.fail('no CMD_DEVS_SWITCH for this camera'),
+        sendCommandWithStringPayload: (command, customData) => sent.push({ command, customData }),
+      };
+      for (const enabled of [false, true]) {
+        const signal = new AbortController().signal;
+        const switching = switchEnabled(station, camera, enabled, 'h3-privacy', signal);
+        const { command, customData } = sent.at(-1);
+        assert.deepEqual(
+          { ...command, value: JSON.parse(command.value) },
+          {
+            commandType: CommandType.CMD_SET_PAYLOAD,
+            value: {
+              account_id: 'fixture',
+              cmd: PRIVACY,
+              mChannel: row.device_channel,
+              mValue3: 0,
+              // Inverted like 1035 under a HomeBase 3: 0 is on, 1 is off.
+              payload: { switch: enabled ? 0 : 1 },
+            },
+            channel: row.device_channel,
+          },
+          row.device_model,
+        );
+        assert.deepEqual(customData, {
+          property: { name: PropertyName.DeviceEnabled, value: enabled },
+        });
+        station.emit('command result', station, {
+          command_type: PRIVACY,
+          channel: row.device_channel,
+          return_code: 0,
+          customData,
+        });
+        assert.ok(Number.isInteger(await switching));
+      }
+      assert.equal(sent.length, 2);
+    }
+  } finally {
+    await t.close();
+  }
+});
+
 test('discovery rows carry the cloud value on the profile route only', () => {
   const rows = [
     h3Camera('T8160', 19, 1, [{ param_type: SWITCH, param_value: '1' }]),
@@ -871,8 +1067,22 @@ test('discovery rows carry the cloud value on the profile route only', () => {
     h3Camera('T8214', 94, 3, [{ param_type: SWITCH, param_value: 'x' }]),
     h3Camera('T8114-Z', 9, 4, []),
     h3Camera('T8213', 91, 5, [{ param_type: SWITCH, param_value: '0' }]),
-    // A standalone profile under a HomeBase 3.
+    // ha-eufy-cam#488: an Indoor camera under a HomeBase 3 reads the privacy parameter from
+    // firmware 2.3.1.0, and has no value below it.
     { ...h3Camera('T8400', 30, 6, [{ param_type: 2001, param_value: '1' }]) },
+    {
+      ...h3Camera('T8410', 31, 7, [
+        { param_type: PRIVACY, param_value: '1' },
+        { param_type: SWITCH, param_value: '0' },
+      ]),
+      device_sn: 'T8410_HOMEBASE',
+      main_sw_version: '2.3.1.6',
+    },
+    {
+      ...h3Camera('T8400', 30, 8, [{ param_type: PRIVACY, param_value: '0' }]),
+      device_sn: 'T8400_HOMEBASE',
+      main_sw_version: '2.3.2.4',
+    },
     standaloneCamera('T8410', 31, [{ param_type: 2001, param_value: 'false' }]),
     {
       ...standaloneCamera('T8400', 30, [{ param_type: 2001, param_value: '1' }]),
@@ -886,6 +1096,8 @@ test('discovery rows carry the cloud value on the profile route only', () => {
     'T8114-Z_FIXTURE': null,
     T8213_FIXTURE: undefined,
     T8400_FIXTURE: null,
+    T8410_HOMEBASE: false,
+    T8400_HOMEBASE: true,
     // A number stays unknown on the standalone route.
     T8400_STANDALONE: null,
     T8030_OWNER: undefined,
@@ -906,9 +1118,8 @@ test('discovery rows carry the cloud value on the profile route only', () => {
  * HomeBase, as in light.test.mjs. The session builds and queues the real
  * frame. Only its socket writes are captured.
  */
-async function sessionRig(params = []) {
+async function sessionRig(params = [], camera = h3Camera('T8160', 19, 2, params)) {
   const t = new DeviceTransport();
-  const camera = h3Camera('T8160', 19, 2, params);
   const inventory = discover([homeBase, camera]);
   await t.load(inventory.raw, inventory);
   const station = t.stations.get('T8030_OWNER');
@@ -923,11 +1134,13 @@ async function sessionRig(params = []) {
   session.connected = true;
   session.connectAddress = { host: '192.0.2.1', port: 32108 };
   t.encryption.set('T8030_OWNER', 'lan-derived');
-  const send = session.sendCommandWithIntString.bind(session);
-  session.sendCommandWithIntString = (command, customData) => {
-    sends.push(structuredClone({ command, customData }));
-    send(command, customData);
-  };
+  for (const method of ['sendCommandWithIntString', 'sendCommandWithStringPayload']) {
+    const send = session[method].bind(session);
+    session[method] = (command, customData) => {
+      sends.push(structuredClone({ command, customData }));
+      send(command, customData);
+    };
+  }
   let closes = 0;
   const close = station.close.bind(station);
   station.close = async () => {
@@ -956,8 +1169,8 @@ async function sessionRig(params = []) {
     closes: () => closes,
     /** The HomeBase's ACK and DATA result for the switch through the session's own parser. */
     answer(code) {
-      const states = [...session.messageStates.values()].filter(
-        (state) => state.commandType === SWITCH,
+      const states = [...session.messageStates.values()].filter((state) =>
+        [SWITCH, CommandType.CMD_SET_PAYLOAD].includes(state.commandType),
       );
       assert.equal(states.length, 1);
       const [state] = states;
@@ -1039,6 +1252,42 @@ test('the real session carries the switch and its result, and device information
   }
 });
 
+test('the real session carries the wrapped command, its nested result settles it', async () => {
+  const camera = { ...h3Camera('T8410', 31, 2), main_sw_version: '2.3.2.4' };
+  const r = await sessionRig([], camera);
+  try {
+    assert.equal(r.t.device(r.id).enabled, null);
+    const switching = settled(r.t.setEnabled(r.id, false));
+    await turn();
+    assert.equal(r.sends.length, 1);
+    const [{ command, customData }] = r.sends;
+    assert.equal(command.commandType, CommandType.CMD_SET_PAYLOAD);
+    assert.deepEqual(JSON.parse(command.value).payload, { switch: 1 });
+    assert.deepEqual(customData, { property: { name: PropertyName.DeviceEnabled, value: false } });
+    assert.equal(r.frames.length, 1);
+    assert.deepEqual(
+      [...r.session.messageStates.values()].map((state) => state.nestedCommandType),
+      [PRIVACY],
+    );
+    // A device information reply on the way never settles the command.
+    r.cameraInfo([{ dev_type: 2, param_type: PRIVACY, param_value: '0' }]);
+    assert.equal(await pending(switching), 'pending');
+    r.answer(0);
+    assert.equal((await switching).value.enabled, false);
+    assert.equal(r.t.device(r.id).enabled, false);
+    assert.equal(r.closes(), 0);
+    assert.equal(r.session.messageStates.size, 0);
+    // The privacy parameter of the next device information tells, 1035 does not.
+    r.cameraInfo([{ dev_type: 2, param_type: SWITCH, param_value: '0' }]);
+    assert.equal(r.t.device(r.id).enabled, false);
+    r.cameraInfo([{ dev_type: 2, param_type: PRIVACY, param_value: '0' }]);
+    assert.equal(r.t.device(r.id).enabled, true);
+    assert.equal(r.sends.length, 1);
+  } finally {
+    await r.done();
+  }
+});
+
 test('a reload keeps the state of an unchanged camera and forgets a replaced one', async () => {
   const r = await sessionRig();
   try {
@@ -1108,7 +1357,7 @@ test('an owner with a camera on its switch route asks for device information eve
     };
     return () => asks;
   };
-  for (const make of [() => transport(), () => standaloneIndoor()]) {
+  for (const make of [() => transport(), () => standaloneIndoor(), () => homeBaseIndoor()]) {
     const f = make();
     const asks = counted(f);
     try {
@@ -1117,7 +1366,8 @@ test('an owner with a camera on its switch route asks for device information eve
       t.mock.timers.tick(1);
       assert.equal(asks(), 1);
       // The reply sets the state, here a change made in the Eufy app.
-      const key = f.stationId === HB ? SWITCH : 2001;
+      const key =
+        f.stationId !== HB ? 2001 : f.t.raw.get('CAM').device_model === 'T8400' ? PRIVACY : SWITCH;
       f.primary.emit('raw device property changed', 'CAM', {
         [key]: { value: f.stationId === HB ? '1' : 'false', source: 'p2p' },
       });
@@ -1153,6 +1403,7 @@ test('an owner with a camera on its switch route asks for device information eve
   for (const options of [
     { model: 'T8213', type: 91 },
     { model: 'T8400', type: 30 },
+    { model: 'T8400', type: 30, cameraFirmware: '2.3.0.9' },
     { model: 'T8425', type: 47, standalone: true },
   ]) {
     const f = transport(options);

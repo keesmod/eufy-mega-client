@@ -23,6 +23,8 @@ import { cloudFixture } from './fixtures/mega-cloud.mjs';
 // stations establish the client's ownership rules only. A user reported steps
 // on a T8170. Whether a T8425 or a standalone T8410 answers a step is not known
 // from hardware. All rows, DIDs and addresses are synthetic.
+// ha-eufy-cam#488: the exact T8410 under a HomeBase 3 too, with the same vendored
+// default envelope on its channel. No hardware has answered it through this client.
 const ROTATE = CommandType.CMD_INDOOR_ROTATE;
 const WIRE = { left: 1, right: 2, up: 3, down: 4 };
 const settled = (promise) =>
@@ -215,7 +217,7 @@ test("the step's default bound is 40 seconds, after the session's 30-second resu
   released(f, s);
 });
 
-test('pan and tilt admission needs the exact T8170 or T8425 under an admitted HomeBase 3', () => {
+test('pan and tilt admission needs the exact T8170, T8410 or T8425 under an admitted HomeBase 3', () => {
   const homeBase = (extra = {}) => ({
     device_sn: 'T8030_OWNER',
     device_model: 'T8030',
@@ -237,6 +239,12 @@ test('pan and tilt admission needs the exact T8170 or T8425 under an admitted Ho
   assert.equal(hasCameraPanTilt(t8425(), homeBase({ main_sw_version: '2.0.9.6' })), false);
   assert.equal(hasCameraPanTilt(t8425({ parent_sn: 'T8030_OTHER' }), homeBase()), false);
   assert.equal(hasCameraPanTilt(t8425({ device_type: 87 }), homeBase()), false);
+  // ha-eufy-cam#488: the T8410 profile under a HomeBase 3.
+  const t8410 = (extra = {}) => s340({ device_model: 'T8410', device_type: 31, ...extra });
+  assert.equal(hasCameraPanTilt(t8410(), homeBase()), true);
+  assert.equal(hasCameraPanTilt(t8410(), homeBase({ main_sw_version: '2.0.9.6' })), false);
+  assert.equal(hasCameraPanTilt(t8410({ parent_sn: 'T8030_OTHER' }), homeBase()), false);
+  assert.equal(hasCameraPanTilt(t8410({ device_type: 30 }), homeBase()), false);
   for (const [camera, parent] of [
     // Other pan and tilt models and types.
     [s340({ device_model: 'T8171', device_type: 88 }), homeBase()],
@@ -244,8 +252,7 @@ test('pan and tilt admission needs the exact T8170 or T8425 under an admitted Ho
     [s340({ device_model: 'T8426', device_type: 87 }), homeBase()],
     [s340({ device_model: 'T8410C', device_type: 31 }), homeBase()],
     [s340({ device_model: 'T8W11C', device_type: 10010 }), homeBase()],
-    // The standalone profile is refused under a HomeBase 3.
-    [s340({ device_model: 'T8410', device_type: 31 }), homeBase()],
+    [s340({ device_model: 'T8400', device_type: 30 }), homeBase()],
     [s340({ device_type: 88 }), homeBase()],
     [s340({ device_type: '48' }), homeBase()],
     [s340(), homeBase({ main_sw_version: '2.0.9.6' })],
@@ -428,9 +435,10 @@ test('a step connects the primary session, sends once and reports the accepted d
   }
 });
 
-test('a T8425 under a HomeBase 3 and a standalone T8410 step on their own connection owner', async () => {
+test('a T8425 or T8410 under a HomeBase 3 and a standalone T8410 step on their own owner', async () => {
   for (const [name, options] of [
     ['T8425', { model: 'T8425', type: 47 }],
+    ['T8410 under a HomeBase 3', { model: 'T8410', type: 31 }],
     ['standalone T8410', { model: 'T8410', type: 31, standalone: true }],
   ]) {
     const f = transport({ ...options, connected: false });
@@ -730,9 +738,12 @@ test('other models, owners and routes are refused before any connection', async 
     { parent: 'T8030_OTHER' },
     { model: 'T8425', type: 47, firmware: '2.0.9.6' },
     { model: 'T8425', type: 47, parent: 'T8030_OTHER' },
-    // The standalone profile under a HomeBase 3.
-    { model: 'T8410', type: 31 },
+    // ha-eufy-cam#488: the T8410 under an unadmitted HomeBase or another owner, and other
+    // Indoor cameras under a HomeBase 3.
+    { model: 'T8410', type: 31, firmware: '2.0.9.6' },
+    { model: 'T8410', type: 31, parent: 'T8030_OTHER' },
     { model: 'T8410C', type: 31 },
+    { model: 'T8400', type: 30 },
     // HomeBase 3 profiles and other indoor cameras on the standalone route.
     { model: 'T8170', type: 48, standalone: true },
     { model: 'T8425', type: 47, standalone: true },
@@ -873,6 +884,16 @@ const t8425 = {
   device_channel: 4,
   device_name: 'Synthetic Floodlight Cam E340',
 };
+// ha-eufy-cam#488: the same camera under a HomeBase 3.
+const homeBaseT8410 = {
+  ...s340,
+  device_sn: 'T8410_HOMEBASE',
+  device_model: 'T8410',
+  device_type: 31,
+  device_channel: 5,
+  device_name: 'Synthetic Indoor Cam Pan & Tilt',
+  main_sw_version: '2.3.2.4',
+};
 const t8410 = {
   category: 'eufy_security',
   device_sn: 'T8410_FIXTURE',
@@ -888,8 +909,10 @@ const t8410 = {
   params: [{ param_type: 1176, param_value: '192.168.1.42' }],
 };
 
-test('T8425 sends the T8170 envelope and a standalone T8410 the indoor one without zoom', async () => {
-  const inventory = discover([homeBase, t8425, t8410], { experimentalStandalone: true });
+test('T8425 sends the T8170 envelope and a T8410 the indoor one without zoom', async () => {
+  const inventory = discover([homeBase, t8425, homeBaseT8410, t8410], {
+    experimentalStandalone: true,
+  });
   assert.deepEqual(inventory.result.issues, []);
   const t = new DeviceTransport();
   try {
@@ -897,7 +920,8 @@ test('T8425 sends the T8170 envelope and a standalone T8410 the indoor one witho
     for (const [row, family, zoom] of [
       // The vendored station gives the T8425 the outdoor branch of the T8170.
       [t8425, FloodlightCamera, ',"zoom":1'],
-      // Type 31 takes the vendored default branch.
+      // Type 31 takes the vendored default branch, under a HomeBase 3 and standalone.
+      [homeBaseT8410, IndoorCamera, ''],
       [t8410, IndoorCamera, ''],
     ]) {
       const camera = t.cameras.get(row.device_sn);
@@ -1061,9 +1085,10 @@ test('the nested 6030 result from the real session reaches the step', async () =
   }
 });
 
-test('the nested 6030 result reaches a T8425 step and a standalone T8410 step', async () => {
+test('the nested 6030 result reaches a T8425 step and a T8410 step on both routes', async () => {
   for (const [row, rig, channel, zoom] of [
     [t8425, { rows: [homeBase, t8425] }, 4, ',"zoom":1'],
+    [homeBaseT8410, { rows: [homeBase, homeBaseT8410] }, 5, ''],
     [t8410, { rows: [t8410], owner: t8410.device_sn, experimentalStandalone: true }, 0, ''],
   ]) {
     const r = await sessionRig(rig);

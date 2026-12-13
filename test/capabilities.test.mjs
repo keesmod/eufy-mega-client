@@ -30,11 +30,11 @@ for (const profile of [
         assert.deepEqual(result[key], { available: true, status: 'experimental', reason: null });
       // ha-eufy-cam#229, #431: preset moves only for the exact T8170 and T8425 under an
       // admitted HomeBase 3.
-      // ha-eufy-cam#430: pan and tilt steps there for the exact T8170 and T8425. A T8410
-      // under a HomeBase 3 has none, its steps are on the standalone route only.
+      // ha-eufy-cam#430 and #488: pan and tilt steps there for the exact T8170, T8410 and
+      // T8425. The T8410C has none.
       for (const [key, models] of [
         ['presets', ['T8170', 'T8425']],
-        ['panTilt', ['T8170', 'T8425']],
+        ['panTilt', ['T8170', 'T8410', 'T8425']],
       ])
         assert.deepEqual(
           result[key],

@@ -301,11 +301,11 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     return (await this.deviceTransport()).moveToPreset(cameraId, preset, signal);
   }
   /**
-   * ha-eufy-cam#430: turns an admitted T8170 or T8425 under a HomeBase 3, or a
-   * T8410 on the experimental standalone route, one step `left`, `right`, `up`
-   * or `down`. Resolves when the connection owner accepts the step, not when
-   * the camera stops. Never retried. See docs/API.md, pan and tilt steps.
-   * Since 0.31.13.
+   * ha-eufy-cam#430: turns an admitted T8170, T8425 or, since 0.31.15
+   * (ha-eufy-cam#488), T8410 under a HomeBase 3, or a T8410 on the experimental
+   * standalone route, one step `left`, `right`, `up` or `down`. Resolves when
+   * the connection owner accepts the step, not when the camera stops. Never
+   * retried. See docs/API.md, pan and tilt steps. Since 0.31.13.
    */
   async panTiltStep(
     cameraId: string,
@@ -337,11 +337,13 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
   }
   /**
    * ha-eufy-cam#396: switches an admitted camera itself on (`true`) or off
-   * (`false`): a T8114-Z, T8160, T8214 or T8425 under a HomeBase 3, or a T8400
-   * or T8410 on the experimental standalone route. Resolves when the
-   * connection owner accepts the command, which is not proof of the camera's
-   * state. The accepted value becomes the camera's `Device.enabled`. Never
-   * retried. See docs/API.md, camera switch. Since 0.31.11.
+   * (`false`): a T8114-Z, T8160, T8214 or T8425 under a HomeBase 3, a T8400 or
+   * T8410 on the experimental standalone route or, since 0.31.15
+   * (ha-eufy-cam#488) and with camera firmware 2.3.1.0 or later, under a
+   * HomeBase 3. Resolves when the connection owner accepts the command, which
+   * is not proof of the camera's state. The accepted value becomes the
+   * camera's `Device.enabled`. Never retried. See docs/API.md, camera switch.
+   * Since 0.31.11.
    */
   async setEnabled(
     cameraId: string,

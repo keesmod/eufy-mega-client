@@ -63,13 +63,15 @@ export interface CameraCapabilities {
    * Since 0.31.11, ha-eufy-cam#396: switches the camera itself on or off. This
    * client always sets it. Available only for an admitted T8114-Z, T8160,
    * T8214 or T8425 under a HomeBase 3, and for a T8400 or T8410 on the
-   * experimental standalone route.
+   * experimental standalone route or, since 0.31.15 (ha-eufy-cam#488) and with
+   * camera firmware 2.3.1.0 or later, under an admitted HomeBase 3.
    */
   readonly enable?: CameraMediaCapability;
   /**
    * Since 0.31.13, ha-eufy-cam#430: pan and tilt steps. This client always
    * sets it. Available only for an admitted T8170 or T8425 under a HomeBase 3,
-   * or a T8410 on the experimental standalone route.
+   * or a T8410 on the experimental standalone route or, since 0.31.15
+   * (ha-eufy-cam#488), under an admitted HomeBase 3.
    */
   readonly panTilt?: CameraMediaCapability;
   /**

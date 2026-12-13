@@ -36,8 +36,9 @@ field as unavailable.
 Since 0.31.13 the result also has an optional `panTilt` field for
 [ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430). This
 client always sets it. It is available only for the exact `T8170` and `T8425`
-under an admitted HomeBase 3 and for the exact `T8410` on the experimental
-standalone route, see [pan and tilt steps](API.md#pan-and-tilt-steps-03113).
+under an admitted HomeBase 3 and for the exact `T8410` under an admitted HomeBase
+3, since 0.31.15, or on the experimental standalone route, see
+[pan and tilt steps](API.md#pan-and-tilt-steps-03113).
 Every other camera reports `{ available: false, status: 'unsupported', reason:
 'operation_outside_hardware_scope' }`, or an earlier failure such as
 `unknown_camera` as its reason. Older clients omit the field. Treat a missing
@@ -71,7 +72,8 @@ Since 0.31.11 the result also has an optional `enable` field for
 [ha-eufy-cam#396](https://github.com/keesmod/ha-eufy-cam/issues/396). This
 client always sets it. It is available only for the exact `T8114-Z`, `T8160`,
 `T8214` and `T8425` under an admitted HomeBase 3 and for the exact `T8400` and
-`T8410` on the experimental standalone route, see
+`T8410` on the experimental standalone route or, since 0.31.15 and with camera
+firmware 2.3.1.0 or later, under an admitted HomeBase 3, see
 [camera switch](API.md#camera-switch-03111). Every other camera reports
 `{ available: false, status: 'unsupported', reason:
 'operation_outside_hardware_scope' }`, or an earlier failure such as

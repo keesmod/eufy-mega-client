@@ -5,7 +5,7 @@ import {
   type AccessoryProfile,
 } from './device-profiles.js';
 import { observedDeviceState } from './device-state.js';
-import { cloudEnabled } from './enable.js';
+import { cloudEnabled, enableForm } from './enable.js';
 import { lanAddress } from './network.js';
 import {
   EufyError,
@@ -330,21 +330,25 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
 }
 
 /**
- * ha-eufy-cam#396: the cloud value of the enabled parameter, only for an exact
- * camera switch profile, and null when the camera is not on that profile's
- * route: under a HomeBase, or standalone on the experimental route.
+ * ha-eufy-cam#396, #488: the cloud value of the enabled parameter, only for an
+ * exact camera switch profile, and null when the camera is not on one of that
+ * profile's routes, under a HomeBase or standalone on the experimental route,
+ * or the switch has no form there.
  */
 function discoveredEnabled(
   device: WireDevice,
   relationship: DeviceRelationship,
 ): { enabled?: boolean | null } {
-  const route = exactDeviceProfile(device)?.enable;
-  if (!route) return {};
-  const onRoute =
-    route === 'h3'
-      ? relationship.kind === 'station'
-      : relationship.kind === 'standalone' && 'transport' in relationship;
-  return { enabled: onRoute ? cloudEnabled(route, device) : null };
+  const routes = exactDeviceProfile(device)?.enable;
+  if (!routes) return {};
+  const route =
+    relationship.kind === 'station'
+      ? 'h3'
+      : relationship.kind === 'standalone' && 'transport' in relationship
+        ? 'standalone'
+        : undefined;
+  const form = route && routes.includes(route) ? enableForm(route, device) : undefined;
+  return { enabled: form ? cloudEnabled(form, device) : null };
 }
 
 const publicAccessory = (
