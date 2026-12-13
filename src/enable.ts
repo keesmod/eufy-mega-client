@@ -1,9 +1,9 @@
 import type { Station } from './vendor/http/station.js';
-import type { Device } from './vendor/http/device.js';
+import { Device } from './vendor/http/device.js';
 import { CommandType } from './vendor/p2p/types.js';
 import { ParamType, PropertyName } from './vendor/http/types.js';
 import { isGreaterEqualMinVersion } from './vendor/http/utils.js';
-import { exactDeviceProfile, type CommandRoute } from './device-profiles.js';
+import type { CommandRoute } from './device-profiles.js';
 import { sendSwitch } from './switch-command.js';
 import type { WireDevice } from './types.js';
 
@@ -30,17 +30,24 @@ export const privacyMinimumFirmware = '2.3.1.0';
 
 /**
  * ha-eufy-cam#396, #488: the form of the camera switch for a camera on this
- * route, or undefined when the client does not send it there. An Indoor
- * camera under a HomeBase 3 needs four-part numeric firmware at or above
- * `privacyMinimumFirmware`, the version the vendored send compares to. A
- * firmware that the vendored check reads differently is refused, never sent.
- * The vendored send picks its branch by type, not by family. An Indoor Cam
- * Mini or an S350-type camera takes another branch, so only types 30 and 31
- * may carry an H3 switch here. test/device-profiles.test.mjs pins that.
+ * route, or undefined when the client does not send it there. It follows the
+ * branches of the vendored `Station.enableDevice`, which picks the command by
+ * the raw device type. The client has no form for the Indoor Cam Mini envelope
+ * or for the wrapped command that S350-type and outdoor pan/tilt cameras get on
+ * every route, so those are refused. An Indoor camera under a HomeBase 3 needs
+ * four-part numeric firmware at or above `privacyMinimumFirmware`, the version
+ * the vendored send compares to. A firmware that the vendored check reads
+ * differently is refused, never sent.
  */
 export function enableForm(route: EnableRoute, raw: WireDevice): EnableForm | undefined {
-  if (route === 'standalone') return route;
-  if (exactDeviceProfile(raw)?.family !== 'indoor') return 'h3';
+  const type = raw.device_type;
+  if (
+    Device.isIndoorCamMini(type) ||
+    Device.isIndoorPanAndTiltCameraS350(type) ||
+    Device.isOutdoorPanAndTiltCamera(type)
+  )
+    return undefined;
+  if (route === 'standalone' || !Device.isIndoorCamera(type)) return route;
   const firmware = raw.main_sw_version;
   return typeof firmware === 'string' &&
     /^\d+\.\d+\.\d+\.\d+$/.test(firmware) &&

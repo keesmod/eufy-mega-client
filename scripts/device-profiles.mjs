@@ -9,6 +9,7 @@ import {
   profileEvidence,
 } from '../dist/device-profiles.js';
 import { privacyMinimumFirmware } from '../dist/enable.js';
+import { Device } from '../dist/vendor/http/device.js';
 
 const document = new URL('../docs/DEVICE_PROFILES.md', import.meta.url);
 const start = '<!-- generated device profiles: start -->';
@@ -95,8 +96,8 @@ export async function renderDeviceProfiles(text) {
           profile.enable,
           'camera-switch-03111',
           ['only with the H3 media', 'owner admission above.'],
-          profile.family === 'indoor'
-            ? `Under a HomeBase 3 it needs camera firmware ${privacyMinimumFirmware} or later.`
+          profile.enable.includes('h3') && Device.isIndoorCamera(profile.type)
+            ? `Under a HomeBase 3 it needs four-part camera firmware ${privacyMinimumFirmware} or later.`
             : undefined,
         ),
       ]),

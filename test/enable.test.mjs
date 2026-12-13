@@ -74,7 +74,7 @@ test('an Indoor camera under a HomeBase 3 takes the privacy form from firmware 2
     // The standalone route never depends on the firmware.
     assert.equal(enableForm('standalone', row(model, type, '1.0.0.0')), 'standalone');
   }
-  // Other families keep CMD_DEVS_SWITCH under a HomeBase 3, at any firmware.
+  // Types outside the vendored Indoor branch keep CMD_DEVS_SWITCH under a HomeBase 3.
   for (const [model, type] of [
     ['T8114-Z', 9],
     ['T8160', 19],
@@ -82,6 +82,30 @@ test('an Indoor camera under a HomeBase 3 takes the privacy form from firmware 2
     ['T8425', 47],
   ])
     assert.equal(enableForm('h3', row(model, type, '1.0.0.0')), 'h3', model);
+});
+
+test('types for which the vendored switch has another envelope have no form', () => {
+  // The Indoor Cam Mini envelope, and the wrapped command that S350-type and outdoor
+  // pan/tilt cameras get on every route, have no client form, so the result never settles.
+  for (const [model, type] of [
+    ['T8414', 100],
+    ['T8416', 104],
+    ['T8W11C', 10008],
+    ['T8170', 48],
+    ['T8172', 89],
+  ])
+    for (const route of ['h3', 'standalone'])
+      for (const firmware of ['1.0.0.0', '2.3.2.4', '10.0.0.0'])
+        assert.equal(
+          enableForm(route, {
+            device_sn: 'CAMERA',
+            device_model: model,
+            device_type: type,
+            main_sw_version: firmware,
+          }),
+          undefined,
+          `${model} ${route} ${firmware}`,
+        );
 });
 
 test('an enabled parameter reads strictly, inverted under a HomeBase 3', () => {

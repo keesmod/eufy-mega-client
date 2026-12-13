@@ -8,6 +8,7 @@ import {
   profileEvidence,
 } from '../dist/device-profiles.js';
 import { discover } from '../dist/discovery.js';
+import { enableForm } from '../dist/enable.js';
 import { hasCameraMedia } from '../dist/camera-media.js';
 import { EufyError } from '../dist/index.js';
 import { BatteryDoorbellCamera, CommandName, IndoorCamera } from '../dist/vendor/http/index.js';
@@ -91,10 +92,14 @@ test('ha-eufy-cam#396 and #488: only six exact models offer the camera switch', 
       assert.equal(Object.isFrozen(profile), true, model);
       assert.equal(Object.isFrozen(profile.enable), true, model);
     }
-    // ha-eufy-cam#488: enableForm picks the wrapped privacy form by the Indoor family,
-    // which matches the vendored branch only for types 30 and 31.
-    if (profile.family === 'indoor' && profile.enable?.includes('h3'))
-      assert.ok([30, 31].includes(profile.type), `${model}: check enableForm first`);
+    // ha-eufy-cam#488: every admitted type has a switch form on each listed route, so a
+    // profile never offers a switch whose vendored envelope the client cannot confirm.
+    for (const type of profile.enable ? [profile.type, ...(profile.reportedTypes ?? [])] : [])
+      for (const route of profile.enable)
+        assert.ok(
+          enableForm(route, { device_model: model, device_type: type, main_sw_version: '9.9.9.9' }),
+          `${model}/${type} ${route}`,
+        );
   }
   // The standalone route needs the experimental standalone admission of the same profile.
   for (const model of ['T8400', 'T8410'])
