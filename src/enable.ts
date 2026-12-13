@@ -32,8 +32,11 @@ export const privacyMinimumFirmware = '2.3.1.0';
  * ha-eufy-cam#396, #488: the form of the camera switch for a camera on this
  * route, or undefined when the client does not send it there. An Indoor
  * camera under a HomeBase 3 needs four-part numeric firmware at or above
- * `privacyMinimumFirmware`, the version the vendored send compares too. A
+ * `privacyMinimumFirmware`, the version the vendored send compares to. A
  * firmware that the vendored check reads differently is refused, never sent.
+ * The vendored send picks its branch by type, not by family. An Indoor Cam
+ * Mini or an S350-type camera takes another branch, so only types 30 and 31
+ * may carry an H3 switch here. test/device-profiles.test.mjs pins that.
  */
 export function enableForm(route: EnableRoute, raw: WireDevice): EnableForm | undefined {
   if (route === 'standalone') return route;

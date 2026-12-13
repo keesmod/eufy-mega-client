@@ -8,6 +8,7 @@ import {
   h3MediaOwner,
   profileEvidence,
 } from '../dist/device-profiles.js';
+import { privacyMinimumFirmware } from '../dist/enable.js';
 
 const document = new URL('../docs/DEVICE_PROFILES.md', import.meta.url);
 const start = '<!-- generated device profiles: start -->';
@@ -15,16 +16,19 @@ const end = '<!-- generated device profiles: end -->';
 
 // ha-eufy-cam#430, #488: the lines for a command on one or both routes. `h3` is the
 // HomeBase 3 sentence as it broke before ha-eufy-cam#488, so one-route lines stay unchanged.
-const routeLines = (model, offer, routes, anchor, h3) => {
+// `note` is an extra condition line placed before the link.
+const routeLines = (model, offer, routes, anchor, h3, note) => {
   const link = `See [API.md](API.md#${anchor}).`;
+  const tail = note ? [note, link] : [link];
   if (routes.length > 1)
     return [
       `${model} also offers ${offer}, with the H3 media owner`,
       'admission above and on the experimental standalone route.',
-      link,
+      ...tail,
     ];
   const [first, second] =
     routes[0] === 'h3' ? h3 : ['only on the experimental', 'standalone route.'];
+  if (note) return [`${model} also offers ${offer}, ${first}`, second, ...tail];
   return [`${model} also offers ${offer}, ${first}`, `${second} ${link}`];
 };
 
@@ -91,6 +95,9 @@ export async function renderDeviceProfiles(text) {
           profile.enable,
           'camera-switch-03111',
           ['only with the H3 media', 'owner admission above.'],
+          profile.family === 'indoor'
+            ? `Under a HomeBase 3 it needs camera firmware ${privacyMinimumFirmware} or later.`
+            : undefined,
         ),
       ]),
     ...Object.entries(deviceProfiles)

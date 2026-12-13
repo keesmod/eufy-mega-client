@@ -1767,7 +1767,7 @@ primary session next to that stream instead of failing with `station_busy`.
 No hardware has shown that path yet. The feature table has no pan and tilt
 column, so the type 48 row lists [Camera-430] as remaining work until a step
 during live view is reported. 360° rotation has no step. Other pan/tilt models
-have none, apart from the T8425 and the standalone T8410 below.
+have none, apart from the T8425 and the T8410 below.
 
 ## T8425 and standalone T8410 pan and tilt steps, 0.31.13
 
@@ -1782,7 +1782,10 @@ The [reported result](#reported-t8425-and-standalone-t8410-steps-2026-12-08)
 below shows both cameras turning and keeping live video running. The feature
 table has no pan and tilt column, so the type 47 row listed [Camera-430] as
 remaining work until that report. The type 31 rows describe the HomeBase 3
-route, where a T8410 has no step.
+route, where a T8410 had no step before 0.31.15.
+
+Since 0.31.15 the `T8410` also has the steps under an admitted HomeBase 3, see
+[T8400 and T8410 on a HomeBase 3](#reported-t8400-and-t8410-on-a-homebase-3-2026-12-13).
 
 ## Talkback, 0.31.13
 

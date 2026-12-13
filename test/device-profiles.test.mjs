@@ -91,6 +91,10 @@ test('ha-eufy-cam#396 and #488: only six exact models offer the camera switch', 
       assert.equal(Object.isFrozen(profile), true, model);
       assert.equal(Object.isFrozen(profile.enable), true, model);
     }
+    // ha-eufy-cam#488: enableForm picks the wrapped privacy form by the Indoor family,
+    // which matches the vendored branch only for types 30 and 31.
+    if (profile.family === 'indoor' && profile.enable?.includes('h3'))
+      assert.ok([30, 31].includes(profile.type), `${model}: check enableForm first`);
   }
   // The standalone route needs the experimental standalone admission of the same profile.
   for (const model of ['T8400', 'T8410'])

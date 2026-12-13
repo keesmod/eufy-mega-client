@@ -166,10 +166,12 @@ owner admission above. See [API.md](API.md#floodlight-light-0319).
 
 T8400 also offers an experimental camera switch, on and off, with the H3 media owner
 admission above and on the experimental standalone route.
+Under a HomeBase 3 it needs camera firmware 2.3.1.0 or later.
 See [API.md](API.md#camera-switch-03111).
 
 T8410 also offers an experimental camera switch, on and off, with the H3 media owner
 admission above and on the experimental standalone route.
+Under a HomeBase 3 it needs camera firmware 2.3.1.0 or later.
 See [API.md](API.md#camera-switch-03111).
 
 T8114-Z also offers an experimental camera switch, on and off, only with the H3 media
