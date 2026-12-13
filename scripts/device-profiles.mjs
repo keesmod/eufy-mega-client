@@ -8,8 +8,7 @@ import {
   h3MediaOwner,
   profileEvidence,
 } from '../dist/device-profiles.js';
-import { privacyMinimumFirmware } from '../dist/enable.js';
-import { Device } from '../dist/vendor/http/device.js';
+import { enableForm, privacyMinimumFirmware } from '../dist/enable.js';
 
 const document = new URL('../docs/DEVICE_PROFILES.md', import.meta.url);
 const start = '<!-- generated device profiles: start -->';
@@ -97,7 +96,10 @@ export async function renderDeviceProfiles(text) {
           'camera-switch-03111',
           ['only with the H3 media', 'owner admission above.'],
           profile.enable.includes('h3') &&
-            [profile.type, ...(profile.reportedTypes ?? [])].some((t) => Device.isIndoorCamera(t))
+            [profile.type, ...(profile.reportedTypes ?? [])].some(
+              (t) =>
+                enableForm('h3', { device_type: t, main_sw_version: '9.9.9.9' }) === 'h3-privacy',
+            )
             ? `Under a HomeBase 3 it needs four-part numeric camera firmware ${privacyMinimumFirmware} or later.`
             : undefined,
         ),

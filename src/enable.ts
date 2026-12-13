@@ -35,8 +35,9 @@ export const privacyMinimumFirmware = '2.3.1.0';
  * the raw device type. The client has no form for the Indoor Cam Mini envelope.
  * S350-type and outdoor pan/tilt cameras get the wrapped command on every route,
  * also standalone, where the client has no form. Under a HomeBase 3 their
- * envelope matches `h3-privacy`, but no source shows where they keep the state,
- * so those types are refused on both routes. An Indoor camera under a HomeBase 3 needs
+ * envelope matches `h3-privacy`, and the vendored source names parameter 6250
+ * for them too, but the client admits the switch for none of them, so those
+ * types are refused on both routes. An Indoor camera under a HomeBase 3 needs
  * four-part numeric firmware at or above `privacyMinimumFirmware`, the version
  * the vendored send compares to. A firmware that the vendored check reads
  * differently is refused, never sent.
