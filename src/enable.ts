@@ -64,9 +64,9 @@ export function enableForm(route: EnableRoute, raw: WireDevice): EnableForm | un
  * HomeBase reports it in its device information: `CMD_DEVS_SWITCH`, or the
  * wrapped privacy command for an Indoor camera. A vendored comment says the
  * HomeBase 3 keeps the state there for cameras switched only with the wrapped
- * command, while the vendored HomeBase metadata still binds 1035 for them. No
- * hardware has shown either yet. A standalone indoor camera keeps the state as
- * its open-device parameter.
+ * command, while the vendored HomeBase metadata still binds `CMD_DEVS_SWITCH`
+ * for an Indoor camera. No hardware has shown either for an Indoor camera yet.
+ * A standalone indoor camera keeps the state as its open-device parameter.
  */
 export const enableParameters: Readonly<Record<EnableForm, number>> = Object.freeze({
   h3: CommandType.CMD_DEVS_SWITCH,

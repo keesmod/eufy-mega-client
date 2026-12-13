@@ -1499,9 +1499,10 @@ reads as on and 1 as off, and the open-device parameter 2001 on the standalone
 route, where true reads as on and false as off, the form the vendored property
 reads. No hardware has shown that parameter, so a number there stays unknown.
 For a `T8400` or `T8410` under a HomeBase 3 it is the privacy parameter 6250,
-read like 1035. The vendored source says a HomeBase 3 keeps the state of a camera
-switched with the wrapped command there and leaves 1035 stale. No hardware has
-shown 6250 to this client. Anything else is unknown too. Whichever of these comes last sets it:
+read like 1035. A vendored comment says a HomeBase 3 keeps the state of a camera
+switched with the wrapped command there and leaves 1035 stale, while the vendored
+property of these cameras still reads 1035. No hardware has shown 6250 to this
+client. Anything else is unknown too. Whichever of these comes last sets it:
 
 | Source                                                                                  | Value                       |
 | --------------------------------------------------------------------------------------- | --------------------------- |
