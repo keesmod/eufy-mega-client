@@ -60,13 +60,13 @@ export function enableForm(route: EnableRoute, raw: WireDevice): EnableForm | un
 
 /**
  * ha-eufy-cam#396, #488: the parameter that holds a camera's enabled state in
- * each form. Under a HomeBase 3 it is the switch command's own type, as the
- * HomeBase reports it in its device information: `CMD_DEVS_SWITCH`, or the
- * wrapped privacy command for an Indoor camera. A vendored comment says the
- * HomeBase 3 keeps the state there for cameras switched only with the wrapped
- * command, while the vendored HomeBase metadata still binds `CMD_DEVS_SWITCH`
- * for an Indoor camera. No hardware has shown either for an Indoor camera yet.
- * A standalone indoor camera keeps the state as its open-device parameter.
+ * each form. Under a HomeBase 3 it is `CMD_DEVS_SWITCH`, as the HomeBase reports
+ * it in its device information. For an Indoor camera the client reads the
+ * wrapped privacy command instead. A vendored comment says the HomeBase 3 keeps
+ * the state there for cameras switched only with the wrapped command, while the
+ * vendored HomeBase metadata still binds `CMD_DEVS_SWITCH` for an Indoor camera.
+ * No hardware has shown either parameter for an Indoor camera to this client
+ * yet. A standalone indoor camera keeps the state as its open-device parameter.
  */
 export const enableParameters: Readonly<Record<EnableForm, number>> = Object.freeze({
   h3: CommandType.CMD_DEVS_SWITCH,

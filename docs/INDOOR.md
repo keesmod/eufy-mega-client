@@ -790,9 +790,10 @@ HomeBase 3. The standalone route is unchanged.
   firmware 2.3.1.0 or later the wrapped privacy command
   `CMD_INDOOR_ENABLE_PRIVACY_MODE_S350` in `CMD_SET_PAYLOAD`, with 0 for on and 1
   for off. The client waits for that command's own result and reads the state
-  from parameter 6250, where the vendored source says a HomeBase 3 keeps it. The
-  vendored property of these cameras reads 1035 instead, which the same source
-  says goes stale after the wrapped command.
+  from parameter 6250, where a vendored comment says a HomeBase 3 keeps it for a
+  camera switched only with the wrapped command. The vendored property of these
+  cameras reads 1035 instead, which the same comment says goes stale then. No
+  hardware has shown either parameter for these cameras to this client.
 - Below firmware 2.3.1.0 the vendored send would use `CMD_DEVS_SWITCH` with the
   standalone values, 1 for on, which a HomeBase 3 reads as off. The client
   therefore refuses the switch there with `operation_outside_hardware_scope`.
