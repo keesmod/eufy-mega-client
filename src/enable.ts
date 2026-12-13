@@ -35,12 +35,11 @@ export const privacyMinimumFirmware = '2.3.1.0';
  * the raw device type. The client has no form for the Indoor Cam Mini envelope.
  * S350-type and outdoor pan/tilt cameras get the wrapped command on every route,
  * also standalone, where the client has no form. Under a HomeBase 3 their
- * envelope matches `h3-privacy`, and the vendored source names parameter 6250
- * for them too, but the client admits the switch for none of them, so those
- * types are refused on both routes. An Indoor camera under a HomeBase 3 needs
- * four-part numeric firmware at or above `privacyMinimumFirmware`, the version
- * the vendored send compares to. A firmware that the vendored check reads
- * differently is refused, never sent.
+ * envelope matches `h3-privacy`, but the client admits the switch for none of
+ * them, so those types are refused on both routes. An Indoor camera under a
+ * HomeBase 3 needs four-part numeric firmware at or above
+ * `privacyMinimumFirmware`, the version the vendored send compares to. A
+ * firmware that the vendored check reads differently is refused, never sent.
  */
 export function enableForm(route: EnableRoute, raw: WireDevice): EnableForm | undefined {
   const type = raw.device_type;
@@ -63,8 +62,10 @@ export function enableForm(route: EnableRoute, raw: WireDevice): EnableForm | un
  * ha-eufy-cam#396, #488: the parameter that holds a camera's enabled state in
  * each form. Under a HomeBase 3 it is the switch command's own type, as the
  * HomeBase reports it in its device information: `CMD_DEVS_SWITCH`, or the
- * wrapped privacy command for an Indoor camera, where the vendored source
- * says the HomeBase 3 keeps that state. A standalone indoor camera keeps it as
+ * wrapped privacy command for an Indoor camera. A vendored comment says the
+ * HomeBase 3 keeps the state there for cameras switched only with the wrapped
+ * command, while the vendored HomeBase metadata still binds 1035 for them. No
+ * hardware has shown either yet. A standalone indoor camera keeps the state as
  * its open-device parameter.
  */
 export const enableParameters: Readonly<Record<EnableForm, number>> = Object.freeze({

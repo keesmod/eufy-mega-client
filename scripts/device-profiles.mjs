@@ -98,7 +98,8 @@ export async function renderDeviceProfiles(text) {
           profile.enable.includes('h3') &&
             [profile.type, ...(profile.reportedTypes ?? [])].some(
               (t) =>
-                enableForm('h3', { device_type: t, main_sw_version: '9.9.9.9' }) === 'h3-privacy',
+                enableForm('h3', { device_type: t, main_sw_version: privacyMinimumFirmware }) ===
+                'h3-privacy',
             )
             ? `Under a HomeBase 3 it needs four-part numeric camera firmware ${privacyMinimumFirmware} or later.`
             : undefined,
