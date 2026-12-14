@@ -1,9 +1,9 @@
 # Changelog
 
-## 0.31.15 - Unreleased
+## 0.31.15 - 2026-12-14
 
 - A stored session that the Eufy cloud refuses with HTTP 401 now ends, so the next `connect()` signs in with the password instead of failing again ([ha-eufy-cam#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), reported, not yet confirmed on hardware.
-- The camera switch of an Indoor Cam 2K `T8400` and Indoor Cam Pan & Tilt 2K `T8410`, and the `T8410` pan and tilt steps, now also work on a HomeBase 3 ([ha-eufy-cam#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), experimental, not yet confirmed on hardware.
+- The camera switch of an Indoor Cam 2K `T8400` and Indoor Cam Pan & Tilt 2K `T8410`, and the `T8410` pan and tilt steps, now also work on a HomeBase 3 ([ha-eufy-cam#488](https://github.com/keesmod/ha-eufy-cam/issues/488)), experimental, reported working on hardware.
 - On a HomeBase 3 the `T8400` and `T8410` camera switch needs camera firmware 2.3.1.0 or later ([ha-eufy-cam#488](https://github.com/keesmod/ha-eufy-cam/issues/488)).
 
 Upgrade: a caller that matched `http_error` 401 now gets `authentication_required` and should call `connect()`. Rollback: 0.31.14.
