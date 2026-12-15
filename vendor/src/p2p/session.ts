@@ -2,7 +2,7 @@ import { createSocket, Socket, RemoteInfo } from "dgram";
 import { TypedEmitter } from "tiny-typed-emitter";
 import * as NodeRSA from "node-rsa";
 import { Readable } from "stream";
-import { recordFrameTiming } from "./frame-timing";
+import { advanceFrameTiming, DOWNLOAD_BACKLOG_FRAMES, recordFrameTiming } from "./frame-timing";
 import { parseParamReports } from "./param-report";
 import { SortedMap } from "sweet-collections";
 const { parse } = require("date-and-time");
@@ -2978,7 +2978,19 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
               }
             }
           } else if (message.dataType === P2PDataType.BINARY) {
-            this.currentMessageState[message.dataType].videoStream?.push(video_data);
+            const stream = this.currentMessageState[message.dataType].videoStream;
+            if (findStartCode(video_data)) {
+              recordFrameTiming(
+                stream,
+                video_data.length,
+                videoMetaData.videoTimestamp,
+                isKeyFrame,
+                DOWNLOAD_BACKLOG_FRAMES
+              );
+            } else {
+              advanceFrameTiming(stream, video_data.length);
+            }
+            stream?.push(video_data);
           }
           break;
         case CommandType.CMD_AUDIO_FRAME:
@@ -3030,13 +3042,14 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           {
             const codec = this.currentMessageState[message.dataType].p2pStreamMetadata.audioCodec;
             const stream = this.currentMessageState[message.dataType].audioStream;
+            const maxBacklog = message.dataType === P2PDataType.BINARY ? DOWNLOAD_BACKLOG_FRAMES : undefined;
             if (stream && (codec === AudioCodec.AAC || codec === AudioCodec.AAC_LC)) {
               for (const frame of normalizeAdtsFrames(audio_data)) {
-                recordFrameTiming(stream, frame.length, audioMetaData.audioTimestamp, false);
+                recordFrameTiming(stream, frame.length, audioMetaData.audioTimestamp, false, maxBacklog);
                 stream.push(frame);
               }
             } else {
-              recordFrameTiming(stream, audio_data.length, audioMetaData.audioTimestamp, false);
+              recordFrameTiming(stream, audio_data.length, audioMetaData.audioTimestamp, false, maxBacklog);
               stream?.push(audio_data);
             }
           }

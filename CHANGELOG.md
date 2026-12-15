@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.16 - Unreleased
+
+- `downloadRecording` now accepts an optional `onVideoFrameTiming` callback with each recording video frame's camera timestamp and offset, so consumers can align recording audio and video when muxing ([#391](https://github.com/keesmod/eufy-mega-client/pull/391)), software-verified.
+
+Upgrade: no changes needed, existing `onFrameTiming` stays audio-only. Rollback: 0.31.15.
+
 ## 0.31.15 - 2026-12-14
 
 - A stored session that the Eufy cloud refuses with HTTP 401 now ends, so the next `connect()` signs in with the password instead of failing again ([ha-eufy-cam#417](https://github.com/keesmod/ha-eufy-cam/issues/417)), reported, not yet confirmed on hardware.

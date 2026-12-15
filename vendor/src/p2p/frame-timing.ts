@@ -15,15 +15,18 @@ export interface FrameTiming {
 type FrameTimingListener = (timing: FrameTiming) => void;
 
 // The station starts a stream after its first video and audio frames, so only
-// a few frames wait for the consumer. A longer backlog keeps the newest ones.
+// a few frames wait for the consumer on live streams. Bulk recording downloads
+// can push many frames before audio arrives or times out, so they use a larger
+// bound.
 const BACKLOG_FRAMES = 256;
+export const DOWNLOAD_BACKLOG_FRAMES = 8_192;
 
 class FrameTimingTap {
   private offset = 0;
   private backlog: FrameTiming[] = [];
   private listener?: FrameTimingListener;
 
-  record(bytes: number, timestampMs: number, keyFrame: boolean): void {
+  record(bytes: number, timestampMs: number, keyFrame: boolean, maxBacklog = BACKLOG_FRAMES): void {
     if (bytes <= 0) return;
     const timing: FrameTiming = { offset: this.offset, bytes, timestampMs, keyFrame };
     this.offset += bytes;
@@ -32,7 +35,12 @@ class FrameTimingTap {
       return;
     }
     this.backlog.push(timing);
-    if (this.backlog.length > BACKLOG_FRAMES) this.backlog.shift();
+    if (this.backlog.length > maxBacklog) this.backlog.shift();
+  }
+
+  advance(bytes: number): void {
+    if (bytes <= 0) return;
+    this.offset += bytes;
   }
 
   listen(listener: FrameTimingListener): void {
@@ -72,9 +80,18 @@ export function recordFrameTiming(
   stream: Readable | null | undefined,
   bytes: number,
   timestampMs: number,
-  keyFrame: boolean
+  keyFrame: boolean,
+  maxBacklog = BACKLOG_FRAMES
 ): void {
-  if (stream) tap(stream).record(bytes, timestampMs, keyFrame);
+  if (stream) tap(stream).record(bytes, timestampMs, keyFrame, maxBacklog);
+}
+
+/**
+ * Advance the recorded byte offset without emitting a new frame timing, for a
+ * continuation chunk of a split frame pushed straight to `stream`.
+ */
+export function advanceFrameTiming(stream: Readable | null | undefined, bytes: number): void {
+  if (stream) tap(stream).advance(bytes);
 }
 
 /**

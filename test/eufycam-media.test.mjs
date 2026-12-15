@@ -580,12 +580,15 @@ test('downloadRecording passes onFrameTiming on to the transfer of a T8215 (ha-e
     records(f);
     const listed = await f.transport.recordings.list(f.camera.parent_sn, day, [f.camera.device_sn]);
     const seen = [];
+    const videoSeen = [];
     const opening = f.transport.recordings.download(listed.recordings[0].id, {
       onFrameTiming: (timing) => seen.push(timing),
+      onVideoFrameTiming: (timing) => videoSeen.push(timing),
     });
     await turn();
     const video = new PassThrough(),
       audio = new PassThrough();
+    recordFrameTiming(video, 5, 900, true);
     recordFrameTiming(audio, 5, 1000, false);
     f.station.emit('download start', f.station, 2, metadata, video, audio);
     const transfer = await opening;
@@ -597,6 +600,9 @@ test('downloadRecording passes onFrameTiming on to the transfer of a T8215 (ha-e
     f.station.emit('download complete', f.station, 2);
     assert.equal((await transfer.completed).complete, true);
     assert.deepEqual(seen, [{ kind: 'audio', offset: 0, bytes: 5, timestampMs: 1000 }]);
+    assert.deepEqual(videoSeen, [
+      { kind: 'video', offset: 0, bytes: 5, timestampMs: 900, keyFrame: true },
+    ]);
   } finally {
     await f.close();
   }

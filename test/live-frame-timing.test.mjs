@@ -583,3 +583,110 @@ test('startLive without onFrameTiming leaves the streams untouched', async () =>
     await f.t.close();
   }
 });
+
+test('recording download BINARY video packets record start-code frame timings, keep large pre-start backlogs, and align offsets', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const p = protocol();
+  let video, audio;
+  p.on('download started', (_channel, _metadata, v, a) => {
+    video = v;
+    audio = a;
+  });
+  const sendBinary = (commandId, data) =>
+    p.handleDataBinaryAndVideo({
+      dataType: P2PDataType.BINARY,
+      commandId,
+      channel: 0,
+      signCode: 0,
+      data,
+    });
+  try {
+    // 270 pre-start video frames (above the 256 live backlog) plus a pre-start
+    // continuation chunk must all survive until audio triggers download started.
+    sendBinary(
+      CommandType.CMD_VIDEO_FRAME,
+      videoFrame(slice(0x65, 40), { key: true, timestamp: 1000, seq: 1 }),
+    );
+    sendBinary(
+      CommandType.CMD_VIDEO_FRAME,
+      videoFrame(Buffer.alloc(15, 0xaa), { key: false, timestamp: 1000, seq: 2 }),
+    );
+    for (let i = 1; i < 270; i++) {
+      sendBinary(
+        CommandType.CMD_VIDEO_FRAME,
+        videoFrame(slice(0x41, 10), { key: false, timestamp: 1000 + i * 67, seq: i + 2 }),
+      );
+    }
+    sendBinary(CommandType.CMD_AUDIO_FRAME, audioFrame(2250));
+    assert.ok(video && audio, 'download started after first video and audio');
+    const videoTimings = [];
+    const audioTimings = [];
+    const chunks = [];
+    let received = 0;
+    listenFrameTiming(video, (timing) => videoTimings.push({ ...timing, received }));
+    listenFrameTiming(audio, (timing) => audioTimings.push(timing));
+    video.on('data', (chunk) => {
+      chunks.push(chunk);
+      received += chunk.length;
+    });
+    audio.resume();
+    await new Promise((resolve) => setImmediate(resolve));
+    const preStartBytes = 40 + 15 + 269 * 10;
+    assert.equal(received, preStartBytes);
+    assert.equal(videoTimings.length, 270);
+    assert.deepEqual(videoTimings[0], {
+      offset: 0,
+      bytes: 40,
+      timestampMs: 1000,
+      keyFrame: true,
+      received: 0,
+    });
+    assert.deepEqual(videoTimings[1], {
+      offset: 55,
+      bytes: 10,
+      timestampMs: 1067,
+      keyFrame: false,
+      received: 0,
+    });
+    // Post-start frame + continuation chunk + next frame: timings arrive before
+    // bytes (`received === offset`) and continuation advances offset silently.
+    sendBinary(
+      CommandType.CMD_VIDEO_FRAME,
+      videoFrame(slice(0x41, 18), { key: false, timestamp: 20000, seq: 300 }),
+    );
+    sendBinary(
+      CommandType.CMD_VIDEO_FRAME,
+      videoFrame(Buffer.alloc(12, 0xbb), { key: false, timestamp: 20000, seq: 301 }),
+    );
+    sendBinary(
+      CommandType.CMD_VIDEO_FRAME,
+      videoFrame(slice(0x65, 22), { key: true, timestamp: 20067, seq: 302 }),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(videoTimings.length, 272);
+    assert.deepEqual(videoTimings[270], {
+      offset: preStartBytes,
+      bytes: 18,
+      timestampMs: 20000,
+      keyFrame: false,
+      received: preStartBytes,
+    });
+    assert.deepEqual(videoTimings[271], {
+      offset: preStartBytes + 30,
+      bytes: 22,
+      timestampMs: 20067,
+      keyFrame: true,
+      received: preStartBytes + 30,
+    });
+    const combined = Buffer.concat(chunks);
+    for (const timing of [videoTimings[0], videoTimings[1], videoTimings[270], videoTimings[271]]) {
+      assert.deepEqual(
+        combined.subarray(timing.offset, timing.offset + 4),
+        Buffer.from([0, 0, 0, 1]),
+      );
+    }
+    assert.deepEqual(audioTimings, [{ offset: 0, bytes: 9, timestampMs: 2250, keyFrame: false }]);
+  } finally {
+    await p.dispose();
+  }
+});

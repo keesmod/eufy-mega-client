@@ -568,6 +568,18 @@ export interface RecordingFrameTiming {
   /** The camera's clock in milliseconds, from the frame's header. */
   timestampMs: number;
 }
+/** One video frame of a recording download on the camera's clock. No identifiers. */
+export interface RecordingVideoFrameTiming {
+  kind: 'video';
+  /** Position of the frame's first byte in the download's `video`, counted from 0. */
+  offset: number;
+  /** The frame's initial chunk length in bytes. */
+  bytes: number;
+  /** The camera's clock in milliseconds, from the frame's header. */
+  timestampMs: number;
+  /** The header marks a video key frame. */
+  keyFrame: boolean;
+}
 /**
  * `session_ready`: the P2P session that carries the stream is connected, and
  * encrypted unless an experimental standalone camera went on without a command
@@ -931,13 +943,21 @@ export interface RecordingDownloadOptions extends RecordingOperationOptions {
    * download, so a consumer can split a raw stream such as AAC-ELD, which has
    * no framing of its own. The frames pushed before the transfer starts come
    * first, then each new frame right before its bytes are pushed. These calls
-   * can run before `downloadRecording` resolves. Video frames of a download
-   * carry no timing. It runs in the P2P receive path, so slow work in it
+   * can run before `downloadRecording` resolves. Video frames of a download use
+   * `onVideoFrameTiming`. It runs in the P2P receive path, so slow work in it
    * delays that frame and every later P2P message. Errors it throws are
    * ignored and cannot change the transfer. No call follows the settlement of
    * `completed`. See docs/API.md, recording download frame timing.
    */
   onFrameTiming?: (timing: RecordingFrameTiming) => void;
+  /**
+   * Called synchronously with the camera timing of each video frame of the
+   * download (each video message starting with an Annex B start code), so a
+   * consumer can align audio and video timestamps and derive the actual video
+   * cadence when muxing. Follows the same synchronous, error-isolated and
+   * settlement rules as `onFrameTiming`.
+   */
+  onVideoFrameTiming?: (timing: RecordingVideoFrameTiming) => void;
 }
 export type DownloadResult =
   | { complete: true; bytes: number }

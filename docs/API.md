@@ -511,7 +511,8 @@ session. An old stream handle cannot stop a newer stream.
 
 Each of the four also accepts `{ signal?, onObservation?, onProgress?, onLookup? }`
 in place of the signal, to [observe the operation](#recording-operation-observation-0301)
-and its connection. `downloadRecording` also accepts `onFrameTiming`, see
+and its connection. `downloadRecording` also accepts `onFrameTiming` and
+`onVideoFrameTiming`, see
 [recording download frame timing](#recording-download-frame-timing-0305).
 
 Each recording has `id`, `deviceId`, `stationId`, `start` and `end` in local
@@ -608,15 +609,25 @@ unit on that framing, as
 [reported](https://github.com/keesmod/ha-eufy-cam/issues/252#issuecomment-6972373625)
 on ha-eufy-cam#252.
 
-The frames pushed before the transfer starts come first, then each new frame
-right before its bytes are pushed, so these calls can run before
-`downloadRecording` resolves. Video frames of a download carry no timing. The
-callback runs synchronously in the P2P receive path and carries no
-identifiers. Slow work in it delays that frame and every later P2P message of
-the session, and counts against the transfer's 40 seconds, so keep it short or
-queue the work. Errors it throws are ignored and cannot change the transfer. When
-a download ends incomplete, bytes still buffered in the session's stream are dropped, so
-the last timings can point past the end of `audio`. No call follows the
+The frames pushed before the transfer starts come first (up to a pre-start
+backlog of 8,192 frames per track, so bytes before the first delivered `offset`
+carry no timing if exceeded), then each new frame right before its bytes are
+pushed, so these calls can run before `downloadRecording` resolves. Since
+0.31.16, `downloadRecording(recordingId, { onVideoFrameTiming })` also passes
+on the camera's timing of each video frame of the download (each video message
+that starts with an Annex B start code, carrying `kind: 'video'`, `offset`,
+`bytes`, `timestampMs` and `keyFrame`), so a consumer can align audio and video
+timestamps when muxing without altering `onFrameTiming` for audio-only callers.
+For a video frame split across multiple messages, `bytes` is only the initial
+chunk's length and continuation chunks without a start code advance `offset`
+without emitting a second timing, so the complete frame spans from `offset` to
+the next timing's `offset` (or the end of `video`). Both callbacks run
+synchronously in the P2P receive path and carry no identifiers. Slow work in
+them delays that frame and every later P2P message of the session, and counts
+against the transfer's 40 seconds, so keep them short or queue the work. Errors
+they throw are ignored and cannot change the transfer. When a download ends
+incomplete, bytes still buffered in the session's stream are dropped, so the
+last timings can point past the end of `audio` or `video`. No call follows the
 settlement of `completed`.
 
 ### Recording operation observation, 0.30.1

@@ -52,6 +52,7 @@ export type {
   RecordingOperationOptions,
   RecordingDownloadOptions,
   RecordingFrameTiming,
+  RecordingVideoFrameTiming,
   DetectionEvent,
   EventSession,
   StandalonePushRefusal,

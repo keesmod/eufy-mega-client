@@ -11,7 +11,11 @@ import {
   HISTORY_PAGES,
 } from '../dist/recordings.js';
 import { downloadRecording } from '../dist/download.js';
-import { listenFrameTiming, recordFrameTiming } from '../dist/vendor/p2p/frame-timing.js';
+import {
+  advanceFrameTiming,
+  listenFrameTiming,
+  recordFrameTiming,
+} from '../dist/vendor/p2p/frame-timing.js';
 
 test('days exceeding 100 records are widened without losing any prefix records', async () => {
   const rows = Array.from({ length: 371 }, (_, record_id) => ({ record_id })),
@@ -301,11 +305,114 @@ test('a download without onFrameTiming leaves the audio timing to its owner', as
   listenFrameTiming(audio, (timing) => seen.push(timing));
   recordFrameTiming(audio, 9, 5, false);
   assert.deepEqual(seen, [{ offset: 0, bytes: 9, timestampMs: 5, keyFrame: false }]);
+  const videoSeen = [];
+  listenFrameTiming(video, (timing) => videoSeen.push(timing));
+  recordFrameTiming(video, 12, 10, true);
+  assert.deepEqual(videoSeen, [{ offset: 0, bytes: 12, timestampMs: 10, keyFrame: true }]);
   video.end();
   audio.end();
   f.station.emit('download finish', f.station, 1);
   f.station.emit('download complete', f.station, 1);
   assert.equal((await handle.completed).complete, true);
+});
+test('onVideoFrameTiming delivers backlog and live video frame timings without altering onFrameTiming', async () => {
+  const f = fixture(),
+    audioSeen = [],
+    videoSeen = [],
+    video = new PassThrough(),
+    audio = new PassThrough();
+  const p = downloadRecording(
+    f.station,
+    { getSerial: () => 'CAM', getChannel: () => 1 },
+    { storage_path: '/fixture' },
+    new AbortController().signal,
+    (timing) => audioSeen.push(timing),
+    (timing) => {
+      videoSeen.push(timing);
+      throw new Error('video listener failure');
+    },
+  );
+  recordFrameTiming(video, 40, 1000, true);
+  video.write(Buffer.alloc(40));
+  advanceFrameTiming(video, 15);
+  video.write(Buffer.alloc(15));
+  recordFrameTiming(audio, 71, 2250, false);
+  audio.write(Buffer.alloc(71));
+  f.station.emit(
+    'download start',
+    f.station,
+    1,
+    { videoCodec: 1, audioCodec: 3, videoFPS: 15, videoWidth: 1920, videoHeight: 1080 },
+    video,
+    audio,
+  );
+  assert.deepEqual(videoSeen, [
+    { kind: 'video', offset: 0, bytes: 40, timestampMs: 1000, keyFrame: true },
+  ]);
+  assert.deepEqual(audioSeen, [{ kind: 'audio', offset: 0, bytes: 71, timestampMs: 2250 }]);
+  recordFrameTiming(video, 20, 1067, false);
+  video.write(Buffer.alloc(20));
+  const handle = await p;
+  handle.video.resume();
+  handle.audio.resume();
+  assert.deepEqual(videoSeen[1], {
+    kind: 'video',
+    offset: 55,
+    bytes: 20,
+    timestampMs: 1067,
+    keyFrame: false,
+  });
+  video.end();
+  audio.end();
+  f.station.emit('download finish', f.station, 1);
+  f.station.emit('download complete', f.station, 1);
+  assert.deepEqual(await handle.completed, { complete: true, bytes: 146 });
+  // Settled downloads forward no further video timings.
+  recordFrameTiming(video, 10, 1134, false);
+  assert.equal(videoSeen.length, 2);
+});
+test('a download whose video timing already has a listener and rejected second downloads stay isolated', async () => {
+  const f = fixture(),
+    owner = [],
+    seen = [],
+    video = new PassThrough(),
+    audio = new PassThrough(),
+    secondVideo = new PassThrough();
+  listenFrameTiming(video, (timing) => owner.push(timing.bytes));
+  const p = downloadRecording(
+    f.station,
+    { getSerial: () => 'CAM', getChannel: () => 1 },
+    { storage_path: '/fixture' },
+    new AbortController().signal,
+    undefined,
+    (timing) => seen.push(timing),
+  );
+  f.station.emit(
+    'download start',
+    f.station,
+    1,
+    { videoCodec: 1, audioCodec: 3, videoFPS: 15, videoWidth: 1920, videoHeight: 1080 },
+    video,
+    audio,
+  );
+  const handle = await p;
+  recordFrameTiming(video, 30, 1000, true);
+  recordFrameTiming(secondVideo, 50, 5000, true);
+  f.station.emit(
+    'download start',
+    f.station,
+    1,
+    { videoCodec: 1, audioCodec: 3, videoFPS: 15, videoWidth: 1920, videoHeight: 1080 },
+    secondVideo,
+    new PassThrough(),
+  );
+  assert.deepEqual(seen, []);
+  assert.deepEqual(owner, [30]);
+  f.station.emit('command result', f.station, { command_type: 1051, channel: 1, return_code: 0 });
+  assert.equal((await handle.completed).reason, 'rejected');
+  const other = [];
+  listenFrameTiming(secondVideo, (timing) => other.push(timing.bytes));
+  assert.deepEqual(other, [50]);
 });
 test('only a device finish message can complete a download', async () => {
   const f = fixture(),
