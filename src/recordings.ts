@@ -972,6 +972,7 @@ export class RecordingAccess {
         ref.row,
         abort,
         settings.onFrameTiming,
+        settings.onVideoFrameTiming,
       );
       observation.transferStarted();
       const cleanup = transfer.completed

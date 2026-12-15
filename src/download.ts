@@ -12,6 +12,7 @@ import {
   type RecordingDownload,
   type DownloadResult,
   type RecordingFrameTiming,
+  type RecordingVideoFrameTiming,
 } from './types.js';
 
 /**
@@ -28,6 +29,7 @@ export function downloadRecording(
   record: DatabaseQueryByDate,
   signal: AbortSignal,
   onFrameTiming?: (timing: RecordingFrameTiming) => void,
+  onVideoFrameTiming?: (timing: RecordingVideoFrameTiming) => void,
 ): Promise<RecordingDownload> {
   if (signal.aborted) return Promise.reject(new EufyError('cancelled'));
   return new Promise((resolve, reject) => {
@@ -149,6 +151,21 @@ export function downloadRecording(
               offset: timing.offset,
               bytes: timing.bytes,
               timestampMs: timing.timestampMs,
+            });
+          });
+        } catch {
+          // A stream that already has a listener keeps it. Timing is optional.
+        }
+      if (onVideoFrameTiming)
+        try {
+          listenFrameTiming(v, (timing) => {
+            if (done) return;
+            onVideoFrameTiming({
+              kind: 'video',
+              offset: timing.offset,
+              bytes: timing.bytes,
+              timestampMs: timing.timestampMs,
+              keyFrame: timing.keyFrame,
             });
           });
         } catch {

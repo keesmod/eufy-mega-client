@@ -610,14 +610,19 @@ on ha-eufy-cam#252.
 
 The frames pushed before the transfer starts come first, then each new frame
 right before its bytes are pushed, so these calls can run before
-`downloadRecording` resolves. Video frames of a download carry no timing. The
-callback runs synchronously in the P2P receive path and carries no
-identifiers. Slow work in it delays that frame and every later P2P message of
-the session, and counts against the transfer's 40 seconds, so keep it short or
-queue the work. Errors it throws are ignored and cannot change the transfer. When
-a download ends incomplete, bytes still buffered in the session's stream are dropped, so
-the last timings can point past the end of `audio`. No call follows the
-settlement of `completed`.
+`downloadRecording` resolves. Since 0.31.16, `downloadRecording(recordingId, { onVideoFrameTiming })`
+also passes on the camera's timing of each video frame of the download (each
+video message that starts with an Annex B start code, carrying `kind: 'video'`,
+`offset`, `bytes`, `timestampMs` and `keyFrame`), so a consumer can align audio
+and video timestamps when muxing without altering `onFrameTiming` for audio-only
+callers. Continuation chunks without a start code advance `offset` without
+emitting a second timing. Both callbacks run synchronously in the P2P receive
+path and carry no identifiers. Slow work in them delays that frame and every
+later P2P message of the session, and counts against the transfer's 40 seconds,
+so keep them short or queue the work. Errors they throw are ignored and cannot
+change the transfer. When a download ends incomplete, bytes still buffered in
+the session's stream are dropped, so the last timings can point past the end of
+`audio` or `video`. No call follows the settlement of `completed`.
 
 ### Recording operation observation, 0.30.1
 

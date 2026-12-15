@@ -35,6 +35,11 @@ class FrameTimingTap {
     if (this.backlog.length > BACKLOG_FRAMES) this.backlog.shift();
   }
 
+  advance(bytes: number): void {
+    if (bytes <= 0) return;
+    this.offset += bytes;
+  }
+
   listen(listener: FrameTimingListener): void {
     if (this.listener) throw new Error("Frame timing already has a listener");
     this.listener = listener;
@@ -75,6 +80,14 @@ export function recordFrameTiming(
   keyFrame: boolean
 ): void {
   if (stream) tap(stream).record(bytes, timestampMs, keyFrame);
+}
+
+/**
+ * Advance the recorded byte offset without emitting a new frame timing, for a
+ * continuation chunk of a split frame pushed straight to `stream`.
+ */
+export function advanceFrameTiming(stream: Readable | null | undefined, bytes: number): void {
+  if (stream) tap(stream).advance(bytes);
 }
 
 /**

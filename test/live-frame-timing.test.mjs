@@ -583,3 +583,53 @@ test('startLive without onFrameTiming leaves the streams untouched', async () =>
     await f.t.close();
   }
 });
+
+test('recording download BINARY video packets record start-code frame timings and advance offset for continuations', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const p = protocol();
+  let video, audio;
+  p.on('download started', (_channel, _metadata, v, a) => {
+    video = v;
+    audio = a;
+  });
+  const sendBinary = (commandId, data) =>
+    p.handleDataBinaryAndVideo({
+      dataType: P2PDataType.BINARY,
+      commandId,
+      channel: 0,
+      signCode: 0,
+      data,
+    });
+  try {
+    sendBinary(
+      CommandType.CMD_VIDEO_FRAME,
+      videoFrame(slice(0x65, 40), { key: true, timestamp: 1000, seq: 1 }),
+    );
+    sendBinary(
+      CommandType.CMD_VIDEO_FRAME,
+      videoFrame(Buffer.alloc(15, 0xaa), { key: false, timestamp: 1000, seq: 2 }),
+    );
+    sendBinary(
+      CommandType.CMD_VIDEO_FRAME,
+      videoFrame(slice(0x41, 20), { key: false, timestamp: 1067, seq: 3 }),
+    );
+    sendBinary(CommandType.CMD_AUDIO_FRAME, audioFrame(2250));
+    assert.ok(video && audio, 'download started after first video and audio');
+    const videoTimings = [];
+    const audioTimings = [];
+    listenFrameTiming(video, (timing) => videoTimings.push(timing));
+    listenFrameTiming(audio, (timing) => audioTimings.push(timing));
+    sendBinary(
+      CommandType.CMD_VIDEO_FRAME,
+      videoFrame(slice(0x41, 18), { key: false, timestamp: 1134, seq: 4 }),
+    );
+    assert.deepEqual(videoTimings, [
+      { offset: 0, bytes: 40, timestampMs: 1000, keyFrame: true },
+      { offset: 55, bytes: 20, timestampMs: 1067, keyFrame: false },
+      { offset: 75, bytes: 18, timestampMs: 1134, keyFrame: false },
+    ]);
+    assert.deepEqual(audioTimings, [{ offset: 0, bytes: 9, timestampMs: 2250, keyFrame: false }]);
+  } finally {
+    p.close();
+  }
+});
