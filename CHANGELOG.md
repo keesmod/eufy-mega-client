@@ -2,7 +2,7 @@
 
 ## 0.31.16 - Unreleased
 
-- `downloadRecording` now accepts an optional `onVideoFrameTiming` callback with each recording video frame's camera timestamp and offset, so consumers can align recording audio and video when muxing, software-verified.
+- `downloadRecording` now accepts an optional `onVideoFrameTiming` callback with each recording video frame's camera timestamp and offset, so consumers can align recording audio and video when muxing ([#391](https://github.com/keesmod/eufy-mega-client/pull/391)), software-verified.
 
 Upgrade: no changes needed, existing `onFrameTiming` stays audio-only. Rollback: 0.31.15.
 
