@@ -933,11 +933,12 @@ export class RecordingAccess {
     settings: RecordingOperationOptions,
     observation: Observation,
   ): Promise<{ deleted: number }> {
-    if (!Array.isArray(ids) || ids.length < 1 || ids.length > DELETE_LIMIT)
+    // The length is read once. A copy by index ignores a custom iterator and
+    // turns the holes of a sparse array into undefined, which fails the string check.
+    const count = Array.isArray(ids) ? ids.length : 0;
+    if (!Number.isSafeInteger(count) || count < 1 || count > DELETE_LIMIT)
       throw new EufyError('invalid_recording_selection');
-    // A copy by index ignores a custom iterator and turns the holes of a sparse
-    // array into undefined, which fails the string check.
-    const list: unknown[] = Array.from({ length: ids.length }, (_, i) => ids[i]);
+    const list: unknown[] = Array.from({ length: count }, (_, i) => ids[i]);
     if (list.some((id) => typeof id !== 'string') || new Set(list).size !== list.length)
       throw new EufyError('invalid_recording_selection');
     const refs = (list as string[]).map((id) => this.reference(id));

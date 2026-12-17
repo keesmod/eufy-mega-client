@@ -3942,6 +3942,14 @@ test('a delete refuses an invalid selection and a standalone owner before any co
     assert.equal(r.sent.length, 1);
     assert.equal(deletes().length, 0);
     assert.equal(r.closes(), 0);
+    // The length is read once: a list that later claims three IDs deletes the one it was checked with.
+    let reads = 0;
+    const growing = new Proxy([id, second, third], {
+      get: (target, key) => (key === 'length' ? (++reads === 1 ? 1 : 3) : target[key]),
+    });
+    assert.deepEqual(await r.transport.recordings.delete(growing), { deleted: 1 });
+    assert.equal(reads, 1);
+    assert.equal(deletes()[0].json.payload.payload.length, 1);
   } finally {
     await r.done();
   }
