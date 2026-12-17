@@ -3764,6 +3764,12 @@ test('a delete reads every day of its IDs before any delete command, and a chang
     else if (entry.json.payload.cmd === CommandType.CMD_DATABASE_DELETE) r.reply(deleteAnswer());
   });
   const kinds = () => r.sent.map((e) => e.json.payload.cmd);
+  // The start dates of the day queries sent since `from`.
+  const dates = (from) =>
+    r.sent
+      .slice(from)
+      .filter((e) => e.json.payload.cmd === CommandType.CMD_DATABASE_QUERY_BY_DATE)
+      .map((e) => e.json.payload.payload.start_date);
   try {
     const first = (await r.transport.recordings.list(r.owner, DAY)).recordings;
     const second = (await r.transport.recordings.list(r.owner, DAY2)).recordings;
@@ -3777,6 +3783,7 @@ test('a delete reads every day of its IDs before any delete command, and a chang
       remoteCode: undefined,
     });
     assert.deepEqual(kinds().slice(sent), [10006, 10006]);
+    assert.deepEqual(dates(sent), ['20261015', '20261016']);
     assert.equal(r.transport.recordings.references.has(one.id), true);
     assert.equal(r.transport.recordings.references.has(second[0].id), false);
     assert.equal(r.closes(), 0);
@@ -3785,6 +3792,7 @@ test('a delete reads every day of its IDs before any delete command, and a chang
     sent = r.sent.length;
     assert.deepEqual(await r.transport.recordings.delete([one.id, again.id]), { deleted: 2 });
     assert.deepEqual(kinds().slice(sent), [10006, 10006, 10001]);
+    assert.deepEqual(dates(sent), ['20261015', '20261016']);
     assert.deepEqual(
       r.sent.at(-1).json.payload.payload.map((row) => row.id),
       [1, 3],
@@ -3880,7 +3888,17 @@ test('a delete refuses an invalid selection and a standalone owner before any co
     const tooMany = Array.from({ length: 101 }, (_, i) => `${id}-${i}`);
     const sparse = [id];
     sparse.length = 2;
-    for (const ids of [[], [id, id], [id, 7], 'id', tooMany, sparse]) {
+    // Refused by its length before any copy.
+    const huge = [];
+    huge.length = 2 ** 32 - 1;
+    // A copy by index ignores an iterator that yields other IDs than the array holds.
+    const iterated = [id];
+    iterated[Symbol.iterator] = function* () {
+      yield* [id, second, third];
+    };
+    const empty = [id];
+    empty[Symbol.iterator] = function* () {};
+    for (const ids of [[], [id, id], [id, 7], 'id', tooMany, sparse, huge]) {
       observations.length = 0;
       assert.deepEqual(
         await settled(
@@ -3894,6 +3912,13 @@ test('a delete refuses an invalid selection and a standalone owner before any co
       code: 'recording_expired',
       remoteCode: undefined,
     });
+    // Both read their one element: the copy reaches the unknown-ID check with it.
+    iterated[0] = empty[0] = 'unknown';
+    for (const ids of [iterated, empty])
+      assert.deepEqual(await settled(r.transport.recordings.delete(ids)), {
+        code: 'recording_expired',
+        remoteCode: undefined,
+      });
     const { references } = r.transport.recordings;
     // IDs of two owners.
     references.get(second).stationId = 'OTHER-OWNER';

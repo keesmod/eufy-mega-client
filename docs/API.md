@@ -603,14 +603,15 @@ session below can still send it again, as for a
 [preset move](#preset-moves-0303): until the HomeBase acknowledges it, and after
 a 503 answer, until a result arrives, 10 re-sends are spent or the client's
 15-second wait closes the session. A repeat carries the same record IDs. The
-first database delete answer after a command confirms it. The client does not
-wait for the command's own result, because the result and the answer arrive as
-separate messages in no fixed order and their order for a delete is not yet
-seen on hardware. The page's `ackCode` records that result when it comes first.
-So a late repeated answer to one command could confirm the next, and `deleted`
-would then count a command whose own answer never arrived. A confirmed delete
-keeps the session open, so the vendored session can still repeat a command
-that the HomeBase did not acknowledge.
+first database delete answer after a command is taken as its answer. The client
+does not wait for the command's own result, because the result and the answer
+arrive as separate messages in no fixed order and their order for a delete is
+not yet seen on hardware. The page's `ackCode` records that result when it
+arrives before the delete ends, for the last command only before its answer.
+So a late repeated answer to one command could be taken as the answer to the
+next, and `deleted` would then count a command whose own answer never arrived.
+A confirmed delete keeps the session open, so the vendored session can still
+repeat a command that the HomeBase did not acknowledge.
 
 A delete is a recording operation like the others: it fails with
 `station_busy` while another one or a live stream runs on the owner. A failure
@@ -734,13 +735,13 @@ attaches no listener.
 | `rowClasses`          | A list, probe or, since 0.31.17, the day read of a delete: counts over the rows of the latest answered page, once an answer with a row array arrived. Otherwise `null`                                                                                                                                                               |
 | `transfer`            | Since 0.31.12. A download that reached the `transfer` stage: what it saw of its transfer, see below. Otherwise `null`                                                                                                                                                                                                                |
 
-| Stage       | Meaning                                                                                                                                                                                                                                                                  |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `admission` | Input, recording reference and busy checks before any connection. `station_busy`, invalid input, an expired ID (a delete's changed row ends at `validate`) and, on a standalone owner, `recording_cipher_unavailable` and `standalone_recordings_unverified` end here    |
-| `connect`   | The owner's connection was requested. `connection_busy` and a failed connection end here                                                                                                                                                                                 |
-| `query`     | The query or image request was sent on the owner's session and no answer arrived. `device_request_failed` ends here without a page when the request could not be sent, and so does a delete's `operation_outside_hardware_scope` on a station without the delete command |
-| `validate`  | An answer arrived and was checked. `history_rejected`, `calendar_rejected`, `recording_delete_failed`, a delete's `recording_expired` for a changed row, the completeness codes and `invalid_recording` end here                                                         |
-| `transfer`  | A download was started on the owner's session                                                                                                                                                                                                                            |
+| Stage       | Meaning                                                                                                                                                                                                                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admission` | Input, recording reference and busy checks before any connection. `station_busy`, invalid input, an expired ID (a delete's changed row ends at `validate`) and, on a standalone owner, `recording_cipher_unavailable` and `standalone_recordings_unverified` end here                    |
+| `connect`   | The owner's connection was requested. `connection_busy` and a failed connection end here                                                                                                                                                                                                 |
+| `query`     | The query, image request or delete command was sent on the owner's session and no answer arrived. `device_request_failed` ends here without a page when the request could not be sent, and so does a delete's `operation_outside_hardware_scope` on a station without the delete command |
+| `validate`  | An answer arrived and was checked. `history_rejected`, `calendar_rejected`, `recording_delete_failed`, a delete's `recording_expired` for a changed row, the completeness codes and a list's `invalid_recording` end here                                                                |
+| `transfer`  | A download was started on the owner's session                                                                                                                                                                                                                                            |
 
 Each entry of `pages`:
 
