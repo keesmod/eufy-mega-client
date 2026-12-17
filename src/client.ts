@@ -382,6 +382,21 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     return (await this.deviceTransport()).recordings.download(id, options);
   }
   /**
+   * ha-eufy-cam#499: deletes 1 to 100 listed recordings of one HomeBase from its
+   * storage and resolves with the number of records deleted, once the HomeBase
+   * confirmed each of its delete commands. It reads the days again first and
+   * refuses a row that changed since its list. The client sends each command
+   * once, the vendored session can still repeat it. A failure can leave some of
+   * the recordings deleted, so list the day again. See docs/API.md, deleting
+   * recordings. Since 0.31.17.
+   */
+  async deleteRecordings(
+    ids: string[],
+    options?: AbortSignal | RecordingOperationOptions,
+  ): Promise<{ deleted: number }> {
+    return (await this.deviceTransport()).recordings.delete(ids, options);
+  }
+  /**
    * ha-eufy-cam#178, diagnostic only: sends one read-only 10017 request for the
    * newest page of today's records to an experimental standalone camera and
    * resolves with what it saw, for every outcome after admission. Any other ID

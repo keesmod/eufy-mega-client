@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.17 - Unreleased
+
+- New `deleteRecordings` deletes up to 100 listed recordings of one HomeBase from its storage ([ha-eufy-cam#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), experimental, not yet confirmed on hardware.
+
+Upgrade: no changes needed. Rollback: 0.31.16.
+
 ## 0.31.16 - 2026-12-15
 
 - `downloadRecording` now accepts an optional `onVideoFrameTiming` callback with each recording video frame's camera timestamp and offset, so consumers can align recording audio and video when muxing ([#391](https://github.com/keesmod/eufy-mega-client/pull/391)), confirmed on the bench.

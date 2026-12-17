@@ -508,8 +508,11 @@ session. An old stream handle cannot stop a newer stream.
 - `recordingThumbnail(recordingId, signal?)` returns the referenced JPEG.
 - `downloadRecording(recordingId, signal?)` returns a `RecordingDownload` with
   metadata, raw video/audio streams, `completed` and `cancel()`.
+- `deleteRecordings(recordingIds, signal?)` deletes listed recordings of one
+  HomeBase from its storage, since 0.31.17, see
+  [deleting recordings](#deleting-recordings-03117).
 
-Each of the four also accepts `{ signal?, onObservation?, onProgress?, onLookup? }`
+Each of the five also accepts `{ signal?, onObservation?, onProgress?, onLookup? }`
 in place of the signal, to [observe the operation](#recording-operation-observation-0301)
 and its connection. `downloadRecording` also accepts `onFrameTiming` and
 `onVideoFrameTiming`, see
@@ -552,6 +555,70 @@ A recording operation that fails or is cancelled after it reached the owner's
 connection closes the owner's session, as before. So does a download whose
 transfer ends incomplete. On a HomeBase that session is shared by all its
 cameras, and the next operation connects again.
+
+### Deleting recordings, 0.31.17
+
+`deleteRecordings(recordingIds, options?)` deletes 1 to 100 recordings from the
+storage of their HomeBase and resolves with `{ deleted }`, the number of records
+deleted ([ha-eufy-cam#499](https://github.com/keesmod/ha-eufy-cam/issues/499)).
+Every ID must come from `listRecordings` of the same owner and be unexpired.
+Before any connection, an expired or unknown ID fails with `recording_expired`.
+A value that is no array, an empty, longer, repeated or sparse list, an entry
+that is not a string and IDs of more than one owner fail with
+`invalid_recording_selection`. An experimental
+standalone owner fails with `operation_outside_hardware_scope`, a camera the
+client no longer admits with its admission code, such as `unknown_camera`, and a
+row whose record ID is no safe integer with `invalid_recording`.
+
+After the connection, an owner whose vendored station has no delete command
+fails with `operation_outside_hardware_scope` before any command. The delete
+then reads each day of the IDs again, with the same 10006 and, on a capped
+HomeBase 3, 10011 pages as a list. A record ID names a row only while that row
+exists, and a HomeBase may give a freed ID to a new recording. When a listed row
+is gone, or its camera, owner, start, end or storage path changed, the delete
+fails with `recording_expired` before any delete command and drops the IDs of
+those rows. Each day costs its own query, so IDs of many days can reach the
+operation bound. All days are read before the first delete command, so the last
+command can follow its day's read by up to that bound.
+
+The HomeBase then receives the record IDs in database delete commands 10001 of
+at most 20 records each, one after the other. Two IDs of the same row, from two
+lists, send that record once. A command counts as confirmed only when its
+answer has result 0 and names no failed record. An answer without data names
+none. A non-zero result, failed records or failed records that cannot be read
+end the delete with `recording_delete_failed`, with the result as `remoteCode`.
+A command without an answer within 15 seconds ends it with
+`device_request_timeout`, a cancel with `cancelled` and a closed session with
+`device_disconnected`.
+
+After each sent command, confirmed or not, the client drops the IDs of its
+records, also those of other lists. A later thumbnail, download or delete of
+them fails with `recording_expired`. A command the client never tried to send
+keeps its IDs. A failure can therefore leave the records of earlier commands
+deleted, and perhaps those of the last one, and the error does not say how
+many. List the day again to see what remains.
+
+The client sends each delete command once and never replays it. The vendored
+session below can still send it again, as for a
+[preset move](#preset-moves-0303): until the HomeBase acknowledges it, and after
+a 503 answer, until a result arrives, 10 re-sends are spent or the client's
+15-second wait closes the session. A repeat carries the same record IDs. The
+first database delete answer after a command is taken as its answer. The client
+does not wait for the command's own result, because the result and the answer
+arrive as separate messages in no fixed order and their order for a delete is
+not yet seen on hardware. The page's `ackCode` records that result when it
+arrives before the delete ends, for the last command only before its answer.
+So a late repeated answer to one command could be taken as the answer to the
+next, and `deleted` would then count a command whose own answer never arrived.
+A confirmed delete keeps the session open, so the vendored session can still
+repeat a command that the HomeBase did not acknowledge.
+
+A delete is a recording operation like the others: it fails with
+`station_busy` while another one or a live stream runs on the owner. A failure
+after the connection closes the owner's session, except `recording_expired`
+from the day read, which keeps it open. The 60-second operation bound covers
+the connection, the day reads and all delete commands. Deleting is experimental and not yet
+confirmed on hardware.
 
 ### HomeBase 3 history pages, 0.31.10
 
@@ -632,8 +699,9 @@ settlement of `completed`.
 
 ### Recording operation observation, 0.30.1
 
-`listRecordings`, `recordingCalendar`, `recordingThumbnail` and
-`downloadRecording` accept `RecordingOperationOptions` in place of the signal:
+`listRecordings`, `recordingCalendar`, `recordingThumbnail`,
+`downloadRecording` and `deleteRecordings` accept `RecordingOperationOptions`
+in place of the signal:
 `{ signal?, onObservation?, onProgress?, onLookup? }`. A plain signal works as
 before. When the operation has to connect the owner, `onProgress` and `onLookup`
 are passed to that connection and report its
@@ -650,42 +718,42 @@ download reports the start of its transfer when the `RecordingDownload` is
 returned, not its `completed` result. Without `onObservation` the operation
 attaches no listener.
 
-| Field                 | Meaning                                                                                                                                                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `operation`           | `list`, `calendar`, `thumbnail`, `download` or `probe`, the [standalone recording probe](#standalone-recording-probe-0301)                                                                                                                  |
-| `owner`               | `standalone` for an [experimental standalone](#experimental-standalone-cameras) owner, whose recordings capability is unavailable, see below. Else `station`. Also `station` for an unknown or expired recording ID, whose owner is unknown |
-| `sessionOpen`         | Whether the owner's session was connected when the operation started. `false` for an unknown or expired recording ID                                                                                                                        |
-| `stage`               | The last stage reached, see below                                                                                                                                                                                                           |
-| `code`                | The `EufyError` code on failure, `unexpected_error` for any other error, `null` on success                                                                                                                                                  |
-| `remoteCode`          | The error's numeric `remoteCode`, such as the database result of `history_rejected`, else `null`                                                                                                                                            |
-| `elapsedMs`           | Milliseconds since the operation started                                                                                                                                                                                                    |
-| `pages`               | A list: one entry per query page sent, at most 4, the first two and the last two when more were sent. A calendar: one entry with `limit: 0`. A probe: one entry with `limit: 20`. A thumbnail or download: empty                            |
-| `historyPages`        | Since 0.31.10. The 10011 pages a list sent after a capped 10006 answer of a HomeBase 3, see [HomeBase 3 history pages](#homebase-3-history-pages-03110), 0 to 200. 0 when that did not happen and for every other operation                 |
-| `unhandledReplies`    | Database replies the owner's session could not dispatch during the operation, 0 to 99. A probe does not count those with inner command 10013                                                                                                |
-| `unhandledReason`     | Of the latest such reply: `unknown_cmd` when it has no inner command the session handles, `parse_error` when the session could not parse it. `null` without one                                                                             |
-| `unhandledResultCode` | The database result code (mIntRet) of the latest such reply, `null` when it has none                                                                                                                                                        |
-| `rowClasses`          | A list or probe: counts over the rows of the latest answered page, once an answer with a row array arrived. Otherwise `null`                                                                                                                |
-| `transfer`            | Since 0.31.12. A download that reached the `transfer` stage: what it saw of its transfer, see below. Otherwise `null`                                                                                                                       |
+| Field                 | Meaning                                                                                                                                                                                                                                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `operation`           | `list`, `calendar`, `thumbnail`, `download`, `probe`, the [standalone recording probe](#standalone-recording-probe-0301), or since 0.31.17 `delete`                                                                                                                                                                                  |
+| `owner`               | `standalone` for an [experimental standalone](#experimental-standalone-cameras) owner, whose recordings capability is unavailable, see below. Else `station`. Also `station` for an unknown or expired recording ID, whose owner is unknown                                                                                          |
+| `sessionOpen`         | Whether the owner's session was connected when the operation started. `false` for an unknown or expired recording ID                                                                                                                                                                                                                 |
+| `stage`               | The last stage reached, see below                                                                                                                                                                                                                                                                                                    |
+| `code`                | The `EufyError` code on failure, `unexpected_error` for any other error, `null` on success                                                                                                                                                                                                                                           |
+| `remoteCode`          | The error's numeric `remoteCode`, such as the database result of `history_rejected`, else `null`                                                                                                                                                                                                                                     |
+| `elapsedMs`           | Milliseconds since the operation started                                                                                                                                                                                                                                                                                             |
+| `pages`               | A list: one entry per query page sent, at most 4, the first two and the last two when more were sent. A calendar: one entry with `limit: 0`. A probe: one entry with `limit: 20`. A delete: one entry per page of the days it read again, then one per delete command, with the same bound as a list. A thumbnail or download: empty |
+| `historyPages`        | Since 0.31.10. The 10011 pages a list, or since 0.31.17 the day read of a delete, sent after a capped 10006 answer of a HomeBase 3, see [HomeBase 3 history pages](#homebase-3-history-pages-03110), 0 to 200. 0 when that did not happen and for every other operation                                                              |
+| `unhandledReplies`    | Database replies the owner's session could not dispatch during the operation, 0 to 99. A probe does not count those with inner command 10013                                                                                                                                                                                         |
+| `unhandledReason`     | Of the latest such reply: `unknown_cmd` when it has no inner command the session handles, `parse_error` when the session could not parse it. `null` without one                                                                                                                                                                      |
+| `unhandledResultCode` | The database result code (mIntRet) of the latest such reply, `null` when it has none                                                                                                                                                                                                                                                 |
+| `rowClasses`          | A list, probe or, since 0.31.17, the day read of a delete: counts over the rows of the latest answered page, once an answer with a row array arrived. Otherwise `null`                                                                                                                                                               |
+| `transfer`            | Since 0.31.12. A download that reached the `transfer` stage: what it saw of its transfer, see below. Otherwise `null`                                                                                                                                                                                                                |
 
-| Stage       | Meaning                                                                                                                                                                                                                   |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `admission` | Input, recording reference and busy checks before any connection. `station_busy`, invalid input, an expired ID and, on a standalone owner, `recording_cipher_unavailable` and `standalone_recordings_unverified` end here |
-| `connect`   | The owner's connection was requested. `connection_busy` and a failed connection end here                                                                                                                                  |
-| `query`     | The query or image request was sent on the owner's session and no answer arrived. `device_request_failed` ends here without a page when the request could not be sent                                                     |
-| `validate`  | An answer arrived and was checked. `history_rejected`, `calendar_rejected`, the completeness codes and `invalid_recording` end here                                                                                       |
-| `transfer`  | A download was started on the owner's session                                                                                                                                                                             |
+| Stage       | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admission` | Input, recording reference and busy checks before any connection. `station_busy`, invalid input, an expired ID and, on a standalone owner, `recording_cipher_unavailable` and `standalone_recordings_unverified` end here. A delete also ends here with `invalid_recording`, the admission code of a camera, such as `unknown_camera`, and `operation_outside_hardware_scope` on a standalone owner. A delete's `recording_expired` for a changed or gone row ends at `validate` |
+| `connect`   | The owner's connection was requested. `connection_busy` and a failed connection end here                                                                                                                                                                                                                                                                                                                                                                                         |
+| `query`     | The query, image request or delete command was sent on the owner's session and no answer arrived. `device_request_failed` ends here without a page when the request could not be sent, and so does a delete's `operation_outside_hardware_scope` on a station without the delete command                                                                                                                                                                                         |
+| `validate`  | An answer arrived and was checked. `history_rejected`, `calendar_rejected`, `recording_delete_failed`, a delete's `recording_expired` for a changed or gone row, the completeness codes and a list's `invalid_recording` end here                                                                                                                                                                                                                                                |
+| `transfer`  | A download was started on the owner's session                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 Each entry of `pages`:
 
 | Field        | Meaning                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `command`    | Since 0.31.10. The page's inner database command: 10006 for a list, or 10011 for a list page of the HomeBase 3 history pages, 10008 for a calendar and 10017 for a probe                                                                                                                                                                                                                   |
-| `limit`      | Rows requested: 100, 500, 2000 or 10000 for a 10006 list page, 50 for a 10011 list page, 0 for a calendar and 20 for a probe                                                                                                                                                                                                                                                               |
+| `command`    | Since 0.31.10. The page's inner database command: 10006 for a list, or 10011 for a list page of the HomeBase 3 history pages, 10008 for a calendar, 10017 for a probe and 10001 for a delete command                                                                                                                                                                                       |
+| `limit`      | Rows requested: 100, 500, 2000 or 10000 for a 10006 list page, 50 for a 10011 list page, 0 for a calendar, 20 for a probe and the records of a delete command, 1 to 20                                                                                                                                                                                                                     |
 | `elapsedMs`  | From sending the page until its answer, or until the operation ended without one                                                                                                                                                                                                                                                                                                           |
 | `answered`   | Whether the answer for this page arrived                                                                                                                                                                                                                                                                                                                                                   |
 | `ackCode`    | The return code of the command result for this query, matched by the query's command name and in send order. A 10006 result never counts for a 10011 page, nor the other way round. Results of commands that were still pending when the operation began are not counted. A result that arrives after the operation ended is not counted. A probe ends with its answer. `null` without one |
 | `resultCode` | The answer's database result code (mIntRet). `null` without an answer                                                                                                                                                                                                                                                                                                                      |
-| `rows`       | Rows in the answer, 0 to 10000. `null` without an answer                                                                                                                                                                                                                                                                                                                                   |
+| `rows`       | Rows in the answer, 0 to 10000. For a delete command the failed records its answer named. `null` without an answer, or for a delete answer whose failed records cannot be read                                                                                                                                                                                                             |
 
 `rowClasses` counts the rows the way the list checks them. `own`,
 `otherDevice` and `stationMismatch` divide the rows. The other three count

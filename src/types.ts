@@ -742,8 +742,12 @@ export interface Recording {
    */
   ring: boolean;
 }
-/** `probe` is the standalone recording probe, see EufyMegaClient.probeStandaloneRecordings. */
-export type RecordingOperation = 'list' | 'calendar' | 'thumbnail' | 'download' | 'probe';
+/**
+ * `probe` is the standalone recording probe, see EufyMegaClient.probeStandaloneRecordings.
+ * `delete` is EufyMegaClient.deleteRecordings, since 0.31.17.
+ */
+export type RecordingOperation =
+  'list' | 'calendar' | 'thumbnail' | 'download' | 'probe' | 'delete';
 /**
  * `admission`: input, reference and busy checks before any connection.
  * `connect`: the owner's connection was requested. `query`: the request was
@@ -756,12 +760,14 @@ export interface RecordingQueryPage {
   /**
    * The inner database command of the page: 10006 for a list, and since 0.31.10
    * also 10011 for a list page of the HomeBase 3 history fallback, 10008 for a
-   * calendar and 10017 for a probe. Since 0.31.10.
+   * calendar and 10017 for a probe. Since 0.31.17 also 10001 for a delete
+   * command. Since 0.31.10.
    */
   command: number;
   /**
    * Rows requested: 100, 500, 2000 or 10000 for a 10006 list page, 50 for a 10011
-   * list page, 0 for a calendar, 20 for a probe.
+   * list page, 0 for a calendar, 20 for a probe. For a delete command the
+   * records it carried, 1 to 20.
    */
   limit: number;
   /** Milliseconds from sending this page until its answer, or until the operation ended without one, 0 to 3600000. */
@@ -776,7 +782,11 @@ export interface RecordingQueryPage {
   ackCode: number | null;
   /** The answer's database result code (mIntRet), clamped to -999999..999999. `null` without one. */
   resultCode: number | null;
-  /** Rows in the answer, 0 to 10000. `null` without an answer. */
+  /**
+   * Rows in the answer, 0 to 10000. For a delete command the failed records its
+   * answer named. `null` without an answer, or for a delete answer whose failed
+   * records cannot be read.
+   */
   rows: number | null;
 }
 /**
@@ -897,13 +907,14 @@ export interface RecordingObservation {
   /**
    * A list: one entry per page sent, at most 4. When more were sent, the first two
    * and the last two. A calendar: one entry with limit 0. A probe: one entry with
-   * limit 20. Otherwise empty.
+   * limit 20. A delete: one entry per page of the days it read again, then one
+   * per delete command, with the same bound as a list. Otherwise empty.
    */
   pages: RecordingQueryPage[];
   /**
-   * 10011 history pages a list sent after its 10006 answer of a HomeBase 3 stayed
-   * capped, 0 to 200. 0 when that fallback did not run and for every other
-   * operation. Since 0.31.10.
+   * 10011 history pages a list, or since 0.31.17 the day read of a delete, sent
+   * after its 10006 answer of a HomeBase 3 stayed capped, 0 to 200. 0 when that
+   * fallback did not run and for every other operation. Since 0.31.10.
    */
   historyPages: number;
   /**
@@ -916,7 +927,10 @@ export interface RecordingObservation {
   unhandledReason: 'unknown_cmd' | 'parse_error' | null;
   /** The numeric mIntRet of the latest of those, clamped to -999999..999999, else `null`. */
   unhandledResultCode: number | null;
-  /** A list or probe, once an answer with a row array arrived. Otherwise `null`. */
+  /**
+   * A list, probe or, since 0.31.17, the day read of a delete, once an answer
+   * with a row array arrived. Otherwise `null`.
+   */
   rowClasses: RecordingRowClasses | null;
   /** A download that reached the `transfer` stage, otherwise `null`. Since 0.31.12. */
   transfer: RecordingTransferObservation | null;

@@ -66,6 +66,16 @@ const localTime = (date: Date): string => {
   const p = (v: number) => String(v).padStart(2, '0');
   return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}T${p(date.getHours())}:${p(date.getMinutes())}:${p(date.getSeconds())}`;
 };
+const sameTime = (a: unknown, b: unknown): boolean =>
+  a instanceof Date && b instanceof Date && a.valueOf() === b.valueOf();
+/** ha-eufy-cam#499: whether a row read again is still the listed recording. */
+const sameRow = (row: DatabaseQueryByDate | undefined, listed: DatabaseQueryByDate): boolean =>
+  row !== undefined &&
+  row.device_sn === listed.device_sn &&
+  row.station_sn === listed.station_sn &&
+  row.storage_path === listed.storage_path &&
+  sameTime(row.start_time, listed.start_time) &&
+  sameTime(row.end_time, listed.end_time);
 export function calendarDate(day: string): Date {
   const date = new Date(`${day}T12:00:00`);
   if (
@@ -155,6 +165,14 @@ export async function pagedHistory(
   }
   throw new EufyError('history_completeness_unconfirmed');
 }
+
+/**
+ * ha-eufy-cam#499: the most recordings one delete takes, and the most record IDs
+ * one HomeBase delete command carries. A delete of more sends one command after
+ * the other, each after the answer to the one before.
+ */
+export const DELETE_LIMIT = 100;
+export const DELETE_BATCH = 20;
 
 /** Whether a capped day of this owner is read again with 10011, see pagedHistory. */
 const historyOwner = (station: Station): boolean => {
@@ -647,6 +665,48 @@ export class RecordingAccess {
       abort,
     );
   }
+  /** Every row of one local day of the owner, from complete 10006 pages or, on a capped HomeBase 3, 10011 pages. */
+  private async dayRows(
+    station: Station,
+    stationId: string,
+    day: string,
+    abort: AbortSignal,
+    observation: Observation,
+  ): Promise<DatabaseQueryByDate[]> {
+    const start = calendarDate(day),
+      end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    const classify = (rows: unknown) =>
+      observation.classify(
+        rows,
+        (id) => this.connection.knownCamera(id, stationId),
+        stationId,
+        day,
+      );
+    let capped: DatabaseQueryByDate[] = [];
+    let cappedLimit = 0;
+    try {
+      return await completeHistory(async (limit) => {
+        cappedLimit = limit;
+        return (capped = await this.page(station, start, end, limit, abort, observation, classify));
+      });
+    } catch (error) {
+      // ha-eufy-cam#380: a HomeBase 3 caps one 10006 answer at 100 rows on some
+      // firmware, so a larger count returns the same rows, fewer than it asked
+      // for. Only that outcome reads the same day again with 10011. A day that
+      // fills every count still fails at the 10,000-row bound.
+      if (
+        !(error instanceof EufyError && error.code === 'history_completeness_unconfirmed') ||
+        capped.length >= cappedLimit ||
+        !historyOwner(station)
+      )
+        throw error;
+      return pagedHistory(
+        (startId) => this.historyPage(station, start, end, startId, abort, observation, classify),
+        capped,
+      );
+    }
+  }
   async list(
     stationId: string,
     day: string,
@@ -670,51 +730,11 @@ export class RecordingAccess {
     settings: RecordingOperationOptions,
     observation: Observation,
   ): Promise<{ recordings: Recording[]; complete: true; returned: number }> {
-    const start = calendarDate(day),
-      end = new Date(start);
-    end.setDate(end.getDate() + 1);
+    calendarDate(day);
     if (cameraIds?.some((id) => !this.connection.knownCamera(id, stationId)))
       throw new EufyError('invalid_camera_filter');
-    const classify = (rows: unknown) =>
-      observation.classify(
-        rows,
-        (id) => this.connection.knownCamera(id, stationId),
-        stationId,
-        day,
-      );
     return this.run(stationId, settings, observation, async (station, abort) => {
-      let capped: DatabaseQueryByDate[] = [];
-      let cappedLimit = 0;
-      let rows: DatabaseQueryByDate[];
-      try {
-        rows = await completeHistory(async (limit) => {
-          cappedLimit = limit;
-          return (capped = await this.page(
-            station,
-            start,
-            end,
-            limit,
-            abort,
-            observation,
-            classify,
-          ));
-        });
-      } catch (error) {
-        // ha-eufy-cam#380: a HomeBase 3 caps one 10006 answer at 100 rows on some
-        // firmware, so a larger count returns the same rows, fewer than it asked
-        // for. Only that outcome reads the same day again with 10011. A day that
-        // fills every count still fails at the 10,000-row bound.
-        if (
-          !(error instanceof EufyError && error.code === 'history_completeness_unconfirmed') ||
-          capped.length >= cappedLimit ||
-          !historyOwner(station)
-        )
-          throw error;
-        rows = await pagedHistory(
-          (startId) => this.historyPage(station, start, end, startId, abort, observation, classify),
-          capped,
-        );
-      }
+      const rows = await this.dayRows(station, stationId, day, abort, observation);
       const recordings: Recording[] = [];
       const references = new Map<string, Reference>();
       for (const row of rows) {
@@ -884,6 +904,130 @@ export class RecordingAccess {
     const ref = this.references.get(id);
     if (!ref || ref.expires <= Date.now()) throw new EufyError('recording_expired');
     return ref;
+  }
+  /**
+   * ha-eufy-cam#499: deletes recordings of one HomeBase owner from its storage.
+   * Every ID must come from a list of that owner and be unexpired. The days of
+   * the IDs are read again first, and a row that changed or went fails the
+   * delete before any delete command. The HomeBase then receives the record IDs
+   * in commands of at most DELETE_BATCH, one after the other. A command counts
+   * as confirmed only when its answer has result 0 and names no failed record.
+   * The IDs of every sent command's records, also those of other lists, are
+   * dropped after it, confirmed or not. The client sends each command once.
+   * The vendored session can still send it again (docs/API.md).
+   */
+  async delete(
+    ids: string[],
+    options?: AbortSignal | RecordingOperationOptions,
+  ): Promise<{ deleted: number }> {
+    const settings = operationOptions(options);
+    const observation = new Observation('delete', settings.onObservation, [
+      CommandName.StationDatabaseQueryByDate,
+      CommandName.StationDatabaseQueryHistory,
+      CommandName.StationDatabaseDelete,
+    ]);
+    return this.observed(observation, () => this.deleteRecords(ids, settings, observation));
+  }
+  private async deleteRecords(
+    ids: string[],
+    settings: RecordingOperationOptions,
+    observation: Observation,
+  ): Promise<{ deleted: number }> {
+    // The length is read once. A copy by index ignores a custom iterator and
+    // turns the holes of a sparse array into undefined, which fails the string check.
+    const count = Array.isArray(ids) ? ids.length : 0;
+    if (!Number.isSafeInteger(count) || count < 1 || count > DELETE_LIMIT)
+      throw new EufyError('invalid_recording_selection');
+    const list: unknown[] = Array.from({ length: count }, (_, i) => ids[i]);
+    if (list.some((id) => typeof id !== 'string') || new Set(list).size !== list.length)
+      throw new EufyError('invalid_recording_selection');
+    const refs = (list as string[]).map((id) => this.reference(id));
+    const stationId = refs[0]!.stationId;
+    observation.bind(this.connection, stationId);
+    if (refs.some((ref) => ref.stationId !== stationId))
+      throw new EufyError('invalid_recording_selection');
+    if (this.connection.standalone?.(stationId))
+      throw new EufyError('operation_outside_hardware_scope');
+    for (const ref of refs) this.connection.camera(ref.row.device_sn);
+    if (refs.some((ref) => !Number.isSafeInteger(ref.row.record_id)))
+      throw new EufyError('invalid_recording');
+    // A list only returns rows whose local start falls on its day.
+    const days = new Map<string, Reference[]>();
+    for (const ref of refs) {
+      const day = localTime(ref.row.start_time).slice(0, 10);
+      days.set(day, [...(days.get(day) ?? []), ref]);
+    }
+    // Two lists give the same row two IDs. The HomeBase receives each record once.
+    const records = [...new Set(refs.map((ref) => ref.row.record_id))];
+    const result = await this.run(stationId, settings, observation, async (station, abort) => {
+      if (!station.hasCommand(CommandName.StationDatabaseDelete))
+        throw new EufyError('operation_outside_hardware_scope');
+      // A record ID names a row only while that row exists, and the HomeBase may
+      // give a freed ID to a new recording. Only rows read unchanged in this
+      // operation are deleted. Every day is read before the first delete command.
+      for (const [day, listed] of days) {
+        const rows = new Map(
+          (await this.dayRows(station, stationId, day, abort, observation)).map((row) => [
+            row.record_id,
+            row,
+          ]),
+        );
+        const stale = listed.filter((ref) => !sameRow(rows.get(ref.row.record_id), ref.row));
+        if (stale.length > 0) {
+          this.drop(
+            stationId,
+            stale.map((ref) => ref.row.record_id),
+          );
+          // Outside the session's failure path, which would close a sound session.
+          return undefined;
+        }
+      }
+      let deleted = 0;
+      for (let i = 0; i < records.length; i += DELETE_BATCH) {
+        const batch = records.slice(i, i + DELETE_BATCH);
+        let issued = false;
+        try {
+          await awaitEvent(
+            station,
+            'database delete',
+            () =>
+              observation.send(
+                CommandType.CMD_DATABASE_DELETE,
+                CommandName.StationDatabaseDelete,
+                batch.length,
+                () => {
+                  issued = true;
+                  station.databaseDelete(batch);
+                },
+              ),
+            (_s, code: unknown, failed: unknown) => {
+              observation.answer(code, failed);
+              if (code !== 0 || !Array.isArray(failed) || failed.length > 0)
+                throw new EufyError(
+                  'recording_delete_failed',
+                  typeof code === 'number' && Number.isInteger(code) ? code : undefined,
+                );
+              return true;
+            },
+            abort,
+          );
+        } finally {
+          // A confirmed record is gone and an unconfirmed one may be. Either way
+          // its IDs go, so only a new list names what remains.
+          if (issued) this.drop(stationId, batch);
+        }
+        deleted += batch.length;
+      }
+      return { deleted };
+    });
+    if (!result) throw new EufyError('recording_expired');
+    return result;
+  }
+  /** Drops every reference of the owner to these records, also those of other lists. */
+  private drop(stationId: string, records: readonly number[]): void {
+    const gone = new Set(records);
+    for (const [id, ref] of this.references)
+      if (ref.stationId === stationId && gone.has(ref.row.record_id)) this.references.delete(id);
   }
   async thumbnail(id: string, options?: AbortSignal | RecordingOperationOptions): Promise<Buffer> {
     const settings = operationOptions(options);
