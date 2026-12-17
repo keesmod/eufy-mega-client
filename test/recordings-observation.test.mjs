@@ -3898,7 +3898,9 @@ test('a delete refuses an invalid selection and a standalone owner before any co
     };
     const empty = [id];
     empty[Symbol.iterator] = function* () {};
-    for (const ids of [[], [id, id], [id, 7], 'id', tooMany, sparse, huge]) {
+    // A length that is no integer.
+    const odd = new Proxy([id], { get: (target, key) => (key === 'length' ? NaN : target[key]) });
+    for (const ids of [[], [id, id], [id, 7], 'id', tooMany, sparse, huge, odd]) {
       observations.length = 0;
       assert.deepEqual(
         await settled(
