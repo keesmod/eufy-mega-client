@@ -2537,8 +2537,9 @@ the start. The integration answered `deleted: 2`. A new list of the day held 35
 recordings, neither of the two. This confirms a command with two records of two
 cameras on this HomeBase. Commands with more than two records, the order of
 result and answer for later commands of one delete, and other HomeBase models
-are not confirmed. Whether the Eufy app no longer shows the deleted recordings
-was not checked.
+are not confirmed. Afterwards the maintainer looked for the three deleted
+recordings in the Eufy app and found none of them there. The app version was
+not recorded.
 
 [499-request]: https://github.com/keesmod/ha-eufy-cam/issues/499
 
