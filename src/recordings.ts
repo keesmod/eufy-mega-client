@@ -156,6 +156,14 @@ export async function pagedHistory(
   throw new EufyError('history_completeness_unconfirmed');
 }
 
+/**
+ * ha-eufy-cam#499: the most recordings one delete takes, and the most record IDs
+ * one HomeBase delete command carries. A delete of more sends one command after
+ * the other, each after the answer to the one before.
+ */
+export const DELETE_LIMIT = 100;
+export const DELETE_BATCH = 20;
+
 /** Whether a capped day of this owner is read again with 10011, see pagedHistory. */
 const historyOwner = (station: Station): boolean => {
   try {
@@ -884,6 +892,84 @@ export class RecordingAccess {
     const ref = this.references.get(id);
     if (!ref || ref.expires <= Date.now()) throw new EufyError('recording_expired');
     return ref;
+  }
+  /**
+   * ha-eufy-cam#499: deletes recordings of one HomeBase owner from its storage.
+   * Every ID must come from a list of that owner and be unexpired. The HomeBase
+   * receives the record IDs of those rows in commands of at most DELETE_BATCH,
+   * one after the other. A command counts as confirmed only when its answer has
+   * result 0 and names no failed record. Each confirmed record's IDs, also those
+   * of other lists, are dropped at once. Nothing is retried.
+   */
+  async delete(
+    ids: string[],
+    options?: AbortSignal | RecordingOperationOptions,
+  ): Promise<{ deleted: number }> {
+    const settings = operationOptions(options);
+    const observation = new Observation('delete', settings.onObservation, [
+      CommandName.StationDatabaseDelete,
+    ]);
+    return this.observed(observation, () => this.deleteRecords(ids, settings, observation));
+  }
+  private async deleteRecords(
+    ids: string[],
+    settings: RecordingOperationOptions,
+    observation: Observation,
+  ): Promise<{ deleted: number }> {
+    if (
+      !Array.isArray(ids) ||
+      ids.length < 1 ||
+      ids.length > DELETE_LIMIT ||
+      ids.some((id) => typeof id !== 'string') ||
+      new Set(ids).size !== ids.length
+    )
+      throw new EufyError('invalid_recording_selection');
+    const refs = ids.map((id) => this.reference(id));
+    const stationId = refs[0]!.stationId;
+    observation.bind(this.connection, stationId);
+    if (refs.some((ref) => ref.stationId !== stationId))
+      throw new EufyError('invalid_recording_selection');
+    if (this.connection.standalone?.(stationId))
+      throw new EufyError('operation_outside_hardware_scope');
+    if (refs.some((ref) => !Number.isSafeInteger(ref.row.record_id)))
+      throw new EufyError('invalid_recording');
+    // Two lists give the same row two IDs. The HomeBase receives each record once.
+    const records = [...new Set(refs.map((ref) => ref.row.record_id))];
+    return this.run(stationId, settings, observation, async (station, abort) => {
+      if (!station.hasCommand(CommandName.StationDatabaseDelete))
+        throw new EufyError('operation_outside_hardware_scope');
+      let deleted = 0;
+      for (let i = 0; i < records.length; i += DELETE_BATCH) {
+        const batch = records.slice(i, i + DELETE_BATCH);
+        await awaitEvent(
+          station,
+          'database delete',
+          () =>
+            observation.send(
+              CommandType.CMD_DATABASE_DELETE,
+              CommandName.StationDatabaseDelete,
+              batch.length,
+              () => station.databaseDelete(batch),
+            ),
+          (_s, code: unknown, failed: unknown) => {
+            observation.answer(code, failed);
+            if (code !== 0 || !Array.isArray(failed) || failed.length > 0)
+              throw new EufyError(
+                'recording_delete_failed',
+                typeof code === 'number' && Number.isInteger(code) ? code : undefined,
+              );
+            return true;
+          },
+          abort,
+        );
+        const gone = new Set(batch);
+        for (const [id, ref] of this.references)
+          if (ref.stationId === stationId && gone.has(ref.row.record_id))
+            this.references.delete(id);
+        deleted += batch.length;
+      }
+      return { deleted };
+    });
   }
   async thumbnail(id: string, options?: AbortSignal | RecordingOperationOptions): Promise<Buffer> {
     const settings = operationOptions(options);

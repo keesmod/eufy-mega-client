@@ -742,8 +742,12 @@ export interface Recording {
    */
   ring: boolean;
 }
-/** `probe` is the standalone recording probe, see EufyMegaClient.probeStandaloneRecordings. */
-export type RecordingOperation = 'list' | 'calendar' | 'thumbnail' | 'download' | 'probe';
+/**
+ * `probe` is the standalone recording probe, see EufyMegaClient.probeStandaloneRecordings.
+ * `delete` is EufyMegaClient.deleteRecordings, since 0.31.17.
+ */
+export type RecordingOperation =
+  'list' | 'calendar' | 'thumbnail' | 'download' | 'probe' | 'delete';
 /**
  * `admission`: input, reference and busy checks before any connection.
  * `connect`: the owner's connection was requested. `query`: the request was
@@ -756,12 +760,14 @@ export interface RecordingQueryPage {
   /**
    * The inner database command of the page: 10006 for a list, and since 0.31.10
    * also 10011 for a list page of the HomeBase 3 history fallback, 10008 for a
-   * calendar and 10017 for a probe. Since 0.31.10.
+   * calendar and 10017 for a probe. Since 0.31.17 also 10001 for a delete
+   * command. Since 0.31.10.
    */
   command: number;
   /**
    * Rows requested: 100, 500, 2000 or 10000 for a 10006 list page, 50 for a 10011
-   * list page, 0 for a calendar, 20 for a probe.
+   * list page, 0 for a calendar, 20 for a probe. For a delete command the
+   * records it carried, 1 to 20.
    */
   limit: number;
   /** Milliseconds from sending this page until its answer, or until the operation ended without one, 0 to 3600000. */
@@ -776,7 +782,10 @@ export interface RecordingQueryPage {
   ackCode: number | null;
   /** The answer's database result code (mIntRet), clamped to -999999..999999. `null` without one. */
   resultCode: number | null;
-  /** Rows in the answer, 0 to 10000. `null` without an answer. */
+  /**
+   * Rows in the answer, 0 to 10000. For a delete command the failed records its
+   * answer named. `null` without an answer.
+   */
   rows: number | null;
 }
 /**
@@ -897,7 +906,8 @@ export interface RecordingObservation {
   /**
    * A list: one entry per page sent, at most 4. When more were sent, the first two
    * and the last two. A calendar: one entry with limit 0. A probe: one entry with
-   * limit 20. Otherwise empty.
+   * limit 20. A delete: one entry per delete command, with the same bound as a
+   * list. Otherwise empty.
    */
   pages: RecordingQueryPage[];
   /**
