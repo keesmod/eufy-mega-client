@@ -605,9 +605,12 @@ a 503 answer, until a result arrives, 10 re-sends are spent or the client's
 15-second wait closes the session. A repeat carries the same record IDs. The
 first database delete answer after a command is taken as its answer. The client
 does not wait for the command's own result, because the result and the answer
-arrive as separate messages in no fixed order and their order for a delete is
-not yet seen on hardware. The page's `ackCode` records that result when it
-arrives before the delete ends, for the last command only before its answer.
+arrive as separate messages in no fixed order. On a HomeBase 3 with firmware
+3.8.9.4 the result of a single command came first, see the
+[model matrix](MODEL_MATRIX.md#t8030-recording-delete-2026-12-17). Other
+commands and devices are not seen yet. The page's `ackCode` records that result
+when it arrives before the delete ends, for the last command only before its
+answer.
 So a late repeated answer to one command could be taken as the answer to the
 next, and `deleted` would then count a command whose own answer never arrived.
 A confirmed delete keeps the session open, so the vendored session can still

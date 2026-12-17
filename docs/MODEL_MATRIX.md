@@ -2512,6 +2512,26 @@ feature cells are unchanged.
 
 [432-c220-push]: https://github.com/keesmod/ha-eufy-cam/issues/432#issuecomment-7659805171
 
+## T8030 recording delete, 2026-12-17
+
+On 2026-12-17 the maintainer bench ran client 0.31.17-beta.1 in bridge
+0.8.62-beta.1 with integration 0.8.71-beta.1 and HA 2026.12.2, on a HomeBase 3
+`T8030` with firmware 3.8.9.4 and a `T8160`/E5 with firmware 3.4.3.0. With the
+maintainer's approval the bridge route `POST /v1/recordings/delete` deleted the
+oldest of the day's 30 listed recordings, one of that `T8160` from 07:42:50 to
+07:43:05 local time. `deleteRecordings` read the day again, one `10006` page
+with 30 rows of the HomeBase's own, and sent one `CMD_DATABASE_DELETE` 10001
+with one record. The command result, code 0, arrived before the database delete
+answer, code 0 with no failed record, 344 ms after the start. The bridge answered
+`deleted: 1`. A new list of the day held 29 recordings, and none of that camera
+at that start time. This confirms `deleteRecordings` for one record of this
+camera on this HomeBase and firmware ([ha-eufy-cam#499][499-request]). Commands
+with more than one record, the order of result and answer for later commands,
+and other HomeBase models are not confirmed. Whether the Eufy app no longer
+shows the recording was not checked.
+
+[499-request]: https://github.com/keesmod/ha-eufy-cam/issues/499
+
 ## Integrated camera software evidence, 0.12.0
 
 [Issue #39][#39] adds [integrated camera software evidence](INTEGRATED_CAMERAS.md)
