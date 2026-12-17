@@ -2525,10 +2525,20 @@ with one record. The command result, code 0, arrived before the database delete
 answer, code 0 with no failed record, 344 ms after the start. The bridge answered
 `deleted: 1`. A new list of the day held 29 recordings, and none of that camera
 at that start time. This confirms `deleteRecordings` for one record of this
-camera on this HomeBase and firmware ([ha-eufy-cam#499][499-request]). Commands
-with more than one record, the order of result and answer for later commands,
-and other HomeBase models are not confirmed. Whether the Eufy app no longer
-shows the recording was not checked.
+camera on this HomeBase and firmware ([ha-eufy-cam#499][499-request]).
+
+At 18:28 local time the same bench deleted the day's two oldest recordings, one
+of the `T8213`/92 with firmware 0.2.1.8 and one of the `T8160`/E5, with one
+request to Home Assistant's `POST /api/eufy_viewer/events/delete`.
+`deleteRecordings` read the day again, 37 rows of the HomeBase's own, and sent
+one `CMD_DATABASE_DELETE` 10001 with both records. The command result, code 0,
+again came first, and the answer had code 0 and no failed record, 364 ms after
+the start. The integration answered `deleted: 2`. A new list of the day held 35
+recordings, neither of the two. This confirms a command with two records of two
+cameras on this HomeBase. Commands with more than two records, the order of
+result and answer for later commands of one delete, and other HomeBase models
+are not confirmed. Whether the Eufy app no longer shows the deleted recordings
+was not checked.
 
 [499-request]: https://github.com/keesmod/ha-eufy-cam/issues/499
 
