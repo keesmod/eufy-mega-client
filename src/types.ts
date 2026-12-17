@@ -906,14 +906,14 @@ export interface RecordingObservation {
   /**
    * A list: one entry per page sent, at most 4. When more were sent, the first two
    * and the last two. A calendar: one entry with limit 0. A probe: one entry with
-   * limit 20. A delete: one entry per delete command, with the same bound as a
-   * list. Otherwise empty.
+   * limit 20. A delete: one entry per page of the days it read again, then one
+   * per delete command, with the same bound as a list. Otherwise empty.
    */
   pages: RecordingQueryPage[];
   /**
-   * 10011 history pages a list sent after its 10006 answer of a HomeBase 3 stayed
-   * capped, 0 to 200. 0 when that fallback did not run and for every other
-   * operation. Since 0.31.10.
+   * 10011 history pages a list, or since 0.31.17 the day read of a delete, sent
+   * after its 10006 answer of a HomeBase 3 stayed capped, 0 to 200. 0 when that
+   * fallback did not run and for every other operation. Since 0.31.10.
    */
   historyPages: number;
   /**
@@ -926,7 +926,10 @@ export interface RecordingObservation {
   unhandledReason: 'unknown_cmd' | 'parse_error' | null;
   /** The numeric mIntRet of the latest of those, clamped to -999999..999999, else `null`. */
   unhandledResultCode: number | null;
-  /** A list or probe, once an answer with a row array arrived. Otherwise `null`. */
+  /**
+   * A list, probe or, since 0.31.17, the day read of a delete, once an answer
+   * with a row array arrived. Otherwise `null`.
+   */
   rowClasses: RecordingRowClasses | null;
   /** A download that reached the `transfer` stage, otherwise `null`. Since 0.31.12. */
   transfer: RecordingTransferObservation | null;

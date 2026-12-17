@@ -91,7 +91,11 @@ const pageLimits = (operation, command) =>
     probe: { 10017: [20] },
     calendar: { 10008: [0] },
     list: { 10006: [100, 500, 2000, 10000], 10011: [50] },
-    delete: { 10001: Array.from({ length: 20 }, (_, i) => i + 1) },
+    delete: {
+      10006: [100, 500, 2000, 10000],
+      10011: [50],
+      10001: Array.from({ length: 20 }, (_, i) => i + 1),
+    },
   })[operation]?.[command] ?? [];
 
 /** The single observation of an operation, checked for shape, bounds and privacy. */
@@ -3438,7 +3442,10 @@ const deleteAnswer = (failed = '[]', mIntRet = 0) => ({
   version: '1.1.0.1',
   msg: '',
 });
-/** A HomeBase 3 rig whose day lists `count` rows and whose delete commands `answer` decides. */
+/**
+ * A HomeBase 3 rig whose day lists `count` rows and whose delete commands
+ * `answer` decides. The day query answers with `rows` as they are at that moment.
+ */
 async function deleteRig(count, answer = (r) => r.reply(deleteAnswer())) {
   const r = await rig('station');
   const rows = Array.from({ length: count }, (_, i) => record(r.owner, r.camera, i + 1));
@@ -3458,23 +3465,29 @@ async function deleteRig(count, answer = (r) => r.reply(deleteAnswer())) {
       ).record_id,
     ]),
   );
+  const commands = (cmd) => r.sent.filter((e) => e.json.payload.cmd === cmd);
   return {
     r,
+    rows,
     recordings,
     recordOf,
-    deletes: () => r.sent.filter((e) => e.json.payload.cmd === CommandType.CMD_DATABASE_DELETE),
+    deletes: () => commands(CommandType.CMD_DATABASE_DELETE),
+    queries: () => commands(CommandType.CMD_DATABASE_QUERY_BY_DATE),
   };
 }
 
-test('a delete sends the record IDs once, confirms the answer and drops the deleted IDs', async () => {
-  const { r, recordings, recordOf, deletes } = await deleteRig(3);
+test('a delete reads the day again, sends the record IDs once, confirms the answer and drops the deleted IDs', async () => {
+  const { r, recordings, recordOf, deletes, queries } = await deleteRig(3);
   const observations = [];
   try {
+    const listed = queries().length;
     const chosen = recordings.slice(0, 2).map((recording) => recording.id);
     const result = await r.transport.recordings.delete(chosen, {
       onObservation: (o) => observations.push(o),
     });
     assert.deepEqual(result, { deleted: 2 });
+    assert.equal(queries().length, listed + 1);
+    assert.ok(r.sent.indexOf(queries().at(-1)) < r.sent.indexOf(deletes()[0]));
     const [sent] = deletes();
     assert.equal(deletes().length, 1);
     assert.equal(sent.command.commandType, CommandType.CMD_SET_PAYLOAD);
@@ -3501,12 +3514,22 @@ test('a delete sends the record IDs once, confirms the answer and drops the dele
       stage: 'validate',
       code: null,
       remoteCode: null,
-      pages: [{ command: 10001, limit: 2, answered: true, ackCode: null, resultCode: 0, rows: 0 }],
+      pages: [
+        { command: 10006, limit: 100, answered: true, ackCode: null, resultCode: 0, rows: 3 },
+        { command: 10001, limit: 2, answered: true, ackCode: null, resultCode: 0, rows: 0 },
+      ],
       historyPages: 0,
       unhandledReplies: 0,
       unhandledReason: null,
       unhandledResultCode: null,
-      rowClasses: null,
+      rowClasses: {
+        own: 3,
+        otherDevice: 0,
+        stationMismatch: 0,
+        invalidTime: 0,
+        otherDay: 0,
+        cipherId: 3,
+      },
       transfer: null,
     });
     // A deleted recording's ID is gone, the other one stays valid.
@@ -3549,11 +3572,16 @@ test('a delete of many recordings sends commands of 20, each after the answer to
       ids.map((id) => recordOf.get(id)),
     );
     assert.deepEqual(
-      only(observations).pages.map(({ limit, resultCode }) => [limit, resultCode]),
+      only(observations).pages.map(({ command, limit, resultCode }) => [
+        command,
+        limit,
+        resultCode,
+      ]),
       [
-        [20, 0],
-        [20, 0],
-        [5, 0],
+        [10006, 100, 0],
+        [10001, 20, 0],
+        [10001, 20, 0],
+        [10001, 5, 0],
       ],
     );
   } finally {
@@ -3591,16 +3619,21 @@ test('a delete that the HomeBase refuses or answers with failed records fails wi
       assert.equal(observation.code, 'recording_delete_failed');
       // The failure closes the owner's session, as for every recording operation.
       assert.equal(r.closes(), 1);
+      // The records of the unconfirmed command may be gone, so their IDs are.
+      assert.deepEqual(
+        ids.map((id) => r.transport.recordings.references.has(id)),
+        [false, false],
+      );
     } finally {
       await r.done();
     }
   }
 });
 
-test('a later delete command that fails keeps the IDs of its records and drops those confirmed before', async () => {
+test('a later delete command that fails drops the IDs of every sent command and keeps those never sent', async () => {
   let answers = 0;
-  const { r, recordings, deletes } = await deleteRig(25, (rr) =>
-    rr.reply(deleteAnswer('[]', ++answers === 1 ? 0 : -1)),
+  const { r, recordings, deletes } = await deleteRig(45, (rr) =>
+    rr.reply(deleteAnswer('[]', ++answers === 2 ? -1 : 0)),
   );
   try {
     const ids = recordings.map((recording) => recording.id);
@@ -3609,18 +3642,18 @@ test('a later delete command that fails keeps the IDs of its records and drops t
       remoteCode: -1,
     });
     assert.equal(deletes().length, 2);
-    // The first 20 are deleted and their IDs gone. The last five were not confirmed.
+    // The first 20 are deleted, the next 20 perhaps. The last five were never sent.
     const { references } = r.transport.recordings;
     assert.deepEqual(
       ids.map((id) => references.has(id)),
-      ids.map((_, i) => i >= 20),
+      ids.map((_, i) => i >= 40),
     );
   } finally {
     await r.done();
   }
 });
 
-test('a delete without an answer times out once and is never sent again', async (t) => {
+test('a delete without an answer times out once, is never sent again and drops its IDs', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { r, recordings, deletes } = await deleteRig(1, () => {});
   const observations = [];
@@ -3630,17 +3663,82 @@ test('a delete without an answer times out once and is never sent again', async 
         onObservation: (o) => observations.push(o),
       }),
     );
-    await turns();
+    await turns(10);
+    assert.equal(deletes().length, 1);
     t.mock.timers.tick(15000);
     assert.deepEqual(await deleting, { code: 'device_request_timeout', remoteCode: undefined });
     assert.equal(deletes().length, 1);
     assert.deepEqual(
       only(observations).pages.map(({ command, answered }) => [command, answered]),
-      [[10001, false]],
+      [
+        [10006, true],
+        [10001, false],
+      ],
     );
+    assert.equal(r.transport.recordings.references.has(recordings[0].id), false);
   } finally {
     t.mock.timers.reset();
     await r.done();
+  }
+});
+
+test('a cancel between two delete commands sends no further command and keeps the IDs never sent', async () => {
+  const controller = new AbortController();
+  const { r, recordings, deletes } = await deleteRig(25, (rr) => {
+    rr.reply(deleteAnswer());
+    controller.abort();
+  });
+  try {
+    const ids = recordings.map((recording) => recording.id);
+    assert.deepEqual(
+      await settled(r.transport.recordings.delete(ids, { signal: controller.signal })),
+      { code: 'cancelled', remoteCode: undefined },
+    );
+    assert.equal(deletes().length, 1);
+    assert.deepEqual(
+      ids.map((id) => r.transport.recordings.references.has(id)),
+      ids.map((_, i) => i >= 20),
+    );
+  } finally {
+    await r.done();
+  }
+});
+
+test('a row that went or changed since its list fails the delete before any delete command', async () => {
+  const cases = [
+    // Deleted elsewhere, for example in the Eufy app.
+    (rows) => rows.splice(0, 1),
+    // The HomeBase gave the record ID to a new recording.
+    (rows) =>
+      (rows[0] = record(rows[0].station_sn, rows[0].device_sn, 1, {
+        start_time: `${DAY} 12:00:00`,
+      })),
+    (rows) => (rows[0] = { ...rows[0], storage_path: '/media/mmcblk0p1/Camera00/new.dat' }),
+  ];
+  for (const change of cases) {
+    const { r, rows, recordings, recordOf, deletes } = await deleteRig(3);
+    const observations = [];
+    try {
+      const first = recordings.find((recording) => recordOf.get(recording.id) === 1);
+      const others = recordings.filter((recording) => recording !== first).map(({ id }) => id);
+      change(rows);
+      assert.deepEqual(
+        await settled(
+          r.transport.recordings.delete([first.id, ...others], {
+            onObservation: (o) => observations.push(o),
+          }),
+        ),
+        { code: 'recording_expired', remoteCode: undefined },
+      );
+      assert.equal(deletes().length, 0);
+      assert.equal(only(observations).code, 'recording_expired');
+      // Only the stale ID goes, and the sound session stays open.
+      assert.equal(r.transport.recordings.references.has(first.id), false);
+      assert.deepEqual(await r.transport.recordings.delete(others), { deleted: 2 });
+      assert.equal(r.closes(), 0);
+    } finally {
+      await r.done();
+    }
   }
 });
 
@@ -3663,13 +3761,32 @@ test('two lists give a row two IDs, and a delete with both sends the record once
   }
 });
 
+test('a delete drops only the IDs of its own owner', async () => {
+  const { r, recordings } = await deleteRig(2);
+  try {
+    const again = (await r.transport.recordings.list(r.owner, DAY)).recordings;
+    const first = recordings[0];
+    const same = again.find((recording) => recording.start === first.start);
+    // Another owner's row with the same record ID.
+    const { references } = r.transport.recordings;
+    references.get(same.id).stationId = 'OTHER-OWNER';
+    assert.deepEqual(await r.transport.recordings.delete([first.id]), { deleted: 1 });
+    assert.equal(references.has(first.id), false);
+    assert.equal(references.has(same.id), true);
+  } finally {
+    await r.done();
+  }
+});
+
 test('a delete refuses an invalid selection and a standalone owner before any command', async () => {
-  const { r, recordings, deletes } = await deleteRig(2);
+  const { r, recordings, deletes } = await deleteRig(3);
   const observations = [];
   try {
-    const id = recordings[0].id;
+    const [id, second, third] = recordings.map((recording) => recording.id);
     const tooMany = Array.from({ length: 101 }, (_, i) => `${id}-${i}`);
-    for (const ids of [[], [id, id], [id, 7], 'id', tooMany]) {
+    const sparse = [id];
+    sparse.length = 2;
+    for (const ids of [[], [id, id], [id, 7], 'id', tooMany, sparse]) {
       observations.length = 0;
       assert.deepEqual(
         await settled(
@@ -3683,6 +3800,27 @@ test('a delete refuses an invalid selection and a standalone owner before any co
       code: 'recording_expired',
       remoteCode: undefined,
     });
+    const { references } = r.transport.recordings;
+    // IDs of two owners.
+    references.get(second).stationId = 'OTHER-OWNER';
+    assert.deepEqual(await settled(r.transport.recordings.delete([id, second])), {
+      code: 'invalid_recording_selection',
+      remoteCode: undefined,
+    });
+    // A camera the transport no longer admits.
+    const row = references.get(third).row;
+    references.get(third).row = { ...row, device_sn: 'UNKNOWN-CAMERA' };
+    assert.deepEqual(await settled(r.transport.recordings.delete([id, third])), {
+      code: 'unknown_camera',
+      remoteCode: undefined,
+    });
+    // A record ID that is no safe integer.
+    references.get(third).row = { ...row, record_id: 2 ** 53 };
+    assert.deepEqual(await settled(r.transport.recordings.delete([id, third])), {
+      code: 'invalid_recording',
+      remoteCode: undefined,
+    });
+    assert.equal(r.sent.length, 1);
     assert.equal(deletes().length, 0);
     assert.equal(r.closes(), 0);
   } finally {
@@ -3701,6 +3839,35 @@ test('a delete refuses an invalid selection and a standalone owner before any co
     assert.equal(s.closes(), 0);
   } finally {
     await s.done();
+  }
+});
+
+test('a delete on a busy owner, or on one whose station has no delete command, sends nothing', async () => {
+  let pending;
+  const { r, recordings, deletes } = await deleteRig(2, (_rr, entry) => (pending = entry));
+  try {
+    const [id, second] = recordings.map((recording) => recording.id);
+    const first = r.transport.recordings.delete([id]);
+    await turns(10);
+    assert.equal(deletes().length, 1);
+    assert.deepEqual(await settled(r.transport.recordings.delete([second])), {
+      code: 'station_busy',
+      remoteCode: undefined,
+    });
+    assert.ok(pending);
+    r.reply(deleteAnswer());
+    assert.deepEqual(await first, { deleted: 1 });
+    const sent = r.sent.length;
+    const has = r.station.hasCommand.bind(r.station);
+    r.station.hasCommand = (name) => name !== CommandName.StationDatabaseDelete && has(name);
+    assert.deepEqual(await settled(r.transport.recordings.delete([second])), {
+      code: 'operation_outside_hardware_scope',
+      remoteCode: undefined,
+    });
+    assert.equal(r.sent.length, sent);
+    assert.equal(r.transport.recordings.references.has(second), true);
+  } finally {
+    await r.done();
   }
 });
 
