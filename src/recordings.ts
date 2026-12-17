@@ -933,15 +933,11 @@ export class RecordingAccess {
     settings: RecordingOperationOptions,
     observation: Observation,
   ): Promise<{ deleted: number }> {
-    if (!Array.isArray(ids)) throw new EufyError('invalid_recording_selection');
+    if (!Array.isArray(ids) || ids.length < 1 || ids.length > DELETE_LIMIT)
+      throw new EufyError('invalid_recording_selection');
     // Array.from turns the holes of a sparse array into undefined, which fails the string check.
     const list: unknown[] = Array.from(ids);
-    if (
-      list.length < 1 ||
-      list.length > DELETE_LIMIT ||
-      list.some((id) => typeof id !== 'string') ||
-      new Set(list).size !== list.length
-    )
+    if (list.some((id) => typeof id !== 'string') || new Set(list).size !== list.length)
       throw new EufyError('invalid_recording_selection');
     const refs = (list as string[]).map((id) => this.reference(id));
     const stationId = refs[0]!.stationId;
@@ -965,7 +961,8 @@ export class RecordingAccess {
       if (!station.hasCommand(CommandName.StationDatabaseDelete))
         throw new EufyError('operation_outside_hardware_scope');
       // A record ID names a row only while that row exists, and the HomeBase may
-      // give a freed ID to a new recording. Only rows read unchanged just now are deleted.
+      // give a freed ID to a new recording. Only rows read unchanged in this
+      // operation are deleted. Every day is read before the first delete command.
       for (const [day, listed] of days) {
         const rows = new Map(
           (await this.dayRows(station, stationId, day, abort, observation)).map((row) => [

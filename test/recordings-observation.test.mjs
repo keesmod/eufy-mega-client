@@ -2010,13 +2010,19 @@ const isHistory = (entry) => entry.json.payload.cmd === 10011;
 /**
  * Answers a list on a rig for a day of `rows`, newest first. 10006 answers at most
  * `cap` rows at any count. 10011 pages from the cursor as a HomeBase 3 does. `page`
- * may replace a 10011 page, `ack` acknowledges a sent command.
+ * may replace a 10011 page, `ack` acknowledges a sent command, `other` answers any
+ * other command.
  */
-function station380(r, rows, { cap = 100, page, ack } = {}) {
+function station380(r, rows, { cap = 100, page, ack, other } = {}) {
   const pages = [];
   r.respond((entry) => {
     ack?.(entry);
     const inner = entry.json.payload;
+    // Any other command, such as a delete (ha-eufy-cam#499).
+    if (inner.cmd !== 10006 && inner.cmd !== 10011) {
+      other?.(entry);
+      return;
+    }
     if (inner.cmd === 10006) {
       r.reply(byDate(rows.slice(0, Math.min(cap, inner.payload.count))));
       return;
@@ -3714,6 +3720,9 @@ test('a row that went or changed since its list fails the delete before any dele
         start_time: `${DAY} 12:00:00`,
       })),
     (rows) => (rows[0] = { ...rows[0], storage_path: '/media/mmcblk0p1/Camera00/new.dat' }),
+    (rows) => (rows[0] = { ...rows[0], end_time: `${DAY} 12:00:00` }),
+    (rows) => (rows[0] = { ...rows[0], device_sn: 'OTHER-CAMERA' }),
+    (rows) => (rows[0] = { ...rows[0], station_sn: 'OTHER-OWNER' }),
   ];
   for (const change of cases) {
     const { r, rows, recordings, recordOf, deletes } = await deleteRig(3);
@@ -3739,6 +3748,91 @@ test('a row that went or changed since its list fails the delete before any dele
     } finally {
       await r.done();
     }
+  }
+});
+
+test('a delete reads every day of its IDs before any delete command, and a changed row on one day blocks all', async () => {
+  const DAY2 = '2026-10-16';
+  const r = await rig('station');
+  const rows = [
+    record(r.owner, r.camera, 1),
+    record(r.owner, r.camera, 2),
+    record(r.owner, r.camera, 3, { start_time: `${DAY2} 10:00:03`, end_time: `${DAY2} 11:00:03` }),
+  ];
+  r.respond((entry) => {
+    if (entry.json.payload.cmd === CommandType.CMD_DATABASE_QUERY_BY_DATE) r.reply(byDate(rows));
+    else if (entry.json.payload.cmd === CommandType.CMD_DATABASE_DELETE) r.reply(deleteAnswer());
+  });
+  const kinds = () => r.sent.map((e) => e.json.payload.cmd);
+  try {
+    const first = (await r.transport.recordings.list(r.owner, DAY)).recordings;
+    const second = (await r.transport.recordings.list(r.owner, DAY2)).recordings;
+    assert.deepEqual([first.length, second.length], [2, 1]);
+    const [one] = first.filter((recording) => recording.start.endsWith('10:00:01'));
+    // A changed row on the second day blocks the delete of the first day's row too.
+    rows[2] = { ...rows[2], storage_path: '/media/mmcblk0p1/Camera00/new.dat' };
+    let sent = r.sent.length;
+    assert.deepEqual(await settled(r.transport.recordings.delete([one.id, second[0].id])), {
+      code: 'recording_expired',
+      remoteCode: undefined,
+    });
+    assert.deepEqual(kinds().slice(sent), [10006, 10006]);
+    assert.equal(r.transport.recordings.references.has(one.id), true);
+    assert.equal(r.transport.recordings.references.has(second[0].id), false);
+    assert.equal(r.closes(), 0);
+    // With both days unchanged, both are read before the one delete command.
+    const [again] = (await r.transport.recordings.list(r.owner, DAY2)).recordings;
+    sent = r.sent.length;
+    assert.deepEqual(await r.transport.recordings.delete([one.id, again.id]), { deleted: 2 });
+    assert.deepEqual(kinds().slice(sent), [10006, 10006, 10001]);
+    assert.deepEqual(
+      r.sent.at(-1).json.payload.payload.map((row) => row.id),
+      [1, 3],
+    );
+  } finally {
+    await r.done();
+  }
+});
+
+test('a capped HomeBase 3 day is read again through 10011 before a delete', async () => {
+  const r = await rig('station');
+  const observations = [];
+  try {
+    const rows = day380(r, 150);
+    station380(r, rows, { other: () => r.reply(deleteAnswer()) });
+    const { value } = await listed(r, []);
+    const target = value.recordings.find((recording) => recording.start === starts380([7])[0]);
+    const sent = r.sent.length;
+    assert.deepEqual(
+      await r.transport.recordings.delete([target.id], {
+        onObservation: (o) => observations.push(o),
+      }),
+      { deleted: 1 },
+    );
+    const commands = r.sent.slice(sent).map((e) => e.json.payload.cmd);
+    assert.ok(commands.includes(10011));
+    assert.equal(commands.at(-1), 10001);
+    assert.equal(commands.filter((cmd) => cmd === 10001).length, 1);
+    assert.deepEqual(r.sent.at(-1).json.payload.payload, [{ id: 7 }]);
+    const observation = only(observations);
+    assert.ok(observation.historyPages > 0);
+    assert.equal(observation.pages.at(-1).command, 10001);
+  } finally {
+    await r.done();
+  }
+});
+
+test('a delete answer without data confirms its command', async () => {
+  const { r, recordings, deletes } = await deleteRig(1, (rr) => {
+    const { data: _, ...answer } = deleteAnswer();
+    rr.reply(answer);
+  });
+  try {
+    assert.deepEqual(await r.transport.recordings.delete([recordings[0].id]), { deleted: 1 });
+    assert.equal(deletes().length, 1);
+    assert.equal(r.closes(), 0);
+  } finally {
+    await r.done();
   }
 });
 

@@ -563,8 +563,9 @@ storage of their HomeBase and resolves with `{ deleted }`, the number of records
 deleted ([ha-eufy-cam#499](https://github.com/keesmod/ha-eufy-cam/issues/499)).
 Every ID must come from `listRecordings` of the same owner and be unexpired.
 Before any connection, an expired or unknown ID fails with `recording_expired`.
-An empty, longer, repeated or sparse list, a value that is not a string and IDs
-of more than one owner fail with `invalid_recording_selection`. An experimental
+A value that is no array, an empty, longer, repeated or sparse list, an entry
+that is not a string and IDs of more than one owner fail with
+`invalid_recording_selection`. An experimental
 standalone owner fails with `operation_outside_hardware_scope`, a camera the
 client no longer admits with its admission code, such as `unknown_camera`, and a
 row whose record ID is no safe integer with `invalid_recording`.
@@ -577,7 +578,8 @@ exists, and a HomeBase may give a freed ID to a new recording. When a listed row
 is gone, or its camera, owner, start, end or storage path changed, the delete
 fails with `recording_expired` before any delete command and drops the IDs of
 those rows. Each day costs its own query, so IDs of many days can reach the
-operation bound.
+operation bound. All days are read before the first delete command, so the last
+command can follow its day's read by up to that bound.
 
 The HomeBase then receives the record IDs in database delete commands 10001 of
 at most 20 records each, one after the other. Two IDs of the same row, from two
@@ -591,25 +593,30 @@ A command without an answer within 15 seconds ends it with
 
 After each sent command, confirmed or not, the client drops the IDs of its
 records, also those of other lists. A later thumbnail, download or delete of
-them fails with `recording_expired`. A command that was never sent keeps its
-IDs. A failure can therefore leave the records of earlier commands deleted, and
-perhaps those of the last one, and the error does not say how many. List the
-day again to see what remains.
+them fails with `recording_expired`. A command the client never tried to send
+keeps its IDs. A failure can therefore leave the records of earlier commands
+deleted, and perhaps those of the last one, and the error does not say how
+many. List the day again to see what remains.
 
 The client sends each delete command once and never replays it. The vendored
 session below can still send it again, as for a
 [preset move](#preset-moves-0303): until the HomeBase acknowledges it, and after
 a 503 answer, until a result arrives, 10 re-sends are spent or the client's
 15-second wait closes the session. A repeat carries the same record IDs. The
-session matches an answer to its command only by order. The commands go one at
-a time, but a late repeated answer to one command could be taken as the answer
-to the next.
+first database delete answer after a command confirms it. The client does not
+wait for the command's own result, because the result and the answer arrive as
+separate messages in no fixed order and their order for a delete is not yet
+seen on hardware. The page's `ackCode` records that result when it comes first.
+So a late repeated answer to one command could confirm the next, and `deleted`
+would then count a command whose own answer never arrived. A confirmed delete
+keeps the session open, so the vendored session can still repeat a command
+that the HomeBase did not acknowledge.
 
 A delete is a recording operation like the others: it fails with
 `station_busy` while another one or a live stream runs on the owner. A failure
 after the connection closes the owner's session, except `recording_expired`
 from the day read, which keeps it open. The 60-second operation bound covers
-the day reads and all delete commands. Deleting is experimental and not yet
+the connection, the day reads and all delete commands. Deleting is experimental and not yet
 confirmed on hardware.
 
 ### HomeBase 3 history pages, 0.31.10
@@ -727,13 +734,13 @@ attaches no listener.
 | `rowClasses`          | A list, probe or, since 0.31.17, the day read of a delete: counts over the rows of the latest answered page, once an answer with a row array arrived. Otherwise `null`                                                                                                                                                               |
 | `transfer`            | Since 0.31.12. A download that reached the `transfer` stage: what it saw of its transfer, see below. Otherwise `null`                                                                                                                                                                                                                |
 
-| Stage       | Meaning                                                                                                                                                                                                                   |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `admission` | Input, recording reference and busy checks before any connection. `station_busy`, invalid input, an expired ID and, on a standalone owner, `recording_cipher_unavailable` and `standalone_recordings_unverified` end here |
-| `connect`   | The owner's connection was requested. `connection_busy` and a failed connection end here                                                                                                                                  |
-| `query`     | The query or image request was sent on the owner's session and no answer arrived. `device_request_failed` ends here without a page when the request could not be sent                                                     |
-| `validate`  | An answer arrived and was checked. `history_rejected`, `calendar_rejected`, `recording_delete_failed`, the completeness codes and `invalid_recording` end here                                                            |
-| `transfer`  | A download was started on the owner's session                                                                                                                                                                             |
+| Stage       | Meaning                                                                                                                                                                                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `admission` | Input, recording reference and busy checks before any connection. `station_busy`, invalid input, an expired ID (a delete's changed row ends at `validate`) and, on a standalone owner, `recording_cipher_unavailable` and `standalone_recordings_unverified` end here    |
+| `connect`   | The owner's connection was requested. `connection_busy` and a failed connection end here                                                                                                                                                                                 |
+| `query`     | The query or image request was sent on the owner's session and no answer arrived. `device_request_failed` ends here without a page when the request could not be sent, and so does a delete's `operation_outside_hardware_scope` on a station without the delete command |
+| `validate`  | An answer arrived and was checked. `history_rejected`, `calendar_rejected`, `recording_delete_failed`, a delete's `recording_expired` for a changed row, the completeness codes and `invalid_recording` end here                                                         |
+| `transfer`  | A download was started on the owner's session                                                                                                                                                                                                                            |
 
 Each entry of `pages`:
 
@@ -745,7 +752,7 @@ Each entry of `pages`:
 | `answered`   | Whether the answer for this page arrived                                                                                                                                                                                                                                                                                                                                                   |
 | `ackCode`    | The return code of the command result for this query, matched by the query's command name and in send order. A 10006 result never counts for a 10011 page, nor the other way round. Results of commands that were still pending when the operation began are not counted. A result that arrives after the operation ended is not counted. A probe ends with its answer. `null` without one |
 | `resultCode` | The answer's database result code (mIntRet). `null` without an answer                                                                                                                                                                                                                                                                                                                      |
-| `rows`       | Rows in the answer, 0 to 10000. For a delete command the failed records its answer named. `null` without an answer                                                                                                                                                                                                                                                                         |
+| `rows`       | Rows in the answer, 0 to 10000. For a delete command the failed records its answer named. `null` without an answer, or for a delete answer whose failed records cannot be read                                                                                                                                                                                                             |
 
 `rowClasses` counts the rows the way the list checks them. `own`,
 `otherDevice` and `stationMismatch` divide the rows. The other three count

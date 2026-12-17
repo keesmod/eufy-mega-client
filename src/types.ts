@@ -784,7 +784,8 @@ export interface RecordingQueryPage {
   resultCode: number | null;
   /**
    * Rows in the answer, 0 to 10000. For a delete command the failed records its
-   * answer named. `null` without an answer.
+   * answer named. `null` without an answer, or for a delete answer whose failed
+   * records cannot be read.
    */
   rows: number | null;
 }
