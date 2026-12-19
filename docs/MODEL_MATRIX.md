@@ -1882,10 +1882,22 @@ camera, and it stayed there for 50 seconds, until the live view ended after
 again did not start, so a step and the camera's sound during WebRTC live view
 remain untested. These are reported results, not independently reproduced.
 
+In a [fifth report][430-webrtc] on 2026-12-19 the reporter ran integration
+0.8.70 and bridge 0.8.61 with client 0.31.16 on Home Assistant 2026.12.2, again
+in the headless Chromium on the Home Assistant host. WebRTC live video started
+in three of three starts, after 4.2 to 6.2 seconds, and kept playing for the
+whole session of about 55 seconds without a JPEG fallback. A live audio track
+arrived with the video and carried outdoor sound after Enable sound, without
+clipping. One Pan right step during WebRTC live view turned the camera, and it
+was still there 35 seconds later with live view still running. How the camera's
+sound sounds, and live view from a laptop browser or a phone, are not yet
+reported. These are reported results, not independently reproduced.
+
 [430-steps]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7490079059
 [430-talk]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7490560254
 [430-measured]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7510512905
 [430-beta6]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7520506352
+[430-webrtc]: https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7869431022
 
 ## Reported T8425 and standalone T8410 steps, 2026-12-08
 
