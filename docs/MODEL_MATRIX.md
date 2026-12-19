@@ -483,6 +483,33 @@ result, not independently reproduced. The type 94 feature cells are unchanged.
 
 [381-result]: https://github.com/keesmod/ha-eufy-cam/issues/381#issuecomment-7425943621
 
+## Reported T8214 battery readings, 2026-12-19
+
+The [reporter of ha-eufy-cam#432][432-battery] compared five days of Home
+Assistant history for a Video Doorbell E340 `T8214` on a HomeBase 3 `T8030`.
+The battery sensor matched ha-eufy-sdk at every step, including a charge from
+2% to 99% on December 16 and the subsequent decline to 83%. The reporter
+usually saw changes in ha-eufy-cam 20–40 seconds earlier.
+
+The reporter used integration 0.8.68. Their [earlier setup][Camera-431] had
+doorbell firmware 3.2.7.2 and HomeBase firmware 3.8.8.0. Firmware during the
+comparison and the installed bridge, client and Home Assistant versions are
+unknown. The comparison covers agreement between two integrations on one
+installation. The type 94 feature cells are unchanged.
+
+[432-battery]: https://github.com/keesmod/ha-eufy-cam/issues/432#issuecomment-7875619829
+
+## Reported T8160 reconnect after updates, 2026-12-19
+
+The [original report in ha-eufy-cam#417][417-issue] described repeated
+sign-ins after updates with a `T8160` on a HomeBase 3 `T8030` and Home Assistant
+2026.12.0. On December 19 the [reporter said the problem was resolved][417-result].
+The reply gives no installed versions, firmware or restart sequence. It
+leaves the recovery path unknown. The type 19 feature cells are unchanged.
+
+[417-issue]: https://github.com/keesmod/ha-eufy-cam/issues/417
+[417-result]: https://github.com/keesmod/ha-eufy-cam/issues/417#issuecomment-7875336777
+
 ## Reported HomeBase 3 behind pfSense with local P2P ports, 2026-11-30
 
 The [reporter of ha-eufy-cam#323][323-issue] runs Home Assistant OS under
