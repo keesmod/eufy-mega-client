@@ -1,6 +1,6 @@
 {
   "name": "@keesmod/eufy-mega-client",
-  "version": "0.31.17",
+  "version": "0.31.18-beta.1",
   "description": "Independent Eufy Mega client for HomeBase 3 and experimental standalone cameras and the Eufy E15 robotic mower",
   "type": "module",
   "license": "(MIT AND Apache-2.0)",
@@ -34,10 +34,10 @@
     "format:check": "prettier --check src test scripts docs *.md *.json .github"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "@types/node-rsa": "^1.1.4",
     "@types/qs": "^6.9.16",
-    "prettier": "3.10.2",
+    "prettier": "3.10.3",
     "typescript": "^5.9.3"
   },
   "dependencies": {
@@ -47,7 +47,7 @@
     "long": "^5.2.3",
     "node-rsa": "^1.1.1",
     "protobufjs": "^8.8.1",
-    "qs": "^6.17.1",
+    "qs": "^6.17.2",
     "sweet-collections": "^1.1.0",
     "tiny-typed-emitter": "^2.1.0",
     "typescript-logging": "^2.2.0"

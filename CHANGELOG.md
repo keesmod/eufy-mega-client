@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.18 - Unreleased
+
+- Updated qs to 6.17.2, strtok3 to 10.9.0 and development tools ([#400](https://github.com/keesmod/eufy-mega-client/pull/400)), software-verified.
+
+Upgrade: no changes needed. Rollback: 0.31.17.
+
 ## 0.31.17 - 2026-12-21
 
 - `deleteRecordings` deletes up to 100 listed recordings from one HomeBase ([ha-eufy-cam#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), experimental, confirmed for one and two recordings on HomeBase 3.
