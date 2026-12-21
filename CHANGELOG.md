@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.31.17 - Unreleased
+## 0.31.17 - 2026-12-21
 
-- New `deleteRecordings` deletes up to 100 listed recordings of one HomeBase from its storage ([ha-eufy-cam#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), experimental, not yet confirmed on hardware.
+- `deleteRecordings` deletes up to 100 listed recordings from one HomeBase ([ha-eufy-cam#499](https://github.com/keesmod/ha-eufy-cam/issues/499)), experimental, confirmed for one and two recordings on HomeBase 3.
 
 Upgrade: no changes needed. Rollback: 0.31.16.
 
