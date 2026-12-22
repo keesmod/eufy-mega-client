@@ -226,6 +226,12 @@ local owner with experimental snapshot and live, and recordings unavailable with
 `standalone_recordings_unverified`. Its blocked cells above apply without that option.
 See [API.md](API.md#experimental-standalone-cameras).
 
+A camera whose model/type pair is not listed is admitted as a variant when its type is
+1, 4, 7, 8, 9, 14, 15, 19, 23, 24, 26, 30, 31, 32, 33, 34, 35, 45, 46, 47, 48, 49, 60, 61, 62, 63, 64, 87, 88, 89, 91, 94, 95, 96, 97, 98, 100, 104, 105, 111, 314, 10005, 10008, 10009, 10010, 10031, 10035
+and its parent is an admitted T8030 with that owner firmware. It gets the family of that
+type and H3 snapshot, live and recordings, and no command feature or standalone route.
+See [DISCOVERY.md](DISCOVERY.md#model-variants-03118).
+
 HomeBase accessories are not devices of the table above. They never offer media, never own
 a connection and accept no command. Topology `h3` admits them only under an admitted
 T8030 HomeBase 3, `self` only as their own parent.

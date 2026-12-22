@@ -7,6 +7,7 @@ import {
   deviceProfiles,
   h3MediaOwner,
   profileEvidence,
+  variantTypes,
 } from '../dist/device-profiles.js';
 import { enableForm, privacyMinimumFirmware } from '../dist/enable.js';
 
@@ -133,6 +134,12 @@ export async function renderDeviceProfiles(text) {
           'See [API.md](API.md#experimental-standalone-cameras).',
         ];
       }),
+    '',
+    `A camera whose model/type pair is not listed is admitted as a variant when its type is`,
+    `${variantTypes.join(', ')}`,
+    `and its parent is an admitted ${h3MediaOwner.model} with that owner firmware. It gets the family of that`,
+    'type and H3 snapshot, live and recordings, and no command feature or standalone route.',
+    'See [DISCOVERY.md](DISCOVERY.md#model-variants-03118).',
     // ha-eufy-cam#275: accessories are listed apart, they are no camera or station profile.
     '',
     'HomeBase accessories are not devices of the table above. They never offer media, never own',

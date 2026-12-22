@@ -359,8 +359,8 @@ for (const p of [
       (f) => (f.transport.raw.get(f.camera.parent_sn).main_sw_version = '2.0.9.6'),
       (f) => (f.transport.raw.get(f.camera.parent_sn).device_type = 0),
       (f) => (f.transport.raw.get(f.camera.parent_sn).device_model = 'T8010'),
-      (f) => (f.transport.raw.get(f.camera.device_sn).device_type = 19),
-      (f) => (f.transport.raw.get(f.camera.device_sn).device_model = 'T8142R'),
+      (f) => (f.transport.raw.get(f.camera.device_sn).device_type = 9999),
+      (f) => (f.transport.raw.get(f.camera.device_sn).device_model = 't8142'),
     ]) {
       const f = await mediaFixture(p);
       try {

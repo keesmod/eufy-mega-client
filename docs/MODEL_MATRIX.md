@@ -148,7 +148,8 @@ This supersedes the historical C0 whole-inventory rejection behavior below.
 Exact recognized model/type pairs retain their identities when a parent is
 unsupported. T8134 with an empty or self parent has a private standalone owner
 and an explicit `standalone_transport_unverified` operation error. It creates
-no HomeBase entity. Unknown pairs remain unadmitted with `unsupported_device`.
+no HomeBase entity. Unknown pairs remain unadmitted with `unsupported_device`,
+except [model variants](DISCOVERY.md#model-variants-03118) since 0.31.18.
 [Regression tests](../test/discovery.test.mjs) prove this software boundary.
 The dated feature rows and hardware claims below remain unchanged. Other owner
 protocols and standalone authentication remained with [#35] and [#36] at 0.5.0.
@@ -2630,8 +2631,9 @@ The `R` rows below hold every model/type pair the current client admits, as the
 associations remain catalogue associations for investigation. New fixture admission is not an
 observation from a Mega hardware inventory. Eufy's
 pages establish product names and possible product topologies, not numeric
-protocol types or this client's implementation. A candidate, regional suffix or
-bundle code must be resolved with sanitized inventory before enabling it.
+protocol types or this client's implementation. A candidate with an unknown type or
+bundle code must be resolved with sanitized inventory before enabling it. A new code
+with a listed type is a [variant](DISCOVERY.md#model-variants-03118) since 0.31.18.
 Unknown marketing names remain unknown. Family names here assign engineering
 ownership. Outdoor wired cameras follow the existing indoor protocol family.
 
@@ -2794,7 +2796,7 @@ new exposure or event-specific image.
 | N/A  | No camera function on an owner-only device. This does not exclude its station status or recording ownership.                                                                                                                                     |
 
 For R rows, H3 results apply only to the exact model stated in the evidence
-column. Unadmitted candidate suffixes remain B1/U. For C rows, B1/U applies to
+column. Candidate codes with an unlisted type remain B1/U. For C rows, B1/U applies to
 every listed topology. State covers available identity, firmware and
 availability. Battery is shown separately. Discovery initially returns battery
 null. The adapter reads a valid observed percentage or leaves it null. No

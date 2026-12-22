@@ -1,7 +1,11 @@
+import { admittedH3Owner } from './camera-media.js';
 import {
+  deviceProfile,
   exactAccessoryProfile,
   exactDeviceProfile,
   modelProfile,
+  receivedModel,
+  variantProfile,
   type AccessoryProfile,
 } from './device-profiles.js';
 import { observedDeviceState } from './device-state.js';
@@ -18,13 +22,11 @@ import {
   type WireDevice,
 } from './types.js';
 
-// Family selection stays exact even when upstream predicates cover other families.
-export const isSoloCamera = (raw: WireDevice): boolean =>
-  exactDeviceProfile(raw)?.family === 'solo';
-export const isIndoorCamera = (raw: WireDevice): boolean =>
-  exactDeviceProfile(raw)?.family === 'indoor';
+// Family selection follows the admitted profile, even when upstream predicates cover other families.
+export const isSoloCamera = (raw: WireDevice): boolean => deviceProfile(raw)?.family === 'solo';
+export const isIndoorCamera = (raw: WireDevice): boolean => deviceProfile(raw)?.family === 'indoor';
 export const isFloodlightCamera = (raw: WireDevice): boolean =>
-  exactDeviceProfile(raw)?.family === 'floodlight';
+  deviceProfile(raw)?.family === 'floodlight';
 // Called on admitted inventory. Preserve the established model-only helper behavior.
 export const isStation = (raw: WireDevice): boolean =>
   modelProfile(raw.device_model)?.kind === 'station';
@@ -86,14 +88,6 @@ export interface Inventory {
 }
 const identity = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value);
-// A received model code in the catalogue shape, at most eight characters. It may end in a
-// hyphen suffix such as T8113-Z (ha-eufy-cam#129) or up to three unhyphenated characters
-// such as T8410C (ha-eufy-cam#149). Serials and free text never match, and values are
-// never trimmed, so diagnostics stay bounded.
-const diagnosticModel = (value: unknown): value is string =>
-  typeof value === 'string' &&
-  value.length <= 8 &&
-  /^T[A-Z0-9]{4}(?:[A-Z0-9]{1,3}|-[A-Z0-9]{1,2})?$/.test(value);
 export function discover(items: unknown, options: DiscoveryOptions = {}): Inventory {
   if (!Array.isArray(items)) throw new EufyError('invalid_inventory');
   if (items.length >= 100) throw new EufyError('inventory_completeness_unconfirmed');
@@ -150,7 +144,7 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
         : {}),
       parentStatus,
       ...(owner ? { parentId: parent as string } : {}),
-      ...(diagnosticModel(parentModel) ? { parentModel } : {}),
+      ...(receivedModel(parentModel) ? { parentModel } : {}),
       ...(diagnosticVersion(owner?.main_sw_version)
         ? { parentFirmware: diagnosticVersion(owner.main_sw_version) }
         : {}),
@@ -158,7 +152,7 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
   };
   // Unsupported devices and rejected accessories also report the received model and type.
   const received = (item: Record<string, unknown>) => ({
-    ...(diagnosticModel(item.device_model) ? { deviceModel: item.device_model } : {}),
+    ...(receivedModel(item.device_model) ? { deviceModel: item.device_model } : {}),
     ...(Number.isInteger(item.device_type) &&
     (item.device_type as number) >= 0 &&
     (item.device_type as number) <= 65535
@@ -177,6 +171,17 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
         ? { context: context(items[index]) }
         : {}),
     });
+  // A variant needs its HomeBase 3 in the same inventory, as an admitted media owner. Without
+  // it the row keeps unsupported_device with its received model and type.
+  const admittedVariant = (item: WireDevice): boolean => {
+    if (!variantProfile(item) || identities.get(item.parent_sn) !== 1) return false;
+    const owner = items.find((row) => row?.device_sn === item.parent_sn) as WireDevice;
+    return (
+      owner.category === 'eufy_security' &&
+      (owner.parent_sn === '' || owner.parent_sn === owner.device_sn) &&
+      admittedH3Owner(item, owner)
+    );
+  };
   items.forEach((item, index) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
       reject(index, null, 'invalid_device_identity');
@@ -196,7 +201,7 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
       reject(index, item.device_sn, 'invalid_device_relationship');
       return;
     }
-    if (!exactDeviceProfile(item)) {
+    if (!exactDeviceProfile(item) && !admittedVariant(item as WireDevice)) {
       // ha-eufy-cam#275: an exact accessory pair is decided after the owners below.
       if (exactAccessoryProfile(item as WireDevice)) {
         accessoryRows.set(item.device_sn, index);
@@ -218,7 +223,7 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
   const owners = new Map<string, ConnectionOwner>();
   const relationships = new Map<string, DeviceRelationship>();
   for (const [id, device] of raw) {
-    const profile = modelProfile(device.device_model)!;
+    const profile = deviceProfile(device)!;
     if (profile.kind === 'station') {
       if (device.parent_sn && device.parent_sn !== id) {
         relationships.set(id, { kind: 'unsupported', reason: 'invalid_device_relationship' });
@@ -254,7 +259,7 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
     const owner = owners.get(device.parent_sn);
     relationships.set(
       id,
-      modelProfile(device.device_model)?.topology !== 'standalone' &&
+      deviceProfile(device)?.topology !== 'standalone' &&
         owner?.kind === 'station' &&
         owner.transport === 'h3-lan'
         ? { kind: 'station', ownerId: owner.id }
@@ -295,7 +300,7 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
     devices.push({
       id,
       stationId: device.parent_sn || id,
-      kind: modelProfile(device.device_model)!.kind,
+      kind: deviceProfile(device)!.kind,
       model: device.device_model,
       name: deviceName(device),
       firmware:
@@ -303,6 +308,7 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
           ? device.main_sw_version
           : null,
       hardware: typeof device.main_hw_version === 'string' ? device.main_hw_version : null,
+      ...(variantProfile(device) ? { variant: true as const } : {}),
       ...observedDeviceState(device),
       // ha-eufy-cam#388: unknown until the HomeBase reports, never the cloud value.
       ...(exactDeviceProfile(device)?.light === true ? { light: null } : {}),

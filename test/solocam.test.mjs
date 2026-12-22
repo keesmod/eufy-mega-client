@@ -225,8 +225,8 @@ test('unsupported SoloCam variants, owners and initialization failures preserve 
   await fixture(
     [
       owner(),
-      camera('T8124V', 62),
-      camera('T8130', 63),
+      camera('T8124V', 9999),
+      camera('T8130', 30),
       camera('T8122', 60, { parent_sn: 'OLD_OWNER' }),
       camera('T8123', 61, { params: {} }),
       camera('T8134', 63),
