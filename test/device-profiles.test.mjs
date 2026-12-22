@@ -29,19 +29,26 @@ test('registry contains exactly the characterized profiles with explicit immutab
     assert.equal(profile.type, type);
     assert.equal(profile.kind, kind);
     assert.deepEqual(profile.features, { snapshot: policy, live: policy, recordings: policy });
-    assert.equal(Object.isFrozen(profile), true);
-    assert.equal(Object.isFrozen(profile.features), true);
+    assert.equal(Object.isFrozen(profile), true, model);
+    assert.equal(Object.isFrozen(profile.features), true, model);
     await access(new URL(`../docs/${profileEvidence[profile.family]}`, import.meta.url));
     assert.equal(exactDeviceProfile({ device_model: model, device_type: type }), profile);
     assert.equal(exactDeviceProfile({ device_model: model, device_type: -1 }), undefined);
   }
 });
 
-test('ha-eufy-cam#229, #431: only T8170 and T8425 offer preset moves', () => {
-  for (const [model, profile] of Object.entries(deviceProfiles))
-    assert.equal(profile.presets, ['T8170', 'T8425'].includes(model) ? true : undefined, model);
-  assert.equal(Object.isFrozen(deviceProfiles.T8170), true);
-  assert.equal(Object.isFrozen(deviceProfiles.T8425), true);
+test('only the listed profiles offer each camera control flag', () => {
+  const flags = {
+    presets: ['T8170', 'T8425'], // ha-eufy-cam#229, #431
+    talkback: ['T8170', 'T8160', 'T8213', 'T8214', 'T8425', 'T8W11C'], // #434, #431
+    talkbackCommand: ['T8160'], // #434
+    light: ['T8425', 'T8600'], // #360, #475
+  };
+  for (const [flag, models] of Object.entries(flags)) {
+    for (const model of models) assert.ok(deviceProfiles[model], model);
+    for (const [model, profile] of Object.entries(deviceProfiles))
+      assert.equal(profile[flag], models.includes(model) ? true : undefined, `${model} ${flag}`);
+  }
 });
 
 test('ha-eufy-cam#430 and #488: only T8170, T8425 and T8410 offer pan and tilt steps', () => {
@@ -50,30 +57,10 @@ test('ha-eufy-cam#430 and #488: only T8170, T8425 and T8410 offer pan and tilt s
   for (const [model, profile] of Object.entries(deviceProfiles))
     assert.deepEqual(profile.panTilt, routes[model], model);
   for (const model of Object.keys(routes)) {
-    assert.equal(Object.isFrozen(deviceProfiles[model]), true, model);
     assert.equal(Object.isFrozen(deviceProfiles[model].panTilt), true, model);
   }
   // The standalone route needs the standalone opt-in of the same profile.
   assert.equal(deviceProfiles.T8410.experimentalStandalone, true);
-});
-
-test('ha-eufy-cam#434 and #431: only T8170, T8160, T8213, T8214, T8425 and T8W11C offer talkback', () => {
-  const models = ['T8170', 'T8160', 'T8213', 'T8214', 'T8425', 'T8W11C'];
-  for (const [model, profile] of Object.entries(deviceProfiles))
-    assert.equal(profile.talkback, models.includes(model) ? true : undefined, model);
-  for (const model of models) assert.equal(Object.isFrozen(deviceProfiles[model]), true, model);
-});
-
-test('ha-eufy-cam#434: only T8160 starts talkback with CMD_START_TALKBACK', () => {
-  for (const [model, profile] of Object.entries(deviceProfiles))
-    assert.equal(profile.talkbackCommand, model === 'T8160' ? true : undefined, model);
-});
-
-test('ha-eufy-cam#360 and #475: only T8425 and T8600 offer the light switch', () => {
-  for (const [model, profile] of Object.entries(deviceProfiles))
-    assert.equal(profile.light, ['T8425', 'T8600'].includes(model) ? true : undefined, model);
-  assert.equal(Object.isFrozen(deviceProfiles.T8425), true);
-  assert.equal(Object.isFrozen(deviceProfiles.T8600), true);
 });
 
 test('ha-eufy-cam#396 and #488: only six exact models offer the camera switch', () => {
@@ -89,7 +76,6 @@ test('ha-eufy-cam#396 and #488: only six exact models offer the camera switch', 
   for (const [model, profile] of Object.entries(deviceProfiles)) {
     assert.deepEqual(profile.enable, routes[model], model);
     if (routes[model]) {
-      assert.equal(Object.isFrozen(profile), true, model);
       assert.equal(Object.isFrozen(profile.enable), true, model);
     }
     // ha-eufy-cam#488: every admitted type has a switch form on each listed route, so a
@@ -110,7 +96,6 @@ test('only T8224 and T8W11C admit a reported type, and only for those exact pair
   for (const [model, profile] of Object.entries(deviceProfiles))
     if (!['T8224', 'T8W11C'].includes(model)) assert.equal(profile.reportedTypes, undefined, model);
   // ha-eufy-cam#403: the T8W11C pairs are covered in its own test below.
-  assert.deepEqual(deviceProfiles.T8W11C.reportedTypes, [10008]);
   const c30 = deviceProfiles.T8224;
   assert.deepEqual(c30.reportedTypes, [96]);
   assert.equal(Object.isFrozen(c30.reportedTypes), true);
@@ -218,174 +203,97 @@ function assertH3OwnerGates(camera, owner) {
   }
 }
 
-test('T8160-C has the T8160 type and adapter with the additional-H3 media policy', () => {
-  const profile = deviceProfiles['T8160-C'];
-  // Not a copy of the T8160 row: established media stays with the original four models.
-  assert.deepEqual(
-    { ...profile, features: { ...profile?.features } },
-    { type: 19, kind: 'camera', family: 'eufycam', topology: 'h3', features: h3Policy },
-  );
-  assert.equal(deviceProfiles.T8160.features.live, 'established');
-  assert.equal(exactDeviceProfile({ device_model: 'T8160-C', device_type: 19 }), profile);
-  for (const [device_model, device_type] of [
-    ['T8160-C', 23],
-    ['T8160-C', 31],
-    ['T8160-C', '19'],
-    ['T8160-X', 19],
-    ['T8160-Z', 19],
-    ['T8160-CC', 19],
-    ['T8160C', 19],
-    ['t8160-c', 19],
-    ['T8160-c', 19],
-    ['T8160-C ', 19],
-    [' T8160-C', 19],
-  ])
-    assert.equal(exactDeviceProfile({ device_model, device_type }), undefined, device_model);
-  const camera = {
-    category: 'eufy_security',
-    device_sn: 'CAM',
-    device_model: 'T8160-C',
-    device_type: 19,
-    parent_sn: reportedOwner.device_sn,
-    main_sw_version: '1.5.8.6',
-    main_hw_version: '0.0.3.7',
-  };
-  const result = discover([reportedOwner, camera]);
-  assert.deepEqual(result.relationships.get('CAM'), {
-    kind: 'station',
-    ownerId: reportedOwner.device_sn,
-  });
-  assert.equal(result.result.devices[1].model, 'T8160-C');
-  assert.equal(result.result.devices[1].firmware, '1.5.8.6');
-  assert.deepEqual(result.result.issues, []);
-  assertH3OwnerGates(camera, reportedOwner);
-  // The original T8160 keeps its model-only check, so only T8160-C needs the owner.
-  for (const feature of ['snapshot', 'live', 'recordings']) {
-    assert.equal(hasCameraMedia({ ...camera, device_model: 'T8160' }, undefined, feature), true);
-    assert.equal(hasCameraMedia(camera, undefined, feature), false);
-  }
-  for (const parent_sn of ['', 'CAM'])
-    assert.deepEqual(discover([reportedOwner, { ...camera, parent_sn }]).relationships.get('CAM'), {
-      kind: 'unsupported',
-      reason: 'invalid_device_relationship',
-    });
-  assert.equal(
-    discover([reportedOwner, { ...camera, parent_sn: 'HB\n' }]).result.issues[0].code,
-    'invalid_device_relationship',
-  );
-});
+for (const { model, original, type, owner, firmware, hardware, wrongTypes, aliases } of [
+  {
+    // ha-eufy-cam#149
+    model: 'T8160-C',
+    original: 'T8160',
+    type: 19,
+    owner: reportedOwner,
+    firmware: '1.5.8.6',
+    hardware: '0.0.3.7',
+    wrongTypes: [23, 31],
+    aliases: ['T8160-X', 'T8160-Z', 'T8160-CC', 'T8160C'],
+  },
+  {
+    // ha-eufy-cam#236
+    model: 'T8142-Z',
+    original: 'T8142',
+    type: 15,
+    owner: reportedOwner,
+    firmware: '3.3.8',
+    wrongTypes: [8, 14],
+    aliases: ['T8142R', 'T8142-V', 'T8142-ZZ', 'T8142Z'],
+  },
+  {
+    // ha-eufy-cam#315
+    model: 'T8142-R',
+    original: 'T8142',
+    type: 15,
+    owner: { ...reportedOwner, main_sw_version: '3.8.8.0' },
+    firmware: '3.0.5.7',
+    wrongTypes: [8, 14, 19],
+    aliases: ['T8142R', 'T8142-RR', 'T8142-R1'],
+  },
+]) {
+  test(`${model} has the ${original} type and adapter with the additional-H3 media policy`, () => {
+    const profile = deviceProfiles[model];
+    assert.deepEqual(
+      { ...profile, features: { ...profile?.features } },
+      { type, kind: 'camera', family: 'eufycam', topology: 'h3', features: h3Policy },
+    );
+    assert.equal(deviceProfiles[original].features.live, 'established');
+    for (const device_type of [...wrongTypes, String(type)])
+      assert.equal(
+        exactDeviceProfile({ device_model: model, device_type }),
+        undefined,
+        String(device_type),
+      );
+    for (const device_model of [
+      ...aliases,
+      model.toLowerCase(),
+      'T' + model.slice(1).toLowerCase(),
+      model + ' ',
+      ' ' + model,
+    ])
+      assert.equal(
+        exactDeviceProfile({ device_model, device_type: type }),
+        undefined,
+        device_model,
+      );
 
-// ha-eufy-cam#236: three eufyCam 2C Pro cameras reported as T8142-Z/15 under a T8030.
-test('T8142-Z has the T8142 type and adapter with the additional-H3 media policy', () => {
-  const profile = deviceProfiles['T8142-Z'];
-  // Not a copy of the T8142 row: established media stays with the original four models.
-  assert.deepEqual(
-    { ...profile, features: { ...profile?.features } },
-    { type: 15, kind: 'camera', family: 'eufycam', topology: 'h3', features: h3Policy },
-  );
-  assert.equal(deviceProfiles.T8142.features.live, 'established');
-  assert.equal(exactDeviceProfile({ device_model: 'T8142-Z', device_type: 15 }), profile);
-  for (const [device_model, device_type] of [
-    ['T8142-Z', 8],
-    ['T8142-Z', 14],
-    ['T8142-Z', '15'],
-    ['T8142R', 15],
-    ['T8142-V', 15],
-    ['T8142-ZZ', 15],
-    ['T8142Z', 15],
-    ['t8142-z', 15],
-    ['T8142-z', 15],
-    ['T8142-Z ', 15],
-    [' T8142-Z', 15],
-  ])
-    assert.equal(exactDeviceProfile({ device_model, device_type }), undefined, device_model);
-  const camera = {
-    category: 'eufy_security',
-    device_sn: 'CAM',
-    device_model: 'T8142-Z',
-    device_type: 15,
-    parent_sn: reportedOwner.device_sn,
-    main_sw_version: '3.3.8',
-  };
-  const result = discover([reportedOwner, camera]);
-  assert.deepEqual(result.relationships.get('CAM'), {
-    kind: 'station',
-    ownerId: reportedOwner.device_sn,
+    const camera = {
+      category: 'eufy_security',
+      device_sn: 'CAM',
+      device_model: model,
+      device_type: type,
+      parent_sn: owner.device_sn,
+      main_sw_version: firmware,
+      ...(hardware ? { main_hw_version: hardware } : {}),
+    };
+    const result = discover([owner, camera]);
+    assert.deepEqual(result.relationships.get('CAM'), {
+      kind: 'station',
+      ownerId: owner.device_sn,
+    });
+    assert.equal(result.result.devices[1].model, model);
+    assert.equal(result.result.devices[1].firmware, firmware);
+    assert.deepEqual(result.result.issues, []);
+    assertH3OwnerGates(camera, owner);
+    // The original model keeps its model-only admission.
+    for (const feature of ['snapshot', 'live', 'recordings'])
+      assert.equal(hasCameraMedia({ ...camera, device_model: original }, undefined, feature), true);
+    for (const parent_sn of ['', 'CAM'])
+      assert.deepEqual(discover([owner, { ...camera, parent_sn }]).relationships.get('CAM'), {
+        kind: 'unsupported',
+        reason: 'invalid_device_relationship',
+      });
+    assert.equal(
+      discover([owner, { ...camera, parent_sn: 'HB\n' }]).result.issues[0].code,
+      'invalid_device_relationship',
+    );
   });
-  assert.equal(result.result.devices[1].model, 'T8142-Z');
-  assert.equal(result.result.devices[1].firmware, '3.3.8');
-  assert.deepEqual(result.result.issues, []);
-  assertH3OwnerGates(camera, reportedOwner);
-  // The original T8142 keeps its model-only check, so only T8142-Z needs the owner.
-  for (const feature of ['snapshot', 'live', 'recordings']) {
-    assert.equal(hasCameraMedia({ ...camera, device_model: 'T8142' }, undefined, feature), true);
-    assert.equal(hasCameraMedia(camera, undefined, feature), false);
-  }
-  for (const parent_sn of ['', 'CAM'])
-    assert.deepEqual(discover([reportedOwner, { ...camera, parent_sn }]).relationships.get('CAM'), {
-      kind: 'unsupported',
-      reason: 'invalid_device_relationship',
-    });
-  assert.equal(
-    discover([reportedOwner, { ...camera, parent_sn: 'HB\n' }]).result.issues[0].code,
-    'invalid_device_relationship',
-  );
-});
-
-// ha-eufy-cam#315: a eufyCam 2C Pro reported as T8142-R/15 under a T8030 on 3.8.8.0.
-test('T8142-R has the T8142 type and adapter with the additional-H3 media policy', () => {
-  const profile = deviceProfiles['T8142-R'];
-  // Not a copy of the T8142 row: established media stays with the original four models.
-  assert.deepEqual(
-    { ...profile, features: { ...profile?.features } },
-    { type: 15, kind: 'camera', family: 'eufycam', topology: 'h3', features: h3Policy },
-  );
-  assert.equal(deviceProfiles.T8142.features.live, 'established');
-  assert.equal(exactDeviceProfile({ device_model: 'T8142-R', device_type: 15 }), profile);
-  for (const [device_model, device_type] of [
-    ['T8142-R', 8],
-    ['T8142-R', 14],
-    ['T8142-R', 19],
-    ['T8142-R', '15'],
-    ['T8142R', 15],
-    ['T8142-RR', 15],
-    ['T8142-R1', 15],
-    ['t8142-r', 15],
-    ['T8142-r', 15],
-    ['T8142-R ', 15],
-    [' T8142-R', 15],
-  ])
-    assert.equal(exactDeviceProfile({ device_model, device_type }), undefined, device_model);
-  const owner = { ...reportedOwner, main_sw_version: '3.8.8.0' };
-  const camera = {
-    category: 'eufy_security',
-    device_sn: 'CAM',
-    device_model: 'T8142-R',
-    device_type: 15,
-    parent_sn: owner.device_sn,
-    main_sw_version: '3.0.5.7',
-  };
-  const result = discover([owner, camera]);
-  assert.deepEqual(result.relationships.get('CAM'), { kind: 'station', ownerId: owner.device_sn });
-  assert.equal(result.result.devices[1].model, 'T8142-R');
-  assert.equal(result.result.devices[1].firmware, '3.0.5.7');
-  assert.deepEqual(result.result.issues, []);
-  assertH3OwnerGates(camera, owner);
-  // The original T8142 keeps its model-only check, so only T8142-R needs the owner.
-  for (const feature of ['snapshot', 'live', 'recordings']) {
-    assert.equal(hasCameraMedia({ ...camera, device_model: 'T8142' }, undefined, feature), true);
-    assert.equal(hasCameraMedia(camera, undefined, feature), false);
-  }
-  for (const parent_sn of ['', 'CAM'])
-    assert.deepEqual(discover([owner, { ...camera, parent_sn }]).relationships.get('CAM'), {
-      kind: 'unsupported',
-      reason: 'invalid_device_relationship',
-    });
-  assert.equal(
-    discover([owner, { ...camera, parent_sn: 'HB\n' }]).result.issues[0].code,
-    'invalid_device_relationship',
-  );
-});
+}
 
 // ha-eufy-cam#327: two eufyCam 2 Pro cameras reported as T8140-Z/14 on 4.6.9 under a T8030
 // on 3.8.9.4. T8140 already uses the additional-H3 policy, so this row is an exact copy.
@@ -547,8 +455,6 @@ test('T8210 and T8210C are admitted only as type 7 with the additional-H3 doorbe
     assert.equal(result.result.devices[1].model, model);
     assert.deepEqual(result.result.issues, []);
     assertH3OwnerGates(camera, reportedOwner);
-    for (const feature of ['snapshot', 'live', 'recordings'])
-      assert.equal(hasCameraMedia(camera, undefined, feature), false);
     for (const parent_sn of ['', 'CAM'])
       assert.deepEqual(
         discover([reportedOwner, { ...camera, parent_sn }]).relationships.get('CAM'),
@@ -598,8 +504,6 @@ test('T8215 admits only the reported Video Doorbell S4 pair, with media commands
   assert.equal(result.result.devices[1].firmware, '2.0.1.4');
   assert.deepEqual(result.result.issues, []);
   assertH3OwnerGates(camera, owner);
-  for (const feature of ['snapshot', 'live', 'recordings'])
-    assert.equal(hasCameraMedia(camera, undefined, feature), false);
   for (const parent_sn of ['', 'CAM'])
     assert.deepEqual(discover([owner, { ...camera, parent_sn }]).relationships.get('CAM'), {
       kind: 'unsupported',
@@ -676,7 +580,6 @@ test('T8400 keeps its H3 policy and admits only the exact pair to the standalone
   // ha-eufy-cam#396 and #488: the camera switch on both routes.
   assert.deepEqual(enable, ['h3', 'standalone']);
   assert.equal(profile.standaloneEvents, undefined);
-  assert.equal(Object.isFrozen(profile), true);
   assert.deepEqual(
     { ...h3, features: { ...h3.features } },
     {
@@ -784,7 +687,6 @@ test('T8410C has the T8410 H3 policy and its experimental standalone flag', () =
     const routes = model === 'T8410' ? ['h3', 'standalone'] : undefined;
     assert.deepEqual(enable, routes, model);
     assert.deepEqual(panTilt, routes, model);
-    assert.equal(Object.isFrozen(deviceProfiles[model]), true, model);
     assert.deepEqual({ ...h3, features: { ...h3.features } }, { ...indoor, features: h3Policy });
   }
   assert.equal(exactDeviceProfile({ device_model: 'T8410C', device_type: 31 }), profile);
@@ -1064,7 +966,6 @@ test('T8419 admits only the reported Indoor Cam C210 pair, H3 or behind the stan
   const profile = deviceProfiles.T8419;
   const { experimentalStandalone, ...h3 } = profile;
   assert.equal(experimentalStandalone, true);
-  assert.equal(Object.isFrozen(profile), true);
   assert.deepEqual(
     { ...h3, features: { ...h3.features } },
     {
@@ -1187,7 +1088,6 @@ test('T8W11C admits only the reported Indoor Cam C220 pairs, H3 or behind the st
   // ha-eufy-cam#431: talkback, only under an admitted HomeBase 3.
   assert.equal(talkback, true);
   assert.deepEqual(reportedTypes, [10008]);
-  assert.equal(Object.isFrozen(profile), true);
   assert.equal(Object.isFrozen(reportedTypes), true);
   assert.deepEqual(
     { ...h3, features: { ...h3.features } },
