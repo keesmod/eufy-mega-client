@@ -16,7 +16,8 @@ tracks the LTE transport and hardware obligations below.
 | T8150 / 110         | Cellular only                                 | Not admitted. No evidenced Mega cellular credentials or recording route                                      |
 | T8151, T8152, T8153 | Regional LTE variants                         | No inferred model/type admission. Regional mapping and descriptors remain unverified                         |
 
-The admitted media profile requires the exact model/type pair and a matching
+The admitted media profile requires the exact model/type pair, or since 0.31.18 a
+[variant](DISCOVERY.md#model-variants-03118) with type 111, and a matching
 T8030 / 18 owner whose serial starts with T8030. The inherited additional-H3
 guard requires numeric four-part owner firmware at least 2.0.9.7. This is a
 conservative software boundary, not a physically measured minimum firmware.

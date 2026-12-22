@@ -22,7 +22,7 @@ shows eufyCam 2C cameras received as `T8113-Z` with type 8 under a HomeBase 3.
 0.26.0 admits exactly that model code with the T8113 row below: the same generic
 Camera class, H3 topology and media policy. The reporter saw snapshots, live view
 and HomeBase recordings working with that entry added locally. This is reported,
-not independently reproduced. Unlisted suffixes remain `unsupported_device`. See
+not independently reproduced. See
 [MODEL_MATRIX.md](MODEL_MATRIX.md#reported-t8113-z-and-t8424-0260).
 
 ## Reported T8113-V, 0.28.2
@@ -263,8 +263,9 @@ HomeBase or connection profile is enabled. Camera serial, parent serial and
 channel remain the actual inventory values. The existing SDK adds HomeBase event
 properties for its T8030 serial profile. Unsupported properties remain unavailable.
 
-T8142R and other unresolved suffixes are not aliases. Unknown model/type pairs
-report `unsupported_device`. Unsupported parents retain `unsupported_station`.
+Since 0.31.18 other suffixes with a listed type are admitted as
+[variants](DISCOVERY.md#model-variants-03118) under a HomeBase 3. Unknown types report
+`unsupported_device`. Unsupported parents retain `unsupported_station`.
 The same inventory can retain usable cameras from another family. A malformed
 camera initialization reports `device_initialization_failed` without a protocol
 payload. Issue #143 tracks older-owner protocols and issue #142 standalone

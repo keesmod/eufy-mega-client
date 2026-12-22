@@ -7,7 +7,9 @@ import {
   hasCameraTalkback,
 } from './camera-media.js';
 import {
+  deviceProfile,
   exactDeviceProfile,
+  variantProfile,
   type CameraMediaFeature,
   type CommandRoute,
 } from './device-profiles.js';
@@ -482,15 +484,15 @@ export class DeviceTransport extends EventEmitter {
             existing.update(this.cameraWire(device));
             continue;
           }
-          // Discovery admits exact pairs. Family selection does not grant media access.
-          // ha-eufy-cam#252: the exact battery-doorbell profile also selects the doorbell
+          // Discovery admits exact pairs and variants by type. Family selection does not grant
+          // media access. ha-eufy-cam#252: the battery-doorbell profile also selects the doorbell
           // adapter for a type without a vendored doorbell predicate, such as T8215/97.
           const factory = Camera.isSmartDrop(device.device_type)
             ? SmartDrop
             : Camera.isLockWifiVideo(device.device_type)
               ? DoorbellCamera
               : Camera.isBatteryDoorbell(device.device_type) ||
-                  exactDeviceProfile(device)?.family === 'battery-doorbell'
+                  deviceProfile(device)?.family === 'battery-doorbell'
                 ? BatteryDoorbellCamera
                 : isFloodlightCamera(device)
                   ? FloodlightCamera
@@ -597,6 +599,7 @@ export class DeviceTransport extends EventEmitter {
       firmware:
         typeof raw.main_sw_version === 'string' && raw.main_sw_version ? raw.main_sw_version : null,
       hardware: typeof raw.main_hw_version === 'string' ? raw.main_hw_version : null,
+      ...(variantProfile(raw) ? { variant: true as const } : {}),
       ...observedDeviceState(raw, camera ? (key) => camera.getRawProperty(key) : undefined),
       ...(exactDeviceProfile(raw)?.light === true ? { light: this.lights.get(id) ?? null } : {}),
       ...(exactDeviceProfile(raw)?.enable ? { enabled: this.enabledState(id) } : {}),
@@ -1026,7 +1029,7 @@ export class DeviceTransport extends EventEmitter {
   /**
    * ha-eufy-cam#283: a camera detection push that names an admitted HomeBase
    * camera as its own station is routed to that camera's HomeBase, when the
-   * camera's exact profile allows it. Every other push is returned unchanged,
+   * camera's profile allows it. Every other push is returned unchanged,
    * so a camera's own mode or microSD push never reaches the HomeBase.
    */
   routePush(message: PushMessage): PushMessage {
@@ -1043,7 +1046,7 @@ export class DeviceTransport extends EventEmitter {
     if (
       !raw ||
       isStation(raw) ||
-      exactDeviceProfile(raw)?.selfNamedPushes !== true ||
+      deviceProfile(raw)?.selfNamedPushes !== true ||
       owner === undefined ||
       owner === id ||
       !this.stations.has(owner)

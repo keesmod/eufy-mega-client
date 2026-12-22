@@ -60,7 +60,8 @@ no settings, PTZ, talkback, non-camera actuation or legacy-cloud fallback is add
 
 ## Unsupported paths and remaining obligations
 
-Unknown tuples and suffixes return `unsupported_device`. T8212 type 7 and
+Unknown types return `unsupported_device`. Since 0.31.18 an unlisted code with a
+listed type, such as T8212/7, is a [variant](DISCOVERY.md#model-variants-03118).
 T8220/T8221/T8222 type 16 remain candidate associations. They need sanitized exact
 model/type inventory evidence before admission. 0.30.1 admits T8210/7 and
 T8210C/7 on public evidence, as described

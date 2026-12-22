@@ -5,7 +5,9 @@ camera catalogue, current reporter discussion and open implementation/hardware
 obligations. The dated baseline below applies only to its stated hardware.
 
 You can upgrade without a maintainer having tested your exact model. Missing
-evidence does not establish incompatibility. Actual missing protocol support and
+evidence does not establish incompatibility. Since 0.31.18 an unlisted
+[variant](DISCOVERY.md#model-variants-03118) of a known camera type on a HomeBase 3
+is admitted by itself. Actual missing protocol support and
 the consuming bridge's migration checks still apply. See the
 [community evidence policy](COMMUNITY_VALIDATION.md) and
 [report your camera results](https://github.com/keesmod/ha-eufy-cam/issues/new?template=compatibility.yml).

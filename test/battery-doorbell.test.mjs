@@ -213,11 +213,11 @@ for (const [model, type] of models) {
 test('unknown candidate pairs, wrong types, unavailable owners and broken initialization isolate failures', async () => {
   const candidates = [
     ['T8210', 16],
-    ['T8212', 7],
+    ['T8212', 16],
     ['T8220', 16],
     ['T8221', 16],
     ['T8222', 16],
-    ['T8214R', 94],
+    ['T8214R', 9999],
     ['T8223', 95],
   ];
   const rows = [
