@@ -2144,7 +2144,7 @@ observation keys.
 relationships and per-device issues, and since 0.31.0 admitted `accessories`. `listDevices(signal?)` retains `Device[]`
 and stable identifier fields. Recognized unsupported identities remain visible.
 Since 0.31.18 `Device.variant` is `true` on a camera that was admitted by its known
-device type under a HomeBase 3 while its model/type pair is not listed, and absent
+device type under a HomeBase 3 while its model code is not listed, and absent
 otherwise. See [model variants](DISCOVERY.md#model-variants-03118).
 See [the discovery contract](DISCOVERY.md) for operation gates and software evidence.
 

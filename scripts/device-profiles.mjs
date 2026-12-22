@@ -135,7 +135,7 @@ export async function renderDeviceProfiles(text) {
         ];
       }),
     '',
-    `A camera whose model/type pair is not listed is admitted as a variant when its type is`,
+    `A camera whose model code is not listed is admitted as a variant when its type is`,
     `${variantTypes.join(', ')}`,
     `and its parent is an admitted ${h3MediaOwner.model} with that owner firmware. It gets the family of that`,
     'type and H3 snapshot, live and recordings, and no command feature or standalone route.',

@@ -317,28 +317,23 @@ export const variantTypes: readonly number[] = Object.freeze(
 );
 
 /**
- * The profile of a model/type pair outside the table whose type is a known HomeBase 3 camera
- * type, such as a new regional suffix. Only for a row that names a T8030 as its parent.
- * Discovery also requires that parent to be an admitted HomeBase 3. A listed model qualifies
- * only within its own family, and never when its media is blocked.
+ * The profile of a model code outside the table whose type is a known HomeBase 3 camera type,
+ * such as a new regional suffix. A listed model keeps its exact types. Only for a row that names
+ * a T8030 as its parent. Discovery also requires that parent to be an admitted HomeBase 3.
  */
 export function variantProfile(raw: WireDevice): DeviceProfile | undefined {
   const model: unknown = raw.device_model,
     parent: unknown = raw.parent_sn;
   if (
-    exactDeviceProfile(raw) ||
     !receivedModel(model) ||
+    modelProfile(model) ||
     Object.hasOwn(accessoryProfiles, model) ||
     typeof parent !== 'string' ||
     !parent.startsWith(h3MediaOwner.model) ||
     parent === raw.device_sn
   )
     return undefined;
-  const variant = variantProfiles.get(raw.device_type);
-  const listed = modelProfile(model);
-  return listed && (listed.family !== variant?.family || listed.features.live === 'blocked')
-    ? undefined
-    : variant;
+  return variantProfiles.get(raw.device_type);
 }
 
 /** The exact profile, else the variant profile. Command features always need the exact one. */

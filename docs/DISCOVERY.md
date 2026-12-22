@@ -61,17 +61,19 @@ It does not infer new types from catalogue labels.
 Until 0.31.17 only listed model/type pairs were admitted, so every new regional
 suffix such as `T8142-R` needed its own release, although it uses the type and
 protocol of a listed model. On 2026-12-22 the owner decided to admit such
-variants. A pair outside [the profile table](DEVICE_PROFILES.md) is admitted
-when all of these hold:
+variants. A camera whose model code is not in
+[the profile table](DEVICE_PROFILES.md) is admitted when all of these hold:
 
 - Its device type is a listed HomeBase 3 camera type. The type selects the
   protocol adapter and every media command. The model code selects nothing there.
 - Its parent is a T8030 HomeBase 3 in the same inventory, with the owner
   firmware that H3 media needs.
 - Its model code has the catalogue shape: `T`, four uppercase letters or digits,
-  then optionally one to three more, or a hyphen and one or two more.
-- A listed model code qualifies only with another type of its own family, and
-  never when its media is blocked. Accessory and HomeBase model codes never do.
+  then optionally one to three more, or a hyphen and one or two more. It is not
+  the code of a listed accessory.
+
+A listed model code keeps its exact types. With any other type it stays
+`unsupported_device`.
 
 A variant gets snapshots, live view, recordings and events like the listed model
 of its type, and `Device.variant` is `true`. It gets no presets, pan and tilt,

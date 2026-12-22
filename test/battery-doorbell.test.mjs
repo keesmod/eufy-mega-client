@@ -218,7 +218,7 @@ test('unknown candidate pairs, wrong types, unavailable owners and broken initia
     ['T8221', 16],
     ['T8222', 16],
     ['T8214R', 9999],
-    ['T8223', 63],
+    ['T8223', 95],
   ];
   const rows = [
     owner(),

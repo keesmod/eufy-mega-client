@@ -225,7 +225,7 @@ test('unsupported Floodlight models, owners and initialization failures preserve
         ['T8422', 37],
         ['T8423', 38],
         ['T8424', 39],
-        ['T8425', 63],
+        ['T8425', 87],
       ].map(([model, type]) => camera(model, type, { device_sn: model + '_' + type })),
       camera('T8425', 47, { parent_sn: 'OLD_OWNER' }),
       camera('T8426', 87, { params: {} }),

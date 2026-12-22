@@ -166,10 +166,6 @@ for (const [model, type] of [
   // An unlisted model code with a known type.
   ['T8212', 7],
   ['T8216', 97],
-  // A listed model with another known type of its own family, as T8224/96 once was.
-  ['T8223', 95],
-  ['T8400', 31],
-  ['T8W11C', 10009],
 ])
   test(`${model}/${type} is admitted as a variant under its HomeBase 3`, () => {
     const { result, device, relationship } = admitted([owner(), camera(model, type)]);
@@ -276,7 +272,12 @@ test('unknown types, other products and other families stay refused', () => {
     ['T8530V', 55],
     ['T8790-Z', 90],
     ['T85V1', 203],
-    // A listed model of another family, a HomeBase and accessories.
+    // A listed model with another known type, a HomeBase and accessories.
+    ['T8400', 31],
+    ['T8223', 95],
+    ['T8425', 87],
+    ['T8142', 14],
+    ['T8W11C', 10009],
     ['T8142', 63],
     ['T8213', 19],
     ['T8530', 15],

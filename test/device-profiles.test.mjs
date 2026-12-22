@@ -132,7 +132,7 @@ test('only T8224 and T8W11C admit a reported type, and only for those exact pair
   for (const feature of ['snapshot', 'live', 'recordings']) {
     assert.equal(hasCameraMedia(camera, owner, feature), true);
     assert.equal(hasCameraMedia(camera, { ...owner, main_sw_version: '2.0.9.6' }, feature), false);
-    assert.equal(hasCameraMedia({ ...camera, device_type: 9999 }, owner, feature), false);
+    assert.equal(hasCameraMedia({ ...camera, device_type: 97 }, owner, feature), false);
   }
 });
 

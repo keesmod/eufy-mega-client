@@ -72,8 +72,8 @@ records decisions and working rules, not a second backlog.
   battery and wired doorbells, floodlight, wall-light, garage, integrated camera
   products, 4G and PoE/NVR topologies. Camera-bearing locks or parcel boxes do not
   authorize lock, door or parcel actuation.
-- On 2026-12-22 the owner decided to admit unlisted model variants of known
-  camera types under an admitted HomeBase 3, for media and events only. Command
+- On 2026-12-22 the owner decided to admit cameras with an unlisted model
+  code and a known camera type under an admitted HomeBase 3, for media and events only. Command
   features, other topologies, unknown types and camera-bearing locks and parcel
   boxes keep exact admission. See [model variants](DISCOVERY.md#model-variants-03118).
 - Classify by protocol type, model and actual topology. A marketing name such as

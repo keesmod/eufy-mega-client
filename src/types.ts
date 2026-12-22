@@ -199,8 +199,8 @@ export interface Device {
   firmware: string | null;
   hardware: string | null;
   /**
-   * Since 0.31.18: this camera's model code and device type are not a listed pair, and it was
-   * admitted under its HomeBase 3 by its known device type. Media and events only, not yet
+   * Since 0.31.18: this camera's model code is not a listed one, and it was admitted under its
+   * HomeBase 3 by its known device type. Media and events only, not yet
    * confirmed on hardware. Absent on every other device.
    */
   variant?: true;

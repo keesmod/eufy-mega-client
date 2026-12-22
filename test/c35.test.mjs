@@ -84,7 +84,7 @@ test('C35 unsupported owner and model variants never grant media or create a fak
   for (const change of [
     { device_model: 'T8110VXYZ' },
     { device_model: 'E8110' },
-    { device_type: 9999 },
+    { device_type: 1 },
   ]) {
     const result = discover([rows[0], { ...camera, ...change }]).result;
     assert.equal(result.devices.length, 1);

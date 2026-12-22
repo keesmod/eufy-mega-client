@@ -2626,7 +2626,7 @@ account for the rest. The check compares exact names and numeric values, not jus
 `INDOOR_PT_CAMERA_C220_V3`. The first two are camera-bearing products in Eufy's
 primary documentation. The other three stay unresolved rather than disappearing.
 
-The `R` rows below hold every model/type pair the current client admits, as the
+The `R` rows below hold every model/type pair the current client lists, as the
 [device-profile policy](DEVICE_PROFILES.md) generates them. Other model/type
 associations remain catalogue associations for investigation. New fixture admission is not an
 observation from a Mega hardware inventory. Eufy's
@@ -2796,7 +2796,9 @@ new exposure or event-specific image.
 | N/A  | No camera function on an owner-only device. This does not exclude its station status or recording ownership.                                                                                                                                     |
 
 For R rows, H3 results apply only to the exact model stated in the evidence
-column. Candidate codes with an unlisted type remain B1/U. For C rows, B1/U applies to
+column. Unlisted candidate codes remain B1/U. Since 0.31.18 those with a
+listed type enter as [variants](DISCOVERY.md#model-variants-03118), without feature
+evidence. For C rows, B1/U applies to
 every listed topology. State covers available identity, firmware and
 availability. Battery is shown separately. Discovery initially returns battery
 null. The adapter reads a valid observed percentage or leaves it null. No
