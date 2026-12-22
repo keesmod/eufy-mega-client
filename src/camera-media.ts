@@ -1,8 +1,10 @@
 import type { WireDevice } from './types.js';
 import {
+  deviceProfile,
   exactDeviceProfile,
   h3MediaOwner,
   modelProfile,
+  variantProfile,
   type CameraMediaFeature,
 } from './device-profiles.js';
 
@@ -12,7 +14,7 @@ export function hasCameraMedia(
   feature: CameraMediaFeature = 'live',
 ): boolean {
   if (!camera) return false;
-  const profile = modelProfile(camera.device_model);
+  const profile = modelProfile(camera.device_model) ?? variantProfile(camera);
   const admission = profile?.features[feature];
   if (admission === 'established') return true;
   return admission === 'h3' && admittedH3Owner(camera, owner);
@@ -72,10 +74,10 @@ export function hasCameraEnable(camera: WireDevice | undefined, owner?: WireDevi
   );
 }
 
-/** The exact camera under its actual T8030 parent with admitted owner firmware. */
-function admittedH3Owner(camera: WireDevice, owner?: WireDevice): boolean {
+/** An admitted camera, exact or variant, under its actual T8030 parent with admitted owner firmware. */
+export function admittedH3Owner(camera: WireDevice, owner?: WireDevice): boolean {
   if (
-    !exactDeviceProfile(camera) ||
+    !deviceProfile(camera) ||
     owner?.device_model !== h3MediaOwner.model ||
     exactDeviceProfile(owner)?.kind !== 'station' ||
     owner.device_sn !== camera.parent_sn ||

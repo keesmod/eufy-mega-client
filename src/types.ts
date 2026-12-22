@@ -198,6 +198,12 @@ export interface Device {
   name: string;
   firmware: string | null;
   hardware: string | null;
+  /**
+   * Since 0.31.18: this camera's model code is not a listed one, and it was admitted under its
+   * HomeBase 3 by its known device type. Media and events only, not yet
+   * confirmed on hardware. Absent on every other device.
+   */
+  variant?: true;
   battery: number | null;
   /** Last reported device status, not reachability inferred from its HomeBase. */
   availability?: 'online' | 'offline' | 'disabled' | null;

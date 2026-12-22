@@ -30,7 +30,8 @@ parent retains a camera descriptor with `standalone_transport_unverified`,
 without creating a HomeBase entity, opening a connection or enabling events.
 The experimental standalone S100 below is the only wall-light opt-in exception.
 Other owners return `unsupported_station`. Unknown or mismatched model/type pairs
-return `unsupported_device`. Adapter initialization failures remain local to the
+return `unsupported_device`. Since 0.31.18 an unlisted code with type 10005 is a
+[variant](DISCOVERY.md#model-variants-03118) under a HomeBase 3. Adapter initialization failures remain local to the
 camera. Changing an owner removes old listeners and observations.
 
 Only motion/person properties enable their respective detections. Ring codes

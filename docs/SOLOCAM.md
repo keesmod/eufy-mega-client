@@ -36,8 +36,9 @@ doorbell adapters are preserved.
 An empty or self parent retains a camera descriptor with itself as connection
 owner and `standalone_transport_unverified`. It creates no HomeBase entity,
 station connection or event/media route. Other owners remain
-`unsupported_station`. Unknown model/type pairs and unresolved T8124V/R suffixes
-remain `unsupported_device`. An initialization failure remains local to that
+`unsupported_station`. Unknown types remain `unsupported_device`. Since 0.31.18 an
+unlisted suffix such as T8124V is a [variant](DISCOVERY.md#model-variants-03118) under
+a HomeBase 3. An initialization failure remains local to that
 camera and reports `device_initialization_failed`.
 
 ## State and events

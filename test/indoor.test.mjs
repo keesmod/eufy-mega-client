@@ -279,10 +279,10 @@ test('Indoor rejects unresolved aliases, mismatched types and unsupported owners
       camera('T8440', 44),
       // ha-eufy-cam#403 admits only T8W11C/10010 and T8W11C/10008, not the unresolved V3 type.
       camera('T8W11C', 10011),
-      // ha-eufy-cam#319 admits only T8419/10009. The T8W11P alias stays unverified.
-      camera('T8W11P', 10009),
       camera('T8419N', 10011),
       camera('T8400', 31),
+      // An alias with a known type is a variant only under an admitted HomeBase 3.
+      camera('T8W11P', 10009, { parent_sn: 'OLD_OWNER' }),
       camera('T8411', 35, { parent_sn: 'OLD_OWNER' }),
       camera('T8414', 100, { params: {} }),
       camera('T8416', 104),

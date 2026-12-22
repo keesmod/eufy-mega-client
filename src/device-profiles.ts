@@ -86,7 +86,8 @@ export const h3MediaOwner = Object.freeze({
   minimumFirmware: Object.freeze([2, 0, 9, 7]),
 });
 
-// Exact existing discovery and media policy. No model-prefix or type-only admission.
+// Exact existing discovery and media policy. A camera outside this table is admitted only as
+// a variant under a HomeBase 3, see variantProfile.
 // The original four established routes intentionally retain their model-only media
 // check. Discovery still validates their exact pairs and actual connection owner.
 export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.freeze({
@@ -280,6 +281,64 @@ export function exactDeviceProfile(raw: WireDevice): DeviceProfile | undefined {
     ? profile
     : undefined;
 }
+
+/**
+ * A received model code in the catalogue shape, at most eight characters. It may end in a
+ * hyphen suffix such as T8113-Z (ha-eufy-cam#129) or up to three unhyphenated characters
+ * such as T8410C (ha-eufy-cam#149). Serials and free text never match, and values are
+ * never trimmed, so diagnostics stay bounded.
+ */
+export const receivedModel = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  value.length <= 8 &&
+  /^T[A-Z0-9]{4}(?:[A-Z0-9]{1,3}|-[A-Z0-9]{1,2})?$/.test(value);
+
+// The HomeBase 3 profile per camera type, for model codes the table does not list. The type
+// selects the vendored adapter and every media command, the model code selects nothing there.
+// Media and events only: presets, pan and tilt, talkback, the light, the camera switch and the
+// standalone route stay with exact pairs. Locks and parcel boxes with a camera never qualify.
+const variantProfiles: ReadonlyMap<number, DeviceProfile> = new Map(
+  Object.values(deviceProfiles).flatMap(
+    ({ type, reportedTypes, family, features, selfNamedPushes }): [number, DeviceProfile][] =>
+      family === 'homebase' || family === 'integrated' || features.live === 'blocked'
+        ? []
+        : [type, ...(reportedTypes ?? [])].map((t) => [
+            t,
+            Object.freeze({
+              ...camera(t, family, 'h3', h3Media),
+              ...(selfNamedPushes && { selfNamedPushes }),
+            }),
+          ]),
+  ),
+);
+/** The camera types that admit a variant, ascending. */
+export const variantTypes: readonly number[] = Object.freeze(
+  [...variantProfiles.keys()].sort((a, b) => a - b),
+);
+
+/**
+ * The profile of a model code outside the table whose type is a known HomeBase 3 camera type,
+ * such as a new regional suffix. A listed model keeps its exact types. Only for a row that names
+ * a T8030 as its parent. Discovery also requires that parent to be an admitted HomeBase 3.
+ */
+export function variantProfile(raw: WireDevice): DeviceProfile | undefined {
+  const model: unknown = raw.device_model,
+    parent: unknown = raw.parent_sn;
+  if (
+    !receivedModel(model) ||
+    modelProfile(model) ||
+    Object.hasOwn(accessoryProfiles, model) ||
+    typeof parent !== 'string' ||
+    !parent.startsWith(h3MediaOwner.model) ||
+    parent === raw.device_sn
+  )
+    return undefined;
+  return variantProfiles.get(raw.device_type);
+}
+
+/** The exact profile, else the variant profile. Command features always need the exact one. */
+export const deviceProfile = (raw: WireDevice): DeviceProfile | undefined =>
+  exactDeviceProfile(raw) ?? variantProfile(raw);
 
 // Software evidence only. Dated hardware observations stay in MODEL_MATRIX.md.
 export const profileEvidence: Readonly<Record<DeviceProfile['family'], string>> = Object.freeze({

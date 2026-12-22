@@ -82,7 +82,7 @@ test('C35 unsupported owner and model variants never grant media or create a fak
   }
   const { camera, rows } = inventory(profile);
   for (const change of [
-    { device_model: 'T8110V' },
+    { device_model: 'T8110VXYZ' },
     { device_model: 'E8110' },
     { device_type: 1 },
   ]) {

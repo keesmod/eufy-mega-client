@@ -37,11 +37,12 @@ since 0.30.0 the [standalone T8410C](#experimental-standalone-t8410c-0300),
 since 0.31.6 the [standalone T8419](#indoor-cam-c210-t8419-0316), since
 0.31.8 the [standalone T8400](#experimental-standalone-t8400-0318) and since
 0.31.11 the [standalone T8W11C](#indoor-cam-c220-t8w11c-03111) are the only
-opt-in exceptions. Other owners report `unsupported_station`. T8440, T8W11P and
-T8419N remain unadmitted because their exact matrix association or relevant
-topology is unresolved. C210/C220 subtypes are not inferred: only the received
-pair `T8419`/10009 and the publicly reported pairs `T8W11C`/10010 and
-`T8W11C`/10008 are admitted. The T8410 and T8410C names
+opt-in exceptions. Other owners report `unsupported_station`. T8440/44 and
+T8419N/10011 remain unadmitted because their exact matrix association or relevant
+topology is unresolved. Of the C210/C220 subtypes only the received pair
+`T8419`/10009 and the publicly reported pairs `T8W11C`/10010 and `T8W11C`/10008
+are listed. Since 0.31.18 another code with one of these types, such as T8W11P, is a
+[variant](DISCOVERY.md#model-variants-03118) under a HomeBase 3. The T8410 and T8410C names
 follow Eufy's [HomeBase compatibility guide][HB-guide-EU], which names T8410
 "Indoor Cam E220" and T8410C "Indoor Cam Pan&Tilt 2K". Eufy's own
 [Indoor Cam comparison][Indoor] still names T8410 "Indoor Cam 2K Pan & Tilt"
@@ -822,7 +823,8 @@ and missing hardware reports alone do not block ordinary upgrades.
 
 ## H3 media profile
 
-The added media admission requires one of the exact pairs above, an actual
+The added media admission requires one of the exact pairs above, or since 0.31.18 a
+[variant](DISCOVERY.md#model-variants-03118) of their types, an actual
 matching T8030/type 18 inventory parent with a T8030 serial prefix, LAN-derived
 credentials and numeric four-part owner firmware at or above 2.0.9.7. This is
 the conservative additional-H3 profile already used by the client, not a newly

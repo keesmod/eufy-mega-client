@@ -73,9 +73,11 @@ for (const [model, type, kind, family, standalone, h3, media] of profileBaseline
       assert.equal(result.result.devices[1].kind, kind);
     }
     // T8224 also admits its reported type 96 (ha-eufy-cam#40), so its wrong type skips it.
+    // An unlisted model code with a known type can be a variant, see variants.test.mjs.
     for (const bad of [
       { ...camera, device_type: model === 'T8224' ? type + 2 : type + 1 },
-      { ...camera, device_model: 'T9999' },
+      { ...camera, device_model: 'T9999', device_type: 9999 },
+      { ...camera, device_model: 'T9999', parent_sn: '' },
       { ...camera, device_model: model.toLowerCase() },
     ]) {
       const result = discover([owner, bad]).result;
@@ -128,7 +130,10 @@ for (const [model, type, kind, family, standalone, h3, media] of profileBaseline
     );
     for (const main_sw_version of [undefined, '', '0.0.0.0', '1.2.3', 'malformed'])
       assert.equal(hasCameraMedia({ ...camera, main_sw_version }, owner), media !== 'blocked');
-    assert.equal(hasCameraMedia({ ...camera, device_model: 'T9999' }, owner), false);
+    assert.equal(
+      hasCameraMedia({ ...camera, device_model: 'T9999', device_type: 9999 }, owner),
+      false,
+    );
   });
 }
 

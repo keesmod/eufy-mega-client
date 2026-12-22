@@ -32,8 +32,8 @@ Each recognized device has a relationship with one of these kinds:
   The recognized identity remains visible, but cannot inherit another route.
 
 `issues` contains the zero-based inventory row `index`, a validated `deviceId`
-when available, and a fixed `code`. Unknown model/type pairs produce
-`unsupported_device` and no public Device. Malformed identities or relationships
+when available, and a fixed `code`. Unknown model/type pairs, apart from
+[model variants](#model-variants-03118), produce `unsupported_device` and no public Device. Malformed identities or relationships
 produce explicit errors without removing unrelated usable devices. Duplicate IDs
 are rejected for every affected security row, including a collision with an
 unknown model or another category. A duplicated or malformed parent cannot own
@@ -54,7 +54,37 @@ Consumers that need admission reasons should use `discoverDevices()`. A listed
 identity alone does not establish operational support. Returned results are
 copies containing no raw wire data, credentials or protocol objects. The exact
 model/type registry preserves T8030/18, T8160/19, T8213/91, T8142/15 and T8134/63.
-It does not infer new model associations from catalogue labels.
+It does not infer new types from catalogue labels.
+
+## Model variants, 0.31.18
+
+Until 0.31.17 only listed model/type pairs were admitted, so every new regional
+suffix such as `T8142-R` needed its own release, although it uses the type and
+protocol of a listed model. On 2026-12-22 the owner decided to admit such
+variants. A camera whose model code is not in
+[the profile table](DEVICE_PROFILES.md) is admitted when all of these hold:
+
+- Its device type is a listed HomeBase 3 camera type. The type selects the
+  protocol adapter and every media command. The model code selects nothing there.
+- Its parent is a T8030 HomeBase 3 in the same inventory, with the owner
+  firmware that H3 media needs.
+- Its model code has the catalogue shape: `T`, four uppercase letters or digits,
+  then optionally one to three more, or a hyphen and one or two more. It is not
+  the code of a listed accessory.
+
+A listed model code keeps its exact types. With any other type it stays
+`unsupported_device`.
+
+A variant gets snapshots, live view, recordings and events like the listed model
+of its type, and `Device.variant` is `true`. It gets no presets, pan and tilt,
+talkback, light or camera switch, which stay with exact pairs. Locks and parcel
+boxes with a camera, standalone cameras, older HomeBases, NVRs and unknown types
+stay refused with the received model and type in the issue.
+
+This is recognition with [software evidence](../test/variants.test.mjs). No
+variant is confirmed on hardware by it. A reported variant can still get its own
+row, which removes the mark and allows command features. Sections elsewhere that
+say a suffix or alias stays `unsupported_device` describe the release they name.
 
 ## Transport and lifecycle
 
