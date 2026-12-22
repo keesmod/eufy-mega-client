@@ -823,7 +823,8 @@ and missing hardware reports alone do not block ordinary upgrades.
 
 ## H3 media profile
 
-The added media admission requires one of the exact pairs above, an actual
+The added media admission requires one of the exact pairs above, or since 0.31.18 a
+[variant](DISCOVERY.md#model-variants-03118) of their types, an actual
 matching T8030/type 18 inventory parent with a T8030 serial prefix, LAN-derived
 credentials and numeric four-part owner firmware at or above 2.0.9.7. This is
 the conservative additional-H3 profile already used by the client, not a newly

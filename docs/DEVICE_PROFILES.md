@@ -7,7 +7,8 @@ public API and private protocol adapters remain unchanged.
 
 ## Reading the policy
 
-Recognition only means the exact model/type pair has a descriptor. Discovery
+Recognition only means the exact model/type pair has a descriptor, or since 0.31.18
+that the camera is a [variant](DISCOVERY.md#model-variants-03118) of a listed type. Discovery
 validates the actual inventory relationship. `h3` requires an admitted HomeBase
 owner, `h3-or-standalone` also retains an empty/self-parent descriptor, and
 `standalone` rejects an H3 command relationship. A standalone descriptor reports
