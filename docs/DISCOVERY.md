@@ -86,6 +86,27 @@ variant is confirmed on hardware by it. A reported variant can still get its own
 row, which removes the mark and allows command features. Sections elsewhere that
 say a suffix or alias stays `unsupported_device` describe the release they name.
 
+## Custom guard mode names, 0.31.18
+
+A HomeBase row can carry `guardModeNames`, for example `{ 3: 'Night' }`, the
+names a user gave the custom guard modes 3, 4 and 5 in the Eufy app
+([ha-eufy-cam#538](https://github.com/keesmod/ha-eufy-cam/issues/538)).
+`discoverDevices`, `listDevices` and `getDeviceState` return it. The commands
+keep using the mode number.
+
+The names come from parameter 1256 of the HomeBase in the cloud inventory, base64
+JSON with a list `modes` of rows with `mode` and `title`. This was read on
+2026-12-23 on the maintainer's `T8030` with firmware 3.8.9.4. Its list had rows for
+Home and Away with an empty title, one named custom mode 3 and no row for modes 4
+and 5. The device information that the HomeBase sent over P2P had no parameter 1256. Other HomeBase models are not checked.
+
+- A name follows a change in the Eufy app only with a new discovery.
+- Only modes 3, 4 and 5 get a name. White space and control characters become one
+  space, and a name is cut at 64 characters. Names are not checked for duplicates
+  or for names of other modes.
+- A missing, malformed or oversized list gives no `guardModeNames` and no issue.
+- Names are private text. Keep them out of logs and shared diagnostics.
+
 ## Transport and lifecycle
 
 The adapter loads admitted relationships independently. Camera initialization

@@ -203,6 +203,14 @@ export interface Device {
    * confirmed on hardware. Absent on every other device.
    */
   variant?: true;
+  /**
+   * Since 0.31.18, ha-eufy-cam#538: the names from the Eufy app of the custom
+   * guard modes 3, 4 and 5, by mode number, only on a HomeBase. The cloud
+   * inventory gives them, so a new name appears with the next discovery. A
+   * custom mode without a name has no entry. Absent without any name. Each
+   * name has at most 64 characters and is private text of the user.
+   */
+  guardModeNames?: Record<number, string>;
   battery: number | null;
   /** Last reported device status, not reachability inferred from its HomeBase. */
   availability?: 'online' | 'offline' | 'disabled' | null;

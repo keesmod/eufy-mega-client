@@ -10,6 +10,7 @@ import {
 } from './device-profiles.js';
 import { observedDeviceState } from './device-state.js';
 import { cloudEnabled, enableForm } from './enable.js';
+import { customGuardModeNames } from './guard-mode-names.js';
 import { lanAddress } from './network.js';
 import {
   EufyError,
@@ -309,6 +310,7 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
           : null,
       hardware: typeof device.main_hw_version === 'string' ? device.main_hw_version : null,
       ...(variantProfile(device) ? { variant: true as const } : {}),
+      ...(isStation(device) ? customGuardModeNames(device) : {}),
       ...observedDeviceState(device),
       // ha-eufy-cam#388: unknown until the HomeBase reports, never the cloud value.
       ...(exactDeviceProfile(device)?.light === true ? { light: null } : {}),
