@@ -80,6 +80,15 @@ const camera = (
     features: Object.freeze(features),
   });
 
+// ha-eufy-cam#535: exact cameras with pan and tilt steps only via a HomeBase 3.
+// A standalone descriptor alone never admits a command.
+const panTiltCamera = (
+  type: number,
+  family: CameraFamily,
+  topology: CameraTopology,
+): DeviceProfile =>
+  Object.freeze({ ...camera(type, family, topology, h3Media), panTilt: routes('h3') });
+
 // Existing additional-H3 software boundary, not a measured minimum for every model.
 export const h3MediaOwner = Object.freeze({
   model: 'T8030',
@@ -115,19 +124,21 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8410C: Object.freeze({
     ...camera(31, 'indoor', 'h3-or-standalone', h3Media),
     experimentalStandalone: true,
+    panTilt: routes('h3', 'standalone'),
   }),
   T8401: camera(34, 'indoor', 'h3-or-standalone', h3Media),
-  T8411: camera(35, 'indoor', 'h3-or-standalone', h3Media),
+  T8411: panTiltCamera(35, 'indoor', 'h3-or-standalone'),
   T8441: camera(45, 'indoor', 'h3-or-standalone', h3Media),
   T8442: camera(46, 'indoor', 'h3-or-standalone', h3Media),
-  T8414: camera(100, 'indoor', 'h3-or-standalone', h3Media),
-  T8416: camera(104, 'indoor', 'h3-or-standalone', h3Media),
-  T8417: camera(105, 'indoor', 'h3-or-standalone', h3Media),
+  T8414: panTiltCamera(100, 'indoor', 'h3-or-standalone'),
+  T8416: panTiltCamera(104, 'indoor', 'h3-or-standalone'),
+  T8417: panTiltCamera(105, 'indoor', 'h3-or-standalone'),
   // ha-eufy-cam#319: Indoor Cam C210, reported as T8419/10009 as its own parent. Only this
   // exact pair. Standalone behind experimentalStandalone, H3 media under a HomeBase 3.
   T8419: Object.freeze({
     ...camera(10009, 'indoor', 'h3-or-standalone', h3Media),
     experimentalStandalone: true,
+    panTilt: routes('h3', 'standalone'),
   }),
   // ha-eufy-cam#403: Indoor Cam C220. Public reports name T8W11C/10010 under a T8030 and
   // T8W11C/10008 on Wi-Fi without a HomeBase. Only these exact pairs. Standalone behind
@@ -136,10 +147,11 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8W11C: Object.freeze({
     ...camera(10010, 'indoor', 'h3-or-standalone', h3Media, [10008]),
     experimentalStandalone: true,
+    panTilt: routes('h3', 'standalone'),
     talkback: true,
   }),
   // ha-eufy-cam#136: Wired Cam C31, reported as T817L/10031 under a T8030. Only this exact pair.
-  T817L: camera(10031, 'indoor', 'h3-or-standalone', h3Media),
+  T817L: panTiltCamera(10031, 'indoor', 'h3-or-standalone'),
   // ha-eufy-cam#283: T8404/type 314 under a T8030, reported on 2026-11-21. Only this exact pair.
   // Its pushes reached no event on that HomeBase 3, see docs/INDOOR.md, E10 events.
   T8404: Object.freeze({
@@ -153,7 +165,7 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
     topology: 'owner',
     features: blockedMedia,
   }),
-  T86P2: camera(111, 'lte', 'h3-or-standalone', h3Media),
+  T86P2: panTiltCamera(111, 'lte', 'h3-or-standalone'),
   T8111: camera(1, 'eufycam', 'h3', h3Media),
   T8110: camera(10035, 'eufycam', 'h3-or-standalone', h3Media),
   T8112: camera(4, 'eufycam', 'h3', h3Media),
@@ -174,7 +186,7 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8600: Object.freeze({ ...camera(24, 'eufycam', 'h3', h3Media), light: true }),
   T8162: camera(26, 'eufycam', 'h3', h3Media),
   T8144: camera(49, 'eufycam', 'h3', h3Media),
-  T8172: camera(89, 'eufycam', 'h3', h3Media),
+  T8172: panTiltCamera(89, 'eufycam', 'h3'),
   // ha-eufy-cam#396: with the camera switch under an admitted HomeBase 3.
   // ha-eufy-cam#434: talkback under an admitted HomeBase 3, started with CMD_START_TALKBACK.
   // The vendored local start without a command played nothing on the maintainer bench, the
@@ -232,8 +244,8 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   T8124: camera(62, 'solo', 'h3-or-standalone', h3Media),
   T8134: camera(63, 'solo', 'h3-or-standalone', establishedMedia),
   T8B00: camera(64, 'solo', 'h3-or-standalone', h3Media),
-  T8171: camera(88, 'solo', 'h3-or-standalone', h3Media),
-  T8173: camera(98, 'solo', 'h3-or-standalone', h3Media),
+  T8171: panTiltCamera(88, 'solo', 'h3-or-standalone'),
+  T8173: panTiltCamera(98, 'solo', 'h3-or-standalone'),
   T8452: camera(132, 'garage', 'standalone', blockedMedia),
   T8453: camera(133, 'garage', 'standalone', blockedMedia),
   // keesmod/eufy-mega-client#142: standalone T84A1 behind experimentalStandalone, ha-eufy-cam#66.
@@ -256,7 +268,7 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
     panTilt: routes('h3'),
     presets: true,
   }),
-  T8426: camera(87, 'floodlight', 'h3-or-standalone', h3Media),
+  T8426: panTiltCamera(87, 'floodlight', 'h3-or-standalone'),
   // ha-eufy-cam#129: a T8424 stays its own station when HomeBase 3 stores its video.
   // keesmod/eufy-mega-client#142: standalone T8424 behind experimentalStandalone.
   T8424: Object.freeze({

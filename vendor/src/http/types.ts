@@ -10630,6 +10630,7 @@ export const DeviceCommands: Commands = {
     CommandName.DeviceSnooze,
   ],
   [DeviceType.SOLO_CAMERA_E30]: [
+    CommandName.DevicePanAndTilt, // eufy-mega-client 0.31.18: one step (ha-eufy-cam#535)
     CommandName.DeviceStartLivestream,
     CommandName.DeviceStopLivestream,
     CommandName.DeviceStartDownload,
@@ -10895,8 +10896,9 @@ export const DeviceCommands: Commands = {
     CommandName.DeviceStopTalkback,
     CommandName.DeviceSnooze,
   ],
-  // eufy-mega-client 0.28.0: media commands only. PTZ, talkback and settings stay out of scope.
+  // eufy-mega-client 0.28.0: media commands. Talkback and settings stay out of scope.
   [DeviceType.WIRED_CAM_C31]: [
+    CommandName.DevicePanAndTilt, // eufy-mega-client 0.31.18: one step (ha-eufy-cam#535)
     CommandName.DeviceStartLivestream,
     CommandName.DeviceStopLivestream,
     CommandName.DeviceStartDownload,

@@ -13,6 +13,7 @@ import { hasCameraMedia } from '../dist/camera-media.js';
 import { EufyError } from '../dist/index.js';
 import { BatteryDoorbellCamera, CommandName, IndoorCamera } from '../dist/vendor/http/index.js';
 import { renderDeviceProfiles } from '../scripts/device-profiles.mjs';
+import { panTiltProfiles } from './fixtures/pan-tilt.mjs';
 import { profileBaseline } from './fixtures/device-profile-baseline.mjs';
 import { mediaFixture } from './fixtures/media.mjs';
 import { indoorMedia } from './fixtures/indoor-media.mjs';
@@ -51,16 +52,18 @@ test('only the listed profiles offer each camera control flag', () => {
   }
 });
 
-test('ha-eufy-cam#430 and #488: only T8170, T8425 and T8410 offer pan and tilt steps', () => {
-  // ha-eufy-cam#488: the T8410 on both routes, under a HomeBase 3 and standalone.
-  const routes = { T8170: ['h3'], T8425: ['h3'], T8410: ['h3', 'standalone'] };
-  for (const [model, profile] of Object.entries(deviceProfiles))
-    assert.deepEqual(profile.panTilt, routes[model], model);
-  for (const model of Object.keys(routes)) {
-    assert.equal(Object.isFrozen(deviceProfiles[model].panTilt), true, model);
+test('pan and tilt admission matches each exact pair and its command routes', () => {
+  for (const { model, type } of panTiltProfiles)
+    assert.ok(exactDeviceProfile({ device_model: model, device_type: type }), model);
+  for (const [model, profile] of Object.entries(deviceProfiles)) {
+    for (const type of [profile.type, ...(profile.reportedTypes ?? [])]) {
+      const expected = panTiltProfiles.find((p) => p.model === model && p.type === type);
+      const routes = expected?.standalone ? ['h3', 'standalone'] : expected ? ['h3'] : undefined;
+      assert.deepEqual(profile.panTilt, routes, `${model}/${type}`);
+      if (expected) assert.ok(Object.isFrozen(profile.panTilt), model);
+      if (expected?.standalone) assert.equal(profile.experimentalStandalone, true, model);
+    }
   }
-  // The standalone route needs the standalone opt-in of the same profile.
-  assert.equal(deviceProfiles.T8410.experimentalStandalone, true);
 });
 
 test('ha-eufy-cam#396 and #488: only six exact models offer the camera switch', () => {
@@ -682,11 +685,9 @@ test('T8410C has the T8410 H3 policy and its experimental standalone flag', () =
   for (const model of ['T8410', 'T8410C']) {
     const { experimentalStandalone, enable, panTilt, ...h3 } = deviceProfiles[model];
     assert.equal(experimentalStandalone, true, model);
-    // ha-eufy-cam#396, #430 and #488: only the T8410 has the camera switch and pan and tilt
-    // steps, both on both routes.
-    const routes = model === 'T8410' ? ['h3', 'standalone'] : undefined;
-    assert.deepEqual(enable, routes, model);
-    assert.deepEqual(panTilt, routes, model);
+    // ha-eufy-cam#535: both turn, only the T8410 has the camera switch.
+    assert.deepEqual(enable, model === 'T8410' ? ['h3', 'standalone'] : undefined, model);
+    assert.deepEqual(panTilt, ['h3', 'standalone'], model);
     assert.deepEqual({ ...h3, features: { ...h3.features } }, { ...indoor, features: h3Policy });
   }
   assert.equal(exactDeviceProfile({ device_model: 'T8410C', device_type: 31 }), profile);
@@ -796,7 +797,7 @@ test('T8424 is recognized as its own station and never as an H3 camera', () => {
   assert.equal(exactDeviceProfile({ device_model: 'T8424', device_type: 37 }), undefined);
 });
 
-test('T817L admits only the reported Wired Cam C31 pair, with media commands only', async () => {
+test('T817L admits only the reported Wired Cam C31 pair, with media commands and pan and tilt', async () => {
   const { T817L } = deviceProfiles;
   assert.equal(exactDeviceProfile({ device_model: 'T817L', device_type: 10031 }), T817L);
   for (const [device_model, device_type] of [
@@ -845,6 +846,7 @@ test('T817L admits only the reported Wired Cam C31 pair, with media commands onl
     const sdk = f.transport.cameras.get(f.camera.device_sn);
     assert.equal(sdk.isWiredCamC31(), true);
     assert.deepEqual(sdk.getCommands(), [
+      CommandName.DevicePanAndTilt,
       CommandName.DeviceStartLivestream,
       CommandName.DeviceStopLivestream,
       CommandName.DeviceStartDownload,
@@ -964,7 +966,8 @@ test('T8404 admits only the reported Window Camera E10 pair, with media commands
 // ha-eufy-cam#319: an Indoor Cam C210 reported as T8419/10009, its own parent, on 2026-11-29.
 test('T8419 admits only the reported Indoor Cam C210 pair, H3 or behind the standalone opt-in', async () => {
   const profile = deviceProfiles.T8419;
-  const { experimentalStandalone, ...h3 } = profile;
+  const { experimentalStandalone, panTilt, ...h3 } = profile;
+  assert.deepEqual(panTilt, ['h3', 'standalone']);
   assert.equal(experimentalStandalone, true);
   assert.deepEqual(
     { ...h3, features: { ...h3.features } },
@@ -1060,10 +1063,11 @@ test('T8419 admits only the reported Indoor Cam C210 pair, H3 or behind the stan
       CommandName.DeviceCancelDownload,
     ])
       assert.equal(sdk.hasCommand(command), true, command);
-    // Pan and tilt, talkback and presets stay outside the client API for this camera.
-    for (const key of ['presets', 'panTilt'])
+    const capabilities = f.transport.cameraCapabilities(f.camera.device_sn);
+    assert.equal(capabilities.panTilt.available, true);
+    for (const key of ['presets', 'talkback'])
       assert.deepEqual(
-        f.transport.cameraCapabilities(f.camera.device_sn)[key],
+        capabilities[key],
         { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },
         key,
       );
@@ -1083,7 +1087,8 @@ test('T8419 admits only the reported Indoor Cam C210 pair, H3 or behind the stan
 // 2.2.1.7, next to a T8030 on 3.8.8.0 (ha-eufy-cam#380). Their type is not in the report.
 test('T8W11C admits only the reported Indoor Cam C220 pairs, H3 or behind the standalone opt-in', async () => {
   const profile = deviceProfiles.T8W11C;
-  const { experimentalStandalone, reportedTypes, talkback, ...h3 } = profile;
+  const { experimentalStandalone, reportedTypes, talkback, panTilt, ...h3 } = profile;
+  assert.deepEqual(panTilt, ['h3', 'standalone']);
   assert.equal(experimentalStandalone, true);
   // ha-eufy-cam#431: talkback, only under an admitted HomeBase 3.
   assert.equal(talkback, true);
@@ -1191,7 +1196,8 @@ test('T8W11C admits only the reported Indoor Cam C220 pairs, H3 or behind the st
       ])
         assert.equal(sdk.hasCommand(command), true, command);
       const capabilities = f.transport.cameraCapabilities(f.camera.device_sn);
-      for (const key of ['presets', 'panTilt', 'light', 'enable'])
+      assert.equal(capabilities.panTilt.available, true);
+      for (const key of ['presets', 'light', 'enable'])
         assert.deepEqual(
           capabilities[key],
           { available: false, status: 'unsupported', reason: 'operation_outside_hardware_scope' },

@@ -106,8 +106,20 @@ without audio when the owner finishes within the audio wait, follows an
 announced channel move, and adds `beginTransferCounts` and `endTransferCounts`
 for bounded download transfer diagnostics. Version 0.31.13 caps
 `PushClient.persistentIds` to the newest 2048 entries and guards push payload
-decoding when `appData` is absent.
+decoding when `appData` is absent. Version 0.31.18 registers `DevicePanAndTilt`
+for the SoloCam E30 and Wired Cam C31 and selects the existing SoloCam step
+payload for the C31 in `Station.panAndTilt`. See the
+[model matrix](docs/MODEL_MATRIX.md#pan-and-tilt-coverage-03118) for sources.
 Those changes must not be attributed to the original upstream release.
+
+## Pan and tilt steps
+
+The [HomeBase 3 command table in python-eufy-home-security](https://github.com/alaraun/python-eufy-home-security/blob/1ac6d282e862c9b26e6953e4a6b9278a05e6ed21/src/eufy_home_security/devices/_ptz_data.py)
+groups the T817L and T8171 with the T8170 for directional steps. We use our
+existing T8170 payload for both. The table is from commit
+`1ac6d282e862c9b26e6953e4a6b9278a05e6ed21` of that MIT project, copyright
+(c) 2026 Alar Aun. See the [MIT notice](docs/licenses/python-eufy-home-security-MIT.txt).
+No code from that project was added.
 
 ## HomeBase 3 history query
 

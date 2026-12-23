@@ -1128,16 +1128,21 @@ send to the result of the camera's connection owner.
 Only these exact profiles have the operation, on the routes below. The
 `panTilt` field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
 
-| Route                                          | Models and types                   | Admission                                                                      |
-| ---------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------ |
-| HomeBase 3                                     | `T8170`/48, `T8425`/47, `T8410`/31 | The owner admission of [preset moves](#preset-moves-0303)                      |
-| [Standalone](#experimental-standalone-cameras) | `T8410`/31                         | The camera on the experimental standalone route, with `experimentalStandalone` |
+| Route                                                                      | Exact models and types                                                                      |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| HomeBase 3 and [experimental standalone](#experimental-standalone-cameras) | `T8410`/31, `T8410C`/31, `T8419`/10009, `T8W11C`/10008 or 10010                             |
+| HomeBase 3 only, indoor and wired                                          | `T8411`/35, `T8414`/100, `T8416`/104, `T8417`/105, `T817L`/10031                            |
+| HomeBase 3 only, outdoor and floodlight                                    | `T8170`/48, `T8171`/88, `T8172`/89, `T8173`/98, `T8425`/47, `T8426`/87, `T86P2`/111 (Wi-Fi) |
 
-The `T8410` under a HomeBase 3 is admitted since 0.31.15, for
-[ha-eufy-cam#488](https://github.com/keesmod/ha-eufy-cam/issues/488), whose
-reporter moved a standalone `T8410` to a HomeBase 3. A HomeBase 3 profile on the
-standalone route and every other pan/tilt model are refused with
-`operation_outside_hardware_scope`.
+The HomeBase 3 must pass the [preset move owner checks](#preset-moves-0303).
+Standalone requires `experimentalStandalone` and the camera as its own connection
+owner. Other model/type pairs and routes, including unlisted model variants,
+have no steps. The `T8410` gained HomeBase 3 steps in 0.31.15
+([#488](https://github.com/keesmod/ha-eufy-cam/issues/488)). Version 0.31.18
+adds the thirteen models beyond `T8410`, `T8170` and `T8425`
+([#535](https://github.com/keesmod/ha-eufy-cam/issues/535)). These additions
+have [software coverage](MODEL_MATRIX.md#pan-and-tilt-coverage-03118) only.
+
 360° rotation, continuous movement, the step size, the current position and
 move completion are not provided. Users reported steps working on a `T8170`,
 see the
@@ -1145,20 +1150,20 @@ see the
 and on a `T8425` and a standalone `T8410`, see
 [reported T8425 and standalone T8410 steps](MODEL_MATRIX.md#reported-t8425-and-standalone-t8410-steps-2026-12-08).
 
-The command is the unchanged vendored `Station.panAndTilt` from
+The command uses the adapted `Station.panAndTilt` from
 bropat/eufy-security-client 4.1.1-1, commit
 `d75e7996d4cbce3839a6075bed95b752ccc3ee43`, under the MIT license in
 [NOTICE.md](../NOTICE.md), with its default command value. It sends one
 `CMD_DOORBELL_SET_PAYLOAD` (1700) on the camera's channel, with `rotate_type` 1
-for left, 2 for right, 3 for up and 4 for down. For a T8170 and, through
-`isFloodLightT8425`, a T8425 the payload is:
+for left, 2 for right, 3 for up and 4 for down. Most models use the same
+payload as the T8170:
 
 ```text
 {"commandType":6030,"data":{"cmd_type":1,"rotate_type":1,"zoom":1}}
 ```
 
-A T8410, type 31, takes the vendored default branch on both routes, the same
-payload without `zoom`:
+The T8410, T8410C, T8411, T8414 and T8426 use the default payload without
+`zoom` on their admitted routes:
 
 ```text
 {"commandType":6030,"data":{"cmd_type":1,"rotate_type":1}}
@@ -1167,10 +1172,8 @@ payload without `zoom`:
 6030 is `CMD_INDOOR_ROTATE`. The session records the nested type, so the
 result arrives as command 6030 on the camera's channel. On the standalone route
 the camera is its own station, so the step goes on the camera's own channel and
-the camera answers it itself. Under a HomeBase 3 a T8410 step goes to the
-HomeBase on the camera's channel, and no hardware has answered it through this
-client. Upstream code is the only source for `cmd_type` 1
-and `zoom` 1. Rotate type 0, a 360° rotation, is never sent.
+the camera answers it itself. With a HomeBase 3, the HomeBase answers on
+the camera's channel. Both payloads use the upstream step values. Rotate type 0, a 360° rotation, is never sent.
 
 A step follows the session rules of a [preset move](#preset-moves-0303) on the
 primary session of the camera's connection owner, including the camera's own

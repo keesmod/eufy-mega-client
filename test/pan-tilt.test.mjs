@@ -16,15 +16,11 @@ import {
   CommandName,
 } from '../dist/vendor/http/index.js';
 import { CommandType, P2PDataType, PanTiltDirection } from '../dist/vendor/p2p/types.js';
+import { panTiltProfiles } from './fixtures/pan-tilt.mjs';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
 
-// ha-eufy-cam#430: pan and tilt steps for the exact T8170 and T8425 under a
-// HomeBase 3, and the exact T8410 on the experimental standalone route. Fake
-// stations establish the client's ownership rules only. A user reported steps
-// on a T8170. Whether a T8425 or a standalone T8410 answers a step is not known
-// from hardware. All rows, DIDs and addresses are synthetic.
-// ha-eufy-cam#488: the exact T8410 under a HomeBase 3 too, with the same vendored
-// default envelope on its channel. No hardware has answered it through this client.
+// ha-eufy-cam#430, #488, #535. Synthetic owners and real session frames test
+// command routing and result handling. Physical reports live in MODEL_MATRIX.md.
 const ROTATE = CommandType.CMD_INDOOR_ROTATE;
 const WIRE = { left: 1, right: 2, up: 3, down: 4 };
 const settled = (promise) =>
@@ -217,7 +213,7 @@ test("the step's default bound is 40 seconds, after the session's 30-second resu
   released(f, s);
 });
 
-test('pan and tilt admission needs the exact T8170, T8410 or T8425 under an admitted HomeBase 3', () => {
+test('pan and tilt admission needs an exact pair and an admitted HomeBase 3', () => {
   const homeBase = (extra = {}) => ({
     device_sn: 'T8030_OWNER',
     device_model: 'T8030',
@@ -246,12 +242,11 @@ test('pan and tilt admission needs the exact T8170, T8410 or T8425 under an admi
   assert.equal(hasCameraPanTilt(t8410({ parent_sn: 'T8030_OTHER' }), homeBase()), false);
   assert.equal(hasCameraPanTilt(t8410({ device_type: 30 }), homeBase()), false);
   for (const [camera, parent] of [
-    // Other pan and tilt models and types.
-    [s340({ device_model: 'T8171', device_type: 88 }), homeBase()],
-    [s340({ device_model: 'T8173', device_type: 98 }), homeBase()],
-    [s340({ device_model: 'T8426', device_type: 87 }), homeBase()],
-    [s340({ device_model: 'T8410C', device_type: 31 }), homeBase()],
-    [s340({ device_model: 'T8W11C', device_type: 10010 }), homeBase()],
+    // Unknown variants are media-only. A known model with a wrong type is refused too.
+    [s340({ device_model: 'T8410-Z', device_type: 31 }), homeBase()],
+    [s340({ device_model: 'T8410C', device_type: 35 }), homeBase()],
+    [s340({ device_model: 'T8W11C', device_type: 10009 }), homeBase()],
+    [s340({ device_model: 'T8424', device_type: 39 }), homeBase()],
     [s340({ device_model: 'T8400', device_type: 30 }), homeBase()],
     [s340({ device_type: 88 }), homeBase()],
     [s340({ device_type: '48' }), homeBase()],
@@ -730,9 +725,9 @@ test('refusals before the send leave the session open, a failed own connection i
 
 test('other models, owners and routes are refused before any connection', async () => {
   const refusals = [
-    { model: 'T8171', type: 88 },
-    { model: 'T8173', type: 98 },
-    { model: 'T8426', type: 87 },
+    { model: 'T8171-Z', type: 88 },
+    { model: 'T8173', type: 89 },
+    { model: 'T8426', type: 47 },
     { model: 'T8170', type: 88 },
     { firmware: '2.0.9.6' },
     { parent: 'T8030_OTHER' },
@@ -742,12 +737,13 @@ test('other models, owners and routes are refused before any connection', async 
     // Indoor cameras under a HomeBase 3.
     { model: 'T8410', type: 31, firmware: '2.0.9.6' },
     { model: 'T8410', type: 31, parent: 'T8030_OTHER' },
-    { model: 'T8410C', type: 31 },
+    { model: 'T8410C', type: 31, firmware: '2.0.9.6' },
     { model: 'T8400', type: 30 },
     // HomeBase 3 profiles and other indoor cameras on the standalone route.
     { model: 'T8170', type: 48, standalone: true },
     { model: 'T8425', type: 47, standalone: true },
-    { model: 'T8410C', type: 31, standalone: true },
+    { model: 'T8410C', type: 35, standalone: true },
+    { model: 'T8416', type: 104, standalone: true },
     { model: 'T8400', type: 30, standalone: true },
   ];
   for (const options of refusals) {
@@ -769,16 +765,19 @@ test('other models, owners and routes are refused before any connection', async 
       await f.t.close();
     }
   }
-  // A T8410 that is not on the standalone route, such as one without the opt-in, is refused.
-  const off = transport({ model: 'T8410', type: 31, standalone: true, connected: false });
-  try {
-    off.t.standalone.clear();
-    await assert.rejects(off.t.panTiltStep('CAM', 'left'), {
-      code: 'operation_outside_hardware_scope',
-    });
-    assert.deepEqual(off.primary.steps, []);
-  } finally {
-    await off.t.close();
+  // An otherwise eligible standalone camera still needs the opt-in.
+  for (const { model, type, standalone } of panTiltProfiles) {
+    if (!standalone) continue;
+    const off = transport({ model, type, standalone, connected: false });
+    try {
+      off.t.standalone.clear();
+      await assert.rejects(off.t.panTiltStep('CAM', 'left'), {
+        code: 'operation_outside_hardware_scope',
+      });
+      assert.deepEqual(off.primary.steps, []);
+    } finally {
+      await off.t.close();
+    }
   }
   const f = transport();
   try {
@@ -1085,38 +1084,55 @@ test('the nested 6030 result from the real session reaches the step', async () =
   }
 });
 
-test('the nested 6030 result reaches a T8425 step and a T8410 step on both routes', async () => {
-  for (const [row, rig, channel, zoom] of [
-    [t8425, { rows: [homeBase, t8425] }, 4, ',"zoom":1'],
-    [homeBaseT8410, { rows: [homeBase, homeBaseT8410] }, 5, ''],
-    [t8410, { rows: [t8410], owner: t8410.device_sn, experimentalStandalone: true }, 0, ''],
-  ]) {
-    const r = await sessionRig(rig);
-    try {
-      assert.equal(r.t.standalone.has(row.device_sn), row === t8410);
-      const stepping = settled(r.t.panTiltStep(row.device_sn, 'right'));
-      await turn();
-      assert.equal(r.payloads.length, 1, row.device_model);
-      assert.equal(r.frames.length, 1, row.device_model);
-      assert.ok(
-        r.frames[0].includes(
-          Buffer.from(`{"commandType":6030,"data":{"cmd_type":1,"rotate_type":2${zoom}}}`),
-        ),
-        row.device_model,
+for (const { model, type, zoom, standalone } of panTiltProfiles) {
+  for (const self of standalone ? [false, true] : [false]) {
+    test(`${model}/${type} via ${self ? 'standalone' : 'HomeBase 3'} sends one step on its own channel`, async () => {
+      const row = {
+        ...(self ? t8410 : s340),
+        device_channel: self ? 0 : (type % 5) + 1,
+        device_sn: `${model}_FIXTURE`,
+        device_model: model,
+        device_type: type,
+        device_name: 'Synthetic pan and tilt camera',
+        ...(model === 'T8410C' && { main_sw_version: '3.3.4.4' }),
+      };
+      const r = await sessionRig(
+        self
+          ? { rows: [row], owner: row.device_sn, experimentalStandalone: true }
+          : { rows: [homeBase, row] },
       );
-      const state = r.ack();
-      assert.equal(state.nestedCommandType, ROTATE);
-      assert.equal(state.channel, channel);
-      r.result(state, 0);
-      const { value } = await stepping;
-      assert.equal(value.direction, 'right', row.device_model);
-      assert.equal(r.closes(), 0);
-      assert.equal(r.session.messageStates.size, 0);
-    } finally {
-      await r.done();
-    }
+      try {
+        assert.equal(r.t.standalone.has(row.device_sn), self);
+        assert.deepEqual(r.t.cameraCapabilities(row.device_sn).panTilt, {
+          available: true,
+          status: 'experimental',
+          reason: null,
+        });
+        const stepping = settled(r.t.panTiltStep(row.device_sn, 'right'));
+        await turn();
+        assert.equal(r.payloads.length, 1);
+        assert.equal(r.frames.length, 1);
+        assert.ok(
+          r.frames[0].includes(
+            Buffer.from(
+              `{"commandType":6030,"data":{"cmd_type":1,"rotate_type":2${zoom ? ',"zoom":1' : ''}}}`,
+            ),
+          ),
+        );
+        const state = r.ack();
+        assert.equal(state.nestedCommandType, ROTATE);
+        assert.equal(state.channel, row.device_channel);
+        r.result(state, 0);
+        const { value } = await stepping;
+        assert.equal(value.direction, 'right');
+        assert.equal(r.closes(), 0);
+        assert.equal(r.session.messageStates.size, 0);
+      } finally {
+        await r.done();
+      }
+    });
   }
-});
+}
 
 test('a HomeBase refusal from the real session keeps its code and leaves the session open', async () => {
   const r = await sessionRig();

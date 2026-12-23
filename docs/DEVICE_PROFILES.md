@@ -135,10 +135,52 @@ T8410 also offers experimental pan and tilt steps, with the H3 media owner
 admission above and on the experimental standalone route.
 See [API.md](API.md#pan-and-tilt-steps-03113).
 
+T8410C also offers experimental pan and tilt steps, with the H3 media owner
+admission above and on the experimental standalone route.
+See [API.md](API.md#pan-and-tilt-steps-03113).
+
+T8411 also offers experimental pan and tilt steps, only with the H3 media owner
+admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
+
+T8414 also offers experimental pan and tilt steps, only with the H3 media owner
+admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
+
+T8416 also offers experimental pan and tilt steps, only with the H3 media owner
+admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
+
+T8417 also offers experimental pan and tilt steps, only with the H3 media owner
+admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
+
+T8419 also offers experimental pan and tilt steps, with the H3 media owner
+admission above and on the experimental standalone route.
+See [API.md](API.md#pan-and-tilt-steps-03113).
+
+T8W11C also offers experimental pan and tilt steps, with the H3 media owner
+admission above and on the experimental standalone route.
+See [API.md](API.md#pan-and-tilt-steps-03113).
+
+T817L also offers experimental pan and tilt steps, only with the H3 media owner
+admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
+
+T86P2 also offers experimental pan and tilt steps, only with the H3 media owner
+admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
+
+T8172 also offers experimental pan and tilt steps, only with the H3 media owner
+admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
+
 T8170 also offers experimental pan and tilt steps, only with the H3 media owner
 admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
 
+T8171 also offers experimental pan and tilt steps, only with the H3 media owner
+admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
+
+T8173 also offers experimental pan and tilt steps, only with the H3 media owner
+admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
+
 T8425 also offers experimental pan and tilt steps, only with the H3 media owner
+admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
+
+T8426 also offers experimental pan and tilt steps, only with the H3 media owner
 admission above. See [API.md](API.md#pan-and-tilt-steps-03113).
 
 T8W11C also offers experimental talkback during its own live view, only with the H3

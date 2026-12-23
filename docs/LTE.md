@@ -25,6 +25,9 @@ Firmware 1.2.3 for the camera and 3.8.6.0 for the owner in tests are synthetic.
 An inventory parent is necessary for admission. A product label or storage
 compatibility alone does not supply that relationship.
 
+Since 0.31.18 the exact T86P2 on that Wi-Fi HomeBase 3 route also offers
+experimental [pan and tilt steps](API.md#pan-and-tilt-steps-03113).
+
 ## Sources and implementation
 
 Reviewed on 11 September 2026 against batch baseline

@@ -2574,6 +2574,7 @@ export class Station extends TypedEmitter<StationEvents> {
     } else if (
       device.isOutdoorPanAndTiltCamera() ||
       device.isIndoorPanAndTiltCameraS350() ||
+      device.isWiredCamC31() || // eufy-mega-client 0.31.18: same step as the SoloCam E30
       device.isFloodLightT8425()
     ) {
       if (direction === PanTiltDirection.ROTATE360) {

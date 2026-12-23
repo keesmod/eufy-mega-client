@@ -1792,10 +1792,8 @@ vendored pan and tilt command. At first this was a software path only. The
 HomeBase 3 answering steps for a T8170 in all four directions. Since the same
 version a preset move or a step during the camera's own live view goes on the
 primary session next to that stream instead of failing with `station_busy`.
-No hardware has shown that path yet. The feature table has no pan and tilt
-column, so the type 48 row lists [Camera-430] as remaining work until a step
-during live view is reported. 360° rotation has no step. Other pan/tilt models
-have none, apart from the T8425 and the T8410 below.
+The [reported result](#reported-s340-steps-and-talkback-2026-12-07) covers
+steps during live view. 360° rotation has no step.
 
 ## T8425 and standalone T8410 pan and tilt steps, 0.31.13
 
@@ -1814,6 +1812,30 @@ route, where a T8410 had no step before 0.31.15.
 
 Since 0.31.15 the `T8410` also has the steps under an admitted HomeBase 3, see
 [T8400 and T8410 on a HomeBase 3](#reported-t8400-and-t8410-on-a-homebase-3-2026-12-13).
+
+## Pan and tilt coverage, 0.31.18
+
+On 2026-12-23 the reporter of
+[ha-eufy-cam#535](https://github.com/keesmod/ha-eufy-cam/issues/535) confirmed
+steps on two standalone T8410 cameras. Their standalone T8410C (P0,
+firmware 3.3.4.4) turned in the Eufy app. Integration 0.8.71 with bridge
+0.8.63-beta.2 offered snapshots and live view but no steps on that camera.
+
+The [API table](API.md#pan-and-tilt-steps-03113) lists the exact pairs and
+routes. The thirteen additions have software coverage only. The
+[session tests](../test/pan-tilt.test.mjs) exercise discovery, the camera
+adapter, the station's step payload, channel and synthetic result for each pair
+on each admitted route. They cannot establish movement or firmware support.
+
+- The existing device command tables and `Station.panAndTilt` cover the Indoor,
+  eufyCam, SoloCam, Wi-Fi S330 and Floodlight models except for two missing
+  command registrations. Type 31 uses the same step on both T8410 models.
+- Eufy specifies pan and tilt for the [SoloCam E30](https://www.eufy.com/eu-en/products/t8171321)
+  (T8171/88) and [Wired Cam C31](https://www.eufy.com/products/t817l121)
+  (T817L/10031). Both now register the step. The E30 already selects the
+  outdoor payload. The C31 uses that same payload. This choice follows the
+  [HomeBase 3 command classification](../NOTICE.md#pan-and-tilt-steps)
+  grouping both with the T8170. No external code was added.
 
 ## Talkback, 0.31.13
 
@@ -2611,8 +2633,10 @@ commit `e69624d79cd43e810a216602cc39eff70a27d046`, plus `WIRED_CAM_C31` added in
 0.28.0, `VIDEO_DOORBELL_S4` added in 0.30.4 and `WINDOW_CAMERA_E10` added in
 0.31.2, each with its label, property map and commands. Client 0.31.10 adds the
 command name `StationDatabaseQueryHistory`, which no device type lists and which
-changes no catalogue entry. The complete file SHA-256 including those additions is
-`dbd44169026c3216b53c07cbfcbaeccc5ecf0218d705f01e936d03146d120c63`.
+changes no catalogue entry. Client 0.31.18 adds `DevicePanAndTilt` to the command
+lists of `SOLO_CAMERA_E30` and `WIRED_CAM_C31`. The enum is unchanged.
+The complete file SHA-256 including those additions is
+`bd41457edb377fa5a151b0cd14e3a8fa113c3ab2b1b34aed6d0185ddcc5978a4`.
 Its attributed upstream is bropat/eufy-security-client 4.1.1-1,
 commit `d75e7996d4cbce3839a6075bed95b752ccc3ee43`, under MIT, as recorded in
 [NOTICE.md](../NOTICE.md). Protocol types are numeric Eufy identifiers, not network
