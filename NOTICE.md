@@ -121,6 +121,17 @@ existing T8170 payload for both. The table is from commit
 (c) 2026 Alar Aun. See the [MIT notice](docs/licenses/python-eufy-home-security-MIT.txt).
 No code from that project was added.
 
+We use this grouping to fill the missing C31 command registration only.
+The projects differ on some models. Our type 31 adapter uses the T8410 payload
+without `zoom` for both the T8410 and T8410C. The C210 and C220 adapters use
+the S350 payload with `zoom`. The table above groups the T8410C with the
+T8170 and the C210 and C220 with the T8410. We retain the existing command
+selection by type because these groupings alone do not predict which fields
+a camera requires. For instance, the table groups the T8425 with the T8410,
+and a [T8425 owner](https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7524276096)
+reported success with our T8170 payload. The added models still need hardware
+confirmation. A step never tries a second payload after an uncertain result.
+
 ## HomeBase 3 history query
 
 The field set of the 10011 history request that `databaseQueryHistory` in

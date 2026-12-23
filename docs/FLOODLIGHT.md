@@ -116,7 +116,9 @@ the SoloCam S340 T8170, see
 was a software path only. On 2026-12-08 a user reported steps working on a
 T8425, with firmware not given, see the
 [model matrix](MODEL_MATRIX.md#reported-t8425-and-standalone-t8410-steps-2026-12-08).
-The standalone route and other floodlight models have no step.
+From 0.31.18 the T8426/type 87 also has steps under an admitted HomeBase 3.
+It uses the default step payload without `zoom`. Neither model offers
+standalone steps.
 
 ## T8425 talkback, 0.31.13
 

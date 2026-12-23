@@ -302,7 +302,8 @@ standalone T8410, with firmware not given, see the
 [model matrix](MODEL_MATRIX.md#reported-t8425-and-standalone-t8410-steps-2026-12-08).
 Since 0.31.15 a T8410 under a HomeBase 3 steps too, see
 [T8400 and T8410 under a HomeBase 3](#t8400-and-t8410-camera-switch-and-steps-under-a-homebase-3-03115).
-The T8410C has no step.
+The T8410C gains the same steps on both routes in
+[0.31.18](#pan-and-tilt-steps-03118).
 
 ## Indoor Cam Pan&Tilt 2K T8410C, 0.29.2
 
