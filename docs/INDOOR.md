@@ -110,8 +110,8 @@ All are listed in [NOTICE](../NOTICE.md):
   `custom_` states. No setting, battery, device state or other wire parameter is
   claimed, so battery and availability stay null as for the other mains models.
 - `DeviceStartLivestream`, `DeviceStopLivestream`, `DeviceStartDownload` and
-  `DeviceCancelDownload` only. PTZ, presets, talkback, alarm and snooze are not
-  registered.
+  `DeviceCancelDownload` in 0.28.0. Version 0.31.18 adds `DevicePanAndTilt`
+  for single steps. Presets, talkback, alarm and snooze remain unavailable.
 - Type 10031 in `Device.isCamera()`. Its effective use here is push
   normalization: a push relayed by a T8030 is read by the same HomeBase camera
   branch as the other Indoor cameras, instead of the generic branch. The
@@ -142,7 +142,7 @@ Motion and person pushes from a HomeBase arrive as the base camera's H3 messages
 [media profile](../test/fixtures/indoor-media.mjs) and a focused
 [profile test](../test/device-profiles.test.mjs) cover the exact pair, rejected
 variants such as `T817L121` and `t817l`, the H3 and standalone relationships, the
-complete H.264 and H.265 start envelopes, stop, recordings, the four registered
+complete H.264 and H.265 start envelopes, stop, recordings, the four media
 commands and the normalization of a relayed push. No physical C31 was used for
 the change.
 
@@ -302,7 +302,8 @@ standalone T8410, with firmware not given, see the
 [model matrix](MODEL_MATRIX.md#reported-t8425-and-standalone-t8410-steps-2026-12-08).
 Since 0.31.15 a T8410 under a HomeBase 3 steps too, see
 [T8400 and T8410 under a HomeBase 3](#t8400-and-t8410-camera-switch-and-steps-under-a-homebase-3-03115).
-The T8410C has no step.
+The T8410C gains the same steps on both routes in
+[0.31.18](#pan-and-tilt-steps-03118).
 
 ## Indoor Cam Pan&Tilt 2K T8410C, 0.29.2
 
@@ -808,6 +809,15 @@ through this client, and the reporter's firmware was not known. The
 firmware boundary, the vendored envelopes and the nested results through a real
 vendor session without a socket.
 
+## Pan and tilt steps, 0.31.18
+
+The T8410C, T8419 and both T8W11C types join the T8410 on the experimental
+standalone route and under an admitted HomeBase 3. The T8411, T8414, T8416,
+T8417 and Wired Cam C31 T817L gain steps under an admitted HomeBase 3 only.
+See [pan and tilt steps](API.md#pan-and-tilt-steps-03113) for the payloads and
+the [model matrix](MODEL_MATRIX.md#pan-and-tilt-coverage-03118) for evidence.
+All additions are experimental and await hardware confirmation.
+
 ## Remaining obligations
 
 [#143](https://github.com/keesmod/eufy-mega-client/issues/143) tracks other HomeBase
@@ -816,7 +826,7 @@ transport. [#57](https://github.com/keesmod/eufy-mega-client/issues/57) held
 hardware confirmation and unresolved model observations until it was closed as
 not planned on 2026-09-16. The [model matrix](MODEL_MATRIX.md) records hardware
 evidence status per tuple. Keep evidence per model, firmware, topology and
-feature. PTZ, talkback and settings are outside this slice. No physical
+feature. Continuous movement and settings are outside this slice. No physical
 movement, live test, consumer upgrade or publication is performed.
 Voluntary reports use the [community process](COMMUNITY_VALIDATION.md)
 and missing hardware reports alone do not block ordinary upgrades.

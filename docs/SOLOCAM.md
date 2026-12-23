@@ -132,7 +132,10 @@ T8170 under an admitted HomeBase 3 can move to a preset saved in the app, see
 [preset moves](API.md#preset-moves-0303). Since 0.31.13 it can also turn one
 pan or tilt step, see [pan and tilt steps](API.md#pan-and-tilt-steps-03113).
 Since 0.31.13 it also has talkback during its own live view, see
-[talkback](API.md#talkback-03113). Other pan/tilt control is not provided.
+[talkback](API.md#talkback-03113). In 0.31.18 the T8171 and T8173 also gain
+experimental steps under an admitted HomeBase 3. See the
+[model matrix](MODEL_MATRIX.md#pan-and-tilt-coverage-03118) for the T8171
+command registration and evidence.
 
 Snapshots query the latest HomeBase cover and download it through
 `CMD_DATABASE_IMAGE`. They do not wake the camera for a fresh image. Recording

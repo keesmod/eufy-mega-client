@@ -73,13 +73,15 @@ The independently authored [Floodlight tests](../test/floodlight.test.mjs) use
 synthetic inventory and events with the real adapter. They check exact adapter
 selection, preserved ownership, unknown state, standalone blocking, family
 isolation and event correlation. Synthetic events do not prove physical delivery.
-PTZ, talkback and settings are not enabled. Since 0.31.9 only the T8425 under an
+Since 0.31.9 only the T8425 under an
 admitted HomeBase 3 can switch its light on and off, see
 [T8425 light switch](#t8425-light-switch-0319). Since 0.31.13 it also has
 talkback there, see [T8425 talkback](#t8425-talkback-03113), and pan and tilt
 steps, see [T8425 pan and tilt steps](#t8425-pan-and-tilt-steps-03113). Since
 0.31.14 it also moves to a saved preset there, see
-[T8425 preset moves](#t8425-preset-moves-03114).
+[T8425 preset moves](#t8425-preset-moves-03114). Since 0.31.18 the exact
+T8426 under an admitted HomeBase 3 also offers experimental
+[pan and tilt steps](API.md#pan-and-tilt-steps-03113).
 
 No physical test, consumer upgrade or publication is performed. The
 [community process](COMMUNITY_VALIDATION.md) records voluntary results per model,
@@ -114,7 +116,9 @@ the SoloCam S340 T8170, see
 was a software path only. On 2026-12-08 a user reported steps working on a
 T8425, with firmware not given, see the
 [model matrix](MODEL_MATRIX.md#reported-t8425-and-standalone-t8410-steps-2026-12-08).
-The standalone route and other floodlight models have no step.
+From 0.31.18 the T8426/type 87 also has steps under an admitted HomeBase 3.
+It uses the default step payload without `zoom`. Neither model offers
+standalone steps.
 
 ## T8425 talkback, 0.31.13
 

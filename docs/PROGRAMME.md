@@ -42,8 +42,8 @@ records decisions and working rules, not a second backlog.
   switch of other models remain outside. On 2026-12-07 the owner selected pan
   and tilt steps for the exact `T8170` behind an admitted HomeBase 3 through
   [ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430), as an
-  experimental feature. Other PTZ, such as 360° rotation and other pan/tilt
-  models, remains outside. The same day the owner selected talkback during the
+  experimental feature. Continuous movement and 360° rotation remain outside.
+  The same day the owner selected talkback during the
   camera's own live view through
   [ha-eufy-cam#434](https://github.com/keesmod/ha-eufy-cam/issues/434), as an
   experimental feature, for the exact `T8170` and, for the maintainer bench,
@@ -58,6 +58,10 @@ records decisions and working rules, not a second backlog.
   [ha-eufy-cam#430](https://github.com/keesmod/ha-eufy-cam/issues/430) to add
   the pan and tilt steps for the exact `T8425` behind an admitted HomeBase 3
   and the exact `T8410` on the experimental standalone route.
+  On 2026-12-23 the owner extended [pan and tilt steps](API.md#pan-and-tilt-steps-03113)
+  to all supported motorized models on their existing routes through
+  [ha-eufy-cam#535](https://github.com/keesmod/ha-eufy-cam/issues/535).
+  Commands still require an exact profile.
 - On 2026-11-19 the owner accepted the HomeBase 3 accessories of
   [ha-eufy-cam#275](https://github.com/keesmod/ha-eufy-cam/issues/275) in
   their own categories, never as camera or station: the Entry Sensor T8900 and

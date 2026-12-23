@@ -853,11 +853,7 @@ export class DeviceTransport extends EventEmitter {
       throw new EufyError('operation_outside_hardware_scope');
     return camera;
   }
-  /**
-   * ha-eufy-cam#430, #488: a pan and tilt profile on one of its own routes: an
-   * admitted T8170, T8410 or T8425 under a HomeBase 3, or a T8410 on the
-   * experimental standalone route.
-   */
+  /** Only the exact profile's admitted routes can send a step (ha-eufy-cam#535). */
   private panTiltCamera(id: string): ProtocolDevice {
     const camera = this.camera(id);
     const raw = this.raw.get(id);

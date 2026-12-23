@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EufyMegaClient } from '../dist/index.js';
+import { panTiltProfiles } from './fixtures/pan-tilt.mjs';
 import { mediaFixture } from './fixtures/media.mjs';
 import { eufycamMedia } from './fixtures/eufycam-media.mjs';
 import { batteryDoorbellMedia } from './fixtures/battery-doorbell-media.mjs';
@@ -11,6 +12,7 @@ import { floodlightMedia } from './fixtures/floodlight-media.mjs';
 import { integratedMedia } from './fixtures/integrated-media.mjs';
 import { lteMedia } from './fixtures/lte-media.mjs';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
+const panTiltModels = panTiltProfiles.map((p) => p.model);
 const media = ['snapshot', 'live', 'recordings'];
 for (const profile of [
   ...eufycamMedia,
@@ -30,11 +32,9 @@ for (const profile of [
         assert.deepEqual(result[key], { available: true, status: 'experimental', reason: null });
       // ha-eufy-cam#229, #431: preset moves only for the exact T8170 and T8425 under an
       // admitted HomeBase 3.
-      // ha-eufy-cam#430 and #488: pan and tilt steps there for the exact T8170, T8410 and
-      // T8425. The T8410C has none.
       for (const [key, models] of [
         ['presets', ['T8170', 'T8425']],
-        ['panTilt', ['T8170', 'T8410', 'T8425']],
+        ['panTilt', panTiltModels],
       ])
         assert.deepEqual(
           result[key],

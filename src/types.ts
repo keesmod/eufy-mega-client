@@ -69,9 +69,8 @@ export interface CameraCapabilities {
   readonly enable?: CameraMediaCapability;
   /**
    * Since 0.31.13, ha-eufy-cam#430: pan and tilt steps. This client always
-   * sets it. Available only for an admitted T8170 or T8425 under a HomeBase 3,
-   * or a T8410 on the experimental standalone route or, since 0.31.15
-   * (ha-eufy-cam#488), under an admitted HomeBase 3.
+   * sets it. Only exact profiles on their admitted HomeBase 3 or experimental
+   * standalone route qualify. See docs/API.md, pan and tilt steps.
    */
   readonly panTilt?: CameraMediaCapability;
   /**

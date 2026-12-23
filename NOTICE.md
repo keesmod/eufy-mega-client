@@ -106,8 +106,31 @@ without audio when the owner finishes within the audio wait, follows an
 announced channel move, and adds `beginTransferCounts` and `endTransferCounts`
 for bounded download transfer diagnostics. Version 0.31.13 caps
 `PushClient.persistentIds` to the newest 2048 entries and guards push payload
-decoding when `appData` is absent.
+decoding when `appData` is absent. Version 0.31.18 registers `DevicePanAndTilt`
+for the SoloCam E30 and Wired Cam C31 and selects the existing SoloCam step
+payload for the C31 in `Station.panAndTilt`. See the
+[model matrix](docs/MODEL_MATRIX.md#pan-and-tilt-coverage-03118) for sources.
 Those changes must not be attributed to the original upstream release.
+
+## Pan and tilt steps
+
+The [HomeBase 3 command table in python-eufy-home-security](https://github.com/alaraun/python-eufy-home-security/blob/1ac6d282e862c9b26e6953e4a6b9278a05e6ed21/src/eufy_home_security/devices/_ptz_data.py)
+groups the T817L and T8171 with the T8170 for directional steps. We use our
+existing T8170 payload for both. The table is from commit
+`1ac6d282e862c9b26e6953e4a6b9278a05e6ed21` of that MIT project, copyright
+(c) 2026 Alar Aun. See the [MIT notice](docs/licenses/python-eufy-home-security-MIT.txt).
+No code from that project was added.
+
+We use this grouping to fill the missing C31 command registration only.
+The projects differ on some models. Our type 31 adapter uses the T8410 payload
+without `zoom` for both the T8410 and T8410C. The C210 and C220 adapters use
+the S350 payload with `zoom`. The table above groups the T8410C with the
+T8170 and the C210 and C220 with the T8410. We retain the existing command
+selection by type because these groupings alone do not predict which fields
+a camera requires. For instance, the table groups the T8425 with the T8410,
+and a [T8425 owner](https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomment-7524276096)
+reported success with our T8170 payload. The added models still need hardware
+confirmation. A step never tries a second payload after an uncertain result.
 
 ## HomeBase 3 history query
 

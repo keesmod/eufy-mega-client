@@ -391,7 +391,8 @@ H.264/H.265. T8600 selects `isCameraProfessional247`, adding `camera_type=0`
 and `entrytype=0`. T8172/type 89 selects the earlier
 `isOutdoorPanAndTiltCamera` branch. It uses `CMD_DOORBELL_SET_PAYLOAD` with
 `commandType=1000`, `accountId`, `camera_type=0`, `entrytype=0`, public
-`encryptkey` and `streamtype` 0/1. This does not expose PTZ controls.
+`encryptkey` and `streamtype` 0/1. Since 0.31.18 the exact T8172 under an
+admitted HomeBase 3 also offers experimental [pan and tilt steps](API.md#pan-and-tilt-steps-03113).
 All commands retain the camera channel. The full envelopes and both codec
 values are asserted independently for every tuple in
 [eufycam-media.test.mjs](../test/eufycam-media.test.mjs).
