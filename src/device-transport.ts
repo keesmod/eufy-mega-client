@@ -31,6 +31,7 @@ import {
   changeGuardMode,
   KEYPAD_GUARD_MODE,
 } from './guard.js';
+import { customGuardModeNames } from './guard-mode-names.js';
 import { AccessoryStore, readingName, readingValue } from './accessories.js';
 import type { AccessoryRow } from './discovery.js';
 import type { ParamReport } from './vendor/p2p/param-report.js';
@@ -600,6 +601,7 @@ export class DeviceTransport extends EventEmitter {
         typeof raw.main_sw_version === 'string' && raw.main_sw_version ? raw.main_sw_version : null,
       hardware: typeof raw.main_hw_version === 'string' ? raw.main_hw_version : null,
       ...(variantProfile(raw) ? { variant: true as const } : {}),
+      ...(isStation(raw) ? customGuardModeNames(raw) : {}),
       ...observedDeviceState(raw, camera ? (key) => camera.getRawProperty(key) : undefined),
       ...(exactDeviceProfile(raw)?.light === true ? { light: this.lights.get(id) ?? null } : {}),
       ...(exactDeviceProfile(raw)?.enable ? { enabled: this.enabledState(id) } : {}),
