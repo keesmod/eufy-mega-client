@@ -32,6 +32,24 @@ check. Live video on an extra session does not delay it. A new picture is not gu
 No local station detection
 format has been verified. See the [evidence](MODEL_MATRIX.md#homebase-2-inventory).
 
+The synchronous `homeBase2SwitchReports(stationId)` returns anonymous rows
+for that admitted HomeBase 2. The result is `not_loaded` while the station or current inventory is unavailable.
+An empty list means no eligible pairs in a loaded station. Each channel has `no_reply`, `other_firmware` or `observed`
+status. Only firmware 3.0.8.6 gets observations. Each reply has a client-local
+`sample` and `receivedAt` in Unix milliseconds. Closing a session clears them.
+The independent scan of the full reply retains only 99904 (PRIVATE_MODE),
+1035 (CMD_DEVS_SWITCH) and 2001 (OPEN_DEVICE). In an observed row, 0 and 1
+are literal values, `other` is present but unusable and null means absent.
+Encoded entries follow plain ones and the last entry wins.
+
+For an explicit support download, `refreshStationState(id, signal,
+{ diagnosticsOnly: true })` requests camera information once on an idle,
+connected HomeBase 2 with an eligible camera. It bypasses connection setup,
+waits up to 2.5 seconds for camera information and never closes the session
+on failure. The read holds no command slot. Guard Mode corroborates a matching
+observation with another read when a diagnostic reply may still arrive. The ordinary guard-mode read can close an unresponsive session,
+which would discard the evidence. Neither camera switching nor Talk is enabled.
+
 ## Camera quick start
 
 Use Node.js 24 and install the compiled package as described in the

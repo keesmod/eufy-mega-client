@@ -464,3 +464,197 @@ test('H2 pushes coalesce stored snapshot refreshes and recheck the owner before 
     await client.close();
   }
 });
+
+const ownerId = 'T8010_TEST';
+const entry = (dev_type, param_type, param_value) => ({ dev_type, param_type, param_value });
+async function diagnosticsFixture() {
+  const rows = activeInventory();
+  rows[2].main_sw_version = '3.0.8.7';
+  const other = { ...rows[0], parent_sn: hb3.device_sn, device_sn: 'CAM_B' };
+  const inventory = [...rows, { ...rows.at(-1), ...hb3 }, other];
+  const client = new EufyMegaClient(cloudFixture({ inventory }).options);
+  await client.connect();
+  const reload = async () => {
+    await client.discoverDevices();
+    await client.getCameraCapabilities('CAM_B');
+  };
+  await reload();
+  const station = client.transport.stations.get(ownerId);
+  const reports = () => client.homeBase2SwitchReports(ownerId);
+  const reply = (params = [], db_bypass_str = []) =>
+    station.p2pSession.emit('camera info', { params, db_bypass_str });
+  return { client, station, inventory, reload, reports, reply };
+}
+test('switch evidence scans the entire plain and encoded reply without retaining arbitrary values', async (t) => {
+  const { client, station, reports, reply } = await diagnosticsFixture();
+  t.after(() => client.close());
+  for (const id of ['CAM_0', 'CAM_1', 'CAM_B']) {
+    const caps = await client.getCameraCapabilities(id);
+    assert.equal(caps.enable.available, false);
+    assert.equal(caps.talkback.available, false);
+  }
+  client.transport.stations
+    .get(hb3.device_sn)
+    .p2pSession.emit('camera info', { params: [entry(0, 1035, 1)] });
+  station.emit('param report', station, [{ channel: 0, type: 1035, value: '1' }]);
+  assert.deepEqual(
+    reports().map((r) => r.status),
+    ['no_reply', 'no_reply', 'other_firmware'],
+  );
+  const now = Date.now();
+  reply(
+    [
+      ...Array(2048).fill(entry(0, 1234, 'PRIVATE')),
+      entry(0, 99904, 0),
+      entry(0, 1035, '1'),
+      entry(0, 2001, 'PRIVATE'.repeat(20)),
+      entry(2, 1035, true),
+      entry(1, 1035, 1),
+      entry(8, 99904, 1),
+    ],
+    [
+      { channel: 2, param_type: 99904, param_value: 'MQ==' },
+      { channel: 2, param_type: 2001, param_value: 'bad' },
+    ],
+  );
+  const first = reports();
+  assert.ok(first[0].receivedAt >= now && first[0].receivedAt <= Date.now());
+  const common = { status: 'observed', sample: 1, receivedAt: first[0].receivedAt };
+  assert.deepEqual(first, [
+    { ...common, channel: 0, 99904: 0, 1035: 1, 2001: 'other' },
+    { ...common, channel: 2, 99904: 1, 1035: 'other', 2001: 'other' },
+    {
+      channel: 1,
+      status: 'other_firmware',
+      sample: null,
+      receivedAt: null,
+      99904: null,
+      1035: null,
+      2001: null,
+    },
+  ]);
+  first[0].channel = 99;
+  assert.equal(reports()[0].channel, 0);
+  reply([entry(2, 2001, '0')]);
+  assert.equal(reports()[0][99904], null);
+  assert.equal(reports()[1][2001], 0);
+  assert.equal(station.p2pSession.sendQueue.length, 0);
+  assert.equal(station.p2pSession.messageStates.size, 0);
+});
+for (const reason of ['close', 'removed', 'load failure', 'channel changed'])
+  test('switch observations expire on ' + reason, async (t) => {
+    const { client, station, reports, reply, inventory, reload } = await diagnosticsFixture();
+    t.after(() => client.close());
+    reply([entry(0, 99904, 1)]);
+    assert.equal(reports()[0][99904], 1);
+    if (reason === 'close') station.emit('close', station);
+    else {
+      if (reason === 'removed') inventory.splice(0, 4);
+      if (reason === 'load failure')
+        station.update = () => {
+          throw new Error('fixture');
+        };
+      if (reason === 'channel changed') inventory[0].device_channel = 4;
+      await reload();
+    }
+    if (reason === 'removed' || reason === 'load failure') assert.equal(reports(), 'not_loaded');
+    else
+      assert.equal(
+        reports().some((r) => r[99904] === 1),
+        false,
+      );
+    assert.equal(client.transport.switchReports.get(ownerId)?.has('CAM_0') ?? false, false);
+  });
+test('diagnostic refresh only uses an idle connected HomeBase 2 and never closes it', async (t) => {
+  const { client, station, reply, reports } = await diagnosticsFixture();
+  t.after(() => client.close());
+  const refresh = (signal, id = ownerId) =>
+    client.refreshStationState(id, signal, { diagnosticsOnly: true });
+  let calls = 0,
+    closes = 0;
+  station.getCameraInfo = () => calls++;
+  station.close = async () => {
+    closes++;
+  };
+  await assert.rejects(refresh(), { code: 'device_disconnected' });
+  await assert.rejects(refresh(undefined, hb3.device_sn), {
+    code: 'operation_outside_hardware_scope',
+  });
+  client.transport.encryption.set(ownerId, 'lan-derived');
+  station.isConnected = () => false;
+  await assert.rejects(refresh(), { code: 'device_disconnected' });
+  station.isConnected = () => true;
+  client.transport.commands.add(ownerId);
+  await assert.rejects(refresh(), { code: 'station_busy' });
+  client.transport.commands.clear();
+  for (const busy of [
+    client.transport.connecting,
+    client.transport.lives,
+    client.transport.starting,
+    client.transport.extraStarting,
+    client.transport.guardRequests,
+  ]) {
+    busy.set(ownerId, ownerId);
+    await assert.rejects(refresh(), { code: 'station_busy' });
+    busy.clear();
+  }
+  t.mock.method(client.transport.recordings, 'busy', () => true);
+  await assert.rejects(refresh(), { code: 'station_busy' });
+  client.transport.recordings.busy.mock.restore();
+  assert.equal(calls, 0);
+  const request = refresh();
+  await assert.rejects(refresh(), { code: 'station_busy' });
+  reply([entry(0, 99904, 1)]);
+  await request;
+  const abort = new AbortController();
+  const cancelled = refresh(abort.signal);
+  abort.abort();
+  await assert.rejects(cancelled, { code: 'cancelled' });
+  await assert.rejects(refresh(), { code: 'device_request_timeout' });
+  assert.equal(reports()[0][99904], 1);
+  assert.equal(calls, 3);
+  assert.equal(closes, 0);
+});
+
+test('a pending diagnostic read leaves discovery, live and explicit stop available', async (t) => {
+  const { Readable } = await import('node:stream');
+  const { client, station, reload } = await diagnosticsFixture();
+  t.after(() => client.close());
+  station.isConnected = () => true;
+  client.transport.encryption.set(ownerId, 'lan-derived');
+  station.getCameraInfo = () => {};
+  const read = client.refreshStationState(ownerId, undefined, { diagnosticsOnly: true });
+  const disconnected = assert.rejects(read, { code: 'device_disconnected' });
+  await reload();
+  assert.equal(client.transport.stations.get(ownerId), station);
+  station.startLivestream = () =>
+    station.emit(
+      'livestream start',
+      station,
+      0,
+      {},
+      new Readable({ read() {} }),
+      new Readable({ read() {} }),
+    );
+  let stops = 0;
+  station.stopLivestream = () => {
+    stops++;
+    station.emit('livestream stop', station, 0);
+    station.emit('command result', station, {
+      command_type: CommandType.CMD_STOP_REALTIME_MEDIA,
+      channel: 0,
+      return_code: 0,
+    });
+  };
+  const live = await client.startLive('CAM_0');
+  assert.equal((await live.stop()).confirmed, true);
+  // Explicit STOP has its own normal session reset after the acknowledgement.
+  station.close = async () => station.emit('close', station);
+  station.connect = async () => {
+    station.emit('encryption ready', station, 'lan-derived');
+    station.emit('camera info params', station, []);
+  };
+  assert.equal((await client.ensureLiveStopped('CAM_0')).confirmed, true);
+  assert.equal(stops, 2);
+  await disconnected;
+});

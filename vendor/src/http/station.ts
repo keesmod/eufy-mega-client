@@ -1293,6 +1293,8 @@ export class Station extends TypedEmitter<StationEvents> {
   }
 
   public getCameraInfo(): void {
+    if (this.getDeviceType() === DeviceType.STATION && this.getSerial().startsWith("T8010"))
+      this.emit("homebase2 camera info requested");
     rootHTTPLogger.debug(`Station send get camera info command`, { stationSN: this.getSerial() });
     this.p2pSession.sendCommandWithInt({
       commandType: CommandType.CMD_CAMERA_INFO,
@@ -1536,6 +1538,8 @@ export class Station extends TypedEmitter<StationEvents> {
   private onCameraInfo(cameraInfo: CmdCameraInfoResponse): void {
     rootHTTPLogger.debug("Station got camera info", { station: this.getSerial(), cameraInfo: cameraInfo });
     const devices: { [index: string]: RawValues } = {};
+    if (this.getDeviceType() === DeviceType.STATION && this.getSerial().startsWith("T8010") && Array.isArray(cameraInfo.params))
+      this.emit("homebase2 camera info", cameraInfo);
     cameraInfo.params.forEach((param) => {
       this._handleCameraInfoParameters(devices, param.dev_type, param.param_type, param.param_value);
     });

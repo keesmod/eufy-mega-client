@@ -29,6 +29,10 @@ and [cloud](https://github.com/alaraun/python-eufy-home-security/blob/main/docs/
 protocol notes of alaraun/python-eufy-home-security (MIT) and an authorized
 hardware interoperability test. No recordings or account keys are distributed.
 
+HomeBase 2 switch diagnostics use the three parameter identifiers from the
+MIT bropat source above (ParamType in http/types and CommandType in p2p/types).
+A separate T8010 scan leaves the shared parameter parser unchanged.
+
 The inherited Firebase client API key used by the FCM transport is documented
 in [Firebase key provenance and security assessment](docs/FIREBASE_KEY.md).
 

@@ -33,6 +33,7 @@ import {
   type TalkbackSession,
   type LightSwitchResult,
   type EnableSwitchResult,
+  type HomeBase2SwitchReport,
   type LightReportObservation,
   type Accessory,
   type AccessoryObservation,
@@ -120,6 +121,11 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
    */
   get lightReportStatus(): LightReportObservation {
     return this.transport?.lightReportStatus() ?? new LightReportCounter().snapshot();
+  }
+  /** Current anonymous camera rows for one HomeBase 2, without I/O. */
+  homeBase2SwitchReports(id: string): HomeBase2SwitchReport[] | 'not_loaded' {
+    if (this.closed || this.loaded !== this.devices) return 'not_loaded';
+    return this.transport?.homeBase2SwitchReports(id) ?? 'not_loaded';
   }
   /**
    * ha-eufy-cam#286, #306: which parameters an admitted keypad or entry sensor
@@ -304,7 +310,16 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
   async getStationState(id: string): Promise<StationState> {
     return (await this.deviceTransport()).state(id);
   }
-  async refreshStationState(id: string, signal?: AbortSignal): Promise<StationState> {
+  async refreshStationState(
+    id: string,
+    signal?: AbortSignal,
+    options?: { diagnosticsOnly?: boolean },
+  ): Promise<StationState> {
+    if (options?.diagnosticsOnly) {
+      if (!this.connected || this.closed || !this.transport || this.loaded !== this.devices)
+        throw new EufyError('device_disconnected');
+      return this.transport.refreshHomeBase2Diagnostics(id, signal);
+    }
     return (await this.deviceTransport()).refreshStationState(id, signal);
   }
   async setGuardMode(id: string, mode: number, signal?: AbortSignal) {
