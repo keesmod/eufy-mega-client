@@ -35,7 +35,7 @@ interface PlaybackRoute {
   camera: Device;
   account: string;
   cipherId: number;
-  key(signal: AbortSignal): Promise<ECDH>;
+  key(signal: AbortSignal, validateSelection: () => void): Promise<ECDH>;
 }
 interface Connection {
   station(
@@ -1332,9 +1332,15 @@ export class RecordingAccess {
           return route;
         };
         const route = current();
-        const key = await route.key(abort);
-        camera = current().camera;
-        frames = recordingFrames(key, route.cipherId);
+        const disconnected = () => controller?.abort();
+        station.once('close', disconnected);
+        try {
+          const key = await route.key(abort, current);
+          camera = current().camera;
+          frames = recordingFrames(key, route.cipherId);
+        } finally {
+          station.off('close', disconnected);
+        }
       }
       if (!camera) throw new EufyError('recording_expired');
       observation.stage = 'transfer';

@@ -10,7 +10,12 @@ import { discover } from '../dist/discovery.js';
 import { DeviceTransport } from '../dist/device-transport.js';
 import { Station } from '../dist/vendor/http/index.js';
 import { CommandName } from '../dist/vendor/http/types.js';
-import { CommandType, P2PDataType, P2PDataTypeHeader } from '../dist/vendor/p2p/types.js';
+import {
+  CommandType,
+  P2PDataType,
+  P2PDataTypeHeader,
+  P2PConnectionType,
+} from '../dist/vendor/p2p/types.js';
 
 // ha-eufy-cam#152: what a recording operation saw, for a standalone T8410 and a
 // HomeBase 3 owner. A real vendor Station and P2P session without a socket. Device
@@ -2775,12 +2780,12 @@ const transferOf = (observation) => {
 };
 const isDownload = (entry) => entry.json.cmd === CommandType.CMD_DOWNLOAD_VIDEO;
 /** The HomeBase 3 announces a file of `bytes` on channel 255, as it does before its media. */
-const announce = (r, bytes) => {
+const announce = (r, bytes, channel = 255) => {
   const data = Buffer.alloc(5);
   data.writeUInt32LE(bytes, 1);
   r.session.handleDataControl({
     commandId: CommandType.CMD_CONVERT_MP4_OK,
-    channel: 255,
+    channel,
     signCode: 0,
     type: 0,
     seqNo: 0,
@@ -3224,10 +3229,10 @@ test('a HomeBase 3 transfer ends its counts when its media starts (ha-eufy-cam#4
 });
 
 /** The HomeBase 3 ends a transfer, as it does after its last media. */
-const finish = (r) =>
+const finish = (r, channel = 255) =>
   r.session.handleDataControl({
     commandId: CommandType.CMD_DOWNLOAD_FINISH,
-    channel: 255,
+    channel,
     signCode: 0,
     type: 0,
     seqNo: 0,
@@ -4359,6 +4364,7 @@ async function playbackRig(t) {
   const inventory = [...activeHomeBase2Inventory(), homeBase, eufyCam];
   const owner = inventory[3];
   owner.member.admin_user_id = 'fixture-user';
+  owner.p2p_did = 'SYNTHETIC-000004-ABCDE';
   const f = cloudFixture({ inventory }),
     client = new EufyMegaClient({ ...f.options, homeBase2Playback: true });
   await client.connect();
@@ -4367,8 +4373,24 @@ async function playbackRig(t) {
   t.after(() => r.done());
   const sample = sampleFrames(),
     requests = [];
-  const credentials = (id) =>
-    r.transport.provider.getCommandCredentials(r.owner, id, owner.member.admin_user_id);
+  r.station.getCameraInfo = () => r.station.emit('camera info params', r.station, []);
+  const credentials = async (id, station = r.station) => {
+    const session = station.p2pSession;
+    session.setConnectionType(P2PConnectionType.ONLY_LOCAL);
+    const data = Buffer.alloc(20);
+    data.writeUInt16LE(id);
+    session.handleDataControl({
+      commandId: CommandType.CMD_GATEWAYINFO,
+      channel: 0,
+      signCode: 0,
+      type: 0,
+      seqNo: 0,
+      dataType: P2PDataType.CONTROL,
+      data,
+    });
+    await turns();
+    assert.equal(station.getRecordingKeyId(), id);
+  };
   await credentials(19);
   const row = (id, patch = {}) =>
     previewRow(r, id, {
@@ -4425,76 +4447,77 @@ test('HomeBase 2 playback requires its own reference, current session, owner, ch
   r.released();
 });
 
-for (const corrupt of [false, true])
-  test(
-    'HomeBase 2 selected transfer ' +
-      (corrupt
-        ? 'cancels on invalid authentication'
-        : 'delivers verified binary media and confirms finish'),
-    async (t) => {
-      const r = await playbackRig(t);
-      const [selected] = await r.list();
-      const frame = plainFrame();
-      const data = r.sample.video(frame);
-      if (corrupt) data[data.length - 1] ^= 1;
-      let sent = 0,
-        stops = 0;
-      r.station.cancelDownload = (camera) => {
-        stops++;
-        setImmediate(() =>
-          r.station.emit('command result', r.station, {
-            command_type: CommandType.CMD_DOWNLOAD_CANCEL,
-            channel: camera.getChannel(),
-            return_code: 0,
-          }),
-        );
-      };
-      r.session.sendCommandWithString = (command) => {
-        assert.equal(command.commandType, 1024);
-        assert.equal(command.channel, 0);
-        assert.equal(command.strValue, r.row(1).storage_path);
-        assert.equal(command.strValueSub, 'fixture-user');
-        sent++;
-        setImmediate(() => {
-          announce(r, data.length);
-          r.session.currentMessageState[P2PDataType.BINARY].p2pStreamChannel = 0;
-          const packet = datagram(
-            P2PDataTypeHeader.BINARY,
-            0,
-            CommandType.CMD_VIDEO_FRAME,
-            data,
-            19,
-          );
-          packet[8 + 10] = 8;
-          r.session.handleMsg(packet, { address: '192.0.2.1', port: 32108 });
-          if (!corrupt) finish(r);
-        });
-      };
-      const observations = [];
-      const pending = r.client.downloadRecording(selected.playbackId, {
-        onObservation: (o) => observations.push(o),
+for (const scenario of [
+  'success',
+  'authentication',
+  'frame channel',
+  'announcement channel',
+  'finish channel',
+])
+  test('HomeBase 2 selected transfer checks ' + scenario, async (t) => {
+    const r = await playbackRig(t);
+    const [selected] = await r.list();
+    const frame = plainFrame();
+    const data = r.sample.video(frame);
+    const corrupt = scenario !== 'success';
+    if (scenario === 'authentication') data[data.length - 1] ^= 1;
+    let sent = 0,
+      stops = 0;
+    r.station.cancelDownload = (camera) => {
+      stops++;
+      setImmediate(() =>
+        r.station.emit('command result', r.station, {
+          command_type: CommandType.CMD_DOWNLOAD_CANCEL,
+          channel: camera.getChannel(),
+          return_code: 0,
+        }),
+      );
+    };
+    r.session.sendCommandWithString = (command) => {
+      assert.equal(command.commandType, 1024);
+      assert.equal(command.channel, 0);
+      assert.equal(command.strValue, r.row(1).storage_path);
+      assert.equal(command.strValueSub, 'fixture-user');
+      sent++;
+      setImmediate(() => {
+        r.session.currentMessageState[P2PDataType.BINARY].p2pStreamChannel = 0;
+        announce(r, data.length, scenario === 'announcement channel' ? 1 : 0);
+        if (scenario === 'announcement channel') return;
+        const packet = datagram(P2PDataTypeHeader.BINARY, 0, CommandType.CMD_VIDEO_FRAME, data, 19);
+        packet[8 + 10] = 8;
+        if (scenario === 'frame channel') packet[8 + 12] = 1;
+        r.session.handleMsg(packet, { address: '192.0.2.1', port: 32108 });
+        if (!corrupt || scenario === 'finish channel')
+          finish(r, scenario === 'finish channel' ? 1 : 0);
       });
-      if (corrupt) {
-        await assert.rejects(pending, { code: 'download_rejected' });
-        assert.equal(stops, 1);
-      } else {
-        const x = await within(pending, 1500),
-          chunks = [];
-        const end = new Promise((resolve) => x.video.once('end', resolve));
-        x.video.on('data', (v) => chunks.push(v));
-        x.audio.resume();
-        assert.deepEqual(await x.completed, { complete: true, bytes: 30 });
-        await end;
-        assert.deepEqual(Buffer.concat(chunks), frame.subarray(22));
-        assert.equal(stops, 0);
-      }
-      assert.equal(sent, 1);
-      assert.deepEqual(r.requests, [[r.owner, r.camera, 19, false]]);
-      assert.equal(r.session.recordingDecoder, undefined);
-      assert.ok(!JSON.stringify(only(observations)).includes(selected.playbackId));
-      r.released();
-    },
-  );
+    };
+    const observations = [];
+    const pending = r.client.downloadRecording(selected.playbackId, {
+      onObservation: (o) => observations.push(o),
+    });
+    if (corrupt) {
+      await assert.rejects(pending, { code: 'download_rejected' });
+      assert.equal(stops, 1);
+    } else {
+      const x = await within(pending, 1500),
+        chunks = [];
+      const end = new Promise((resolve) => x.video.once('end', resolve));
+      x.video.on('data', (v) => chunks.push(v));
+      x.audio.resume();
+      assert.deepEqual(await x.completed, { complete: true, bytes: 30 });
+      await end;
+      assert.deepEqual(Buffer.concat(chunks), frame.subarray(22));
+      assert.equal(stops, 0);
+    }
+    assert.equal(sent, 1);
+    assert.deepEqual(r.requests, [[r.owner, r.camera, 19, false]]);
+    assert.equal(r.session.recordingDecoder, undefined);
+    const observation = only(observations);
+    assert.ok(!JSON.stringify(observation).includes(selected.playbackId));
+    assert.equal(observation.transfer.signCode, null);
+    assert.equal(observation.transfer.videoFrames, scenario === 'announcement channel' ? 0 : 1);
+    r.released();
+  });
 
 test('HomeBase 2 playback is revoked by discovery while waiting for the selected key', async (t) => {
   const r = await playbackRig(t);
@@ -4520,3 +4543,40 @@ test('HomeBase 2 playback is revoked by discovery while waiting for the selected
   assert.equal(r.session.recordingDecoder, undefined);
   assert.equal(r.transport.recordings.playbackReferences.size, 0);
 });
+
+test('HomeBase 2 primary recording key selection is isolated from additional live connections', async (t) => {
+  const r = await playbackRig(t);
+  const extra = await r.transport.createExtraStation(r.owner);
+  extra.p2pSession.sendMessage = async () => {};
+  extra.p2pSession.connected = true;
+  try {
+    await r.credentials(20, extra);
+    assert.equal(r.station.getRecordingKeyId(), 19);
+    const rows = await r.list(r.row(1), r.row(2, { cipher_id: 0x08000014 }));
+    assert.equal(rows[0].playbackId, undefined);
+    assert.ok(rows[1].playbackId);
+  } finally {
+    extra.p2pSession.connected = false;
+    await extra.dispose();
+  }
+});
+
+for (const reason of ['expiry', 'key change', 'disconnect'])
+  test('HomeBase 2 key request revalidates the selection after ' + reason, async (t) => {
+    const r = await playbackRig(t);
+    const [selected] = await r.list();
+    let requests = 0;
+    r.client.cloud.recordingKey = async (_owner, _cam, _id, _signal, check) => {
+      if (reason === 'expiry')
+        r.transport.recordings.playbackReferences.get(selected.playbackId).expires = 0;
+      if (reason === 'key change') await r.credentials(20);
+      if (reason === 'disconnect') r.station.emit('close', r.station);
+      check();
+      requests++;
+      return r.sample.owner;
+    };
+    await assert.rejects(r.client.downloadRecording(selected.playbackId), {
+      code: reason === 'disconnect' ? 'cancelled' : 'recording_expired',
+    });
+    assert.equal(requests, 0);
+  });

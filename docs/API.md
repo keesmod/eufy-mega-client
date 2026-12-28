@@ -885,7 +885,7 @@ counts from that start.
 | `videoFrames`         | BINARY video frames among those                                                                                                                                                             |
 | `otherCommand`        | The command of the first BINARY message that media handling does not handle, 0 to 65535                                                                                                     |
 | `discarded`           | `key_undecryptable` or `key_missing` when the session dropped the BINARY stream for its AES key                                                                                             |
-| `signCode`            | The sign code of the first BINARY video frame, 0 to 255                                                                                                                                     |
+| `signCode`            | The sign code of the first BINARY video frame, 0 to 255. Redacted to `null` on the opt-in recording route                                                                                   |
 | `finishedBeforeStart` | Since 0.31.12. Whether the owner finished the transfer while the session still waited for audio, so the session started it with its video then. `null` without counts                       |
 | `channelMoved`        | Since 0.31.12. Whether the announcement moved the transfer to another channel than the camera's. The download follows such a move. `null` without an announcement                           |
 

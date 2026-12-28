@@ -7552,6 +7552,10 @@ export class Station extends TypedEmitter<StationEvents> {
     }
   }
 
+  public getRecordingKeyId(): number | undefined {
+    return this.p2pSession.getRecordingKeyId();
+  }
+
   /** Release the transfer-local decoder on every completion, cancellation or error. */
   public clearRecordingDecoder(): void {
     this.p2pSession.setRecordingDecoder();

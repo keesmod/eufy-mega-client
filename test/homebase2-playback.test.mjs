@@ -71,7 +71,10 @@ async function fixture(t, enabled = true) {
     child = camera,
     id = keyId,
     signal = new AbortController().signal,
-  ) => cloud.recordingKey(owner, child, id, signal);
+  ) =>
+    cloud.recordingKey(owner, child, id, signal, () => {
+      if (responses.revoked) throw new Error('selection expired');
+    });
   return { cloud, calls, responses, read, options, f };
 }
 const denied = { code: 'recording_cipher_unavailable' };
@@ -144,11 +147,13 @@ test('one signed exchange and one selected ID, no login, key persistence or fall
   assert.ok(!JSON.stringify(f.diagnostics).includes(station.device_sn));
 });
 test('revocation while the category exchange waits stops before requesting a key', async (t) => {
-  for (const abort of [true, false]) {
+  for (const reason of ['abort', 'token', 'selection']) {
+    const abort = reason === 'abort';
     const r = await fixture(t),
       controller = new AbortController();
     r.responses.afterHandshake = () => {
       if (abort) controller.abort();
+      else if (reason === 'selection') r.responses.revoked = true;
       else r.cloud.session.token = 'changed';
     };
     await assert.rejects(

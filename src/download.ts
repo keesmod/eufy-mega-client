@@ -252,7 +252,9 @@ export function downloadRecording(
       }
     };
     const announced = (_station: Station, _totalBytes: number, channel: number) => {
-      if (Number.isInteger(channel) && channel >= 0 && channel !== 255) transferChannel = channel;
+      if (decode && channel !== device.getChannel() && channel !== 255) void stop('rejected');
+      else if (Number.isInteger(channel) && channel >= 0 && channel !== 255)
+        transferChannel = channel;
     };
     const timer = setTimeout(() => void stop('timeout'), TRANSFER_DEADLINE_MS);
     const bufferCheck = setInterval(() => {
@@ -271,6 +273,7 @@ export function downloadRecording(
     signal.addEventListener('abort', cancelled, { once: true });
     const key = decode
       ? {
+          channel: device.getChannel(),
           decode,
           failed: () => {
             void stop('rejected');

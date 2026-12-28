@@ -30,13 +30,12 @@ function frameKey(owner: ECDH, envelope: Buffer): Buffer {
 }
 
 /** ha-eufy-cam#550: state belongs to one local download. Never use it on live or HB3. */
-export function recordingFrames(owner: ECDH, cipherId: number) {
+export function recordingFrames(owner: ECDH | undefined, cipherId: number) {
   let key: Buffer | undefined;
-  let closed = false;
   const decode: RecordingDecoder['decode'] = (kind, version, sign, data) => {
     const video = kind === 'video';
     const header = video ? 22 : 16;
-    if (closed || data.length < header) return reject();
+    if (!owner || data.length < header) return reject();
     const length = data.readUInt32LE(0);
     if (!length || length > 32 * 1024 * 1024) return reject();
     if (version !== 8) {
@@ -74,7 +73,8 @@ export function recordingFrames(owner: ECDH, cipherId: number) {
   return {
     decode,
     close: () => {
-      closed = true;
+      // A caller can keep a completed download handle and its cancel closure.
+      owner = undefined;
       key?.fill(0);
       key = undefined;
     },

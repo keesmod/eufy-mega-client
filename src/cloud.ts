@@ -283,8 +283,9 @@ export class MegaCloud {
     bootstrap?: { keyIdent: string; encrypted: string },
     signal?: AbortSignal,
     token?: string,
-    recording = false,
+    validateSelection?: () => void,
   ): Promise<Result> {
+    const recording = validateSelection !== undefined;
     const result = await this.post(
       host,
       path,
@@ -294,6 +295,8 @@ export class MegaCloud {
           throw new EufyError('authentication_required');
         if (recording && (!token || !this.homeBase2Playback))
           throw new EufyError('recording_cipher_unavailable');
+        // Recheck inside the queue, after throttling, immediately before *each* request.
+        validateSelection?.();
         if (!identity && !bootstrap) throw new EufyError('identity_missing');
         const value =
           bootstrap?.encrypted ??
@@ -346,7 +349,13 @@ export class MegaCloud {
   }
   /** Only the selected camera, station and positive cipher ID from the local history.
    * Keep the category identity and response out of the session store. */
-  async recordingKey(owner: WireDevice, camera: WireDevice, cipherId: number, signal: AbortSignal) {
+  async recordingKey(
+    owner: WireDevice,
+    camera: WireDevice,
+    cipherId: number,
+    signal: AbortSignal,
+    validateSelection: () => void,
+  ) {
     const token = this.session?.token;
     const userId = owner.member?.admin_user_id;
     if (
@@ -370,7 +379,7 @@ export class MegaCloud {
         { keyIdent: exchange.keyIdent, encrypted: exchange.clientPublicKeyBody },
         signal,
         token,
-        true,
+        validateSelection,
       );
       if (!success(hello.code)) throw new EufyError('recording_cipher_unavailable');
       const key = object(hello.data).server_public_key;
@@ -394,7 +403,7 @@ export class MegaCloud {
         undefined,
         signal,
         token,
-        true,
+        validateSelection,
       );
       if (
         !this.homeBase2Playback ||
@@ -426,7 +435,9 @@ export class MegaCloud {
         secret.fill(0);
       }
       return keyPair;
-    } catch {
+    } catch (error) {
+      if (error instanceof EufyError && error.code === 'recording_expired')
+        throw new EufyError('recording_expired');
       throw new EufyError(
         signal.aborted || this.lifetime.signal.aborted
           ? 'cancelled'

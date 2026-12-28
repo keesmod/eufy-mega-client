@@ -328,8 +328,6 @@ export class DeviceTransport extends EventEmitter {
   private readonly enabledRefresh: NodeJS.Timeout;
   private readonly lifetime = new AbortController();
   private readonly recordingService?: RecordingService;
-  // The number announced by this LAN session. Never cache the recording key.
-  private readonly recordingKeyIds = new Map<string, number>();
   readonly recordings = new RecordingAccess(
     {
       station: async (id, signal, onProgress, onLookup) => {
@@ -342,7 +340,7 @@ export class DeviceTransport extends EventEmitter {
         const owner = this.raw.get(stationId),
           device = this.raw.get(deviceId);
         const service = this.recordingService;
-        const cipherId = this.recordingKeyIds.get(stationId);
+        const cipherId = this.stations.get(stationId)?.getRecordingKeyId();
         if (
           !owner ||
           !device ||
@@ -355,7 +353,8 @@ export class DeviceTransport extends EventEmitter {
           camera: this.camera(deviceId),
           account: owner.member.admin_user_id,
           cipherId,
-          key: (signal) => service.recordingKey(owner, device, cipherId, signal),
+          key: (signal, validate) =>
+            service.recordingKey(owner, device, cipherId, signal, validate),
         };
       },
       knownCamera: (id, station) => this.ownerOf(this.raw.get(id)) === station,
@@ -383,14 +382,9 @@ export class DeviceTransport extends EventEmitter {
     refreshStationData: async () => {
       this.emit('refresh');
     },
-    getCommandCredentials: async (stationId, cipherId, userId) => {
+    getCommandCredentials: async (stationId, _cipherId, userId) => {
       if (this.raw.get(stationId)?.member?.admin_user_id !== userId)
         throw new EufyError('invalid_connection_credentials');
-      if (this.recordingService && isHomeBase2(this.raw.get(stationId))) {
-        if (Number.isInteger(cipherId) && cipherId > 0 && cipherId <= 255)
-          this.recordingKeyIds.set(stationId, cipherId);
-        else this.recordingKeyIds.delete(stationId);
-      }
       return { mode: 'lan-derived' };
     },
     getP2pKey: async () => fail(),
@@ -517,7 +511,6 @@ export class DeviceTransport extends EventEmitter {
         await station.dispose();
         this.stationAddresses.delete(id);
         this.sessionAddresses.delete(id);
-        this.recordingKeyIds.delete(id);
         this.encryption.delete(id);
         this.latestQueries.delete(id);
         this.observedModes.delete(id);
@@ -619,7 +612,6 @@ export class DeviceTransport extends EventEmitter {
           }
           this.stationAddresses.delete(device.device_sn);
           this.sessionAddresses.delete(device.device_sn);
-          this.recordingKeyIds.delete(device.device_sn);
           this.encryption.delete(device.device_sn);
           this.observedModes.delete(device.device_sn);
           for (const accessory of this.accessories.close(device.device_sn))
@@ -1197,7 +1189,6 @@ export class DeviceTransport extends EventEmitter {
       this.emit('station', this.state(id));
     });
     station.on('close', () => {
-      this.recordingKeyIds.delete(id);
       this.encryption.delete(id);
       // A query sent on a closed session gets no reply.
       this.latestQueries.delete(id);

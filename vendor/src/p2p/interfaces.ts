@@ -167,6 +167,7 @@ export interface P2PMessage {
 
 /** ha-eufy-cam#550: a single authenticated binary transfer. Never attached to live media. */
 export interface RecordingDecoder {
+  readonly channel: number;
   decode(kind: "video" | "audio", version: number, sign: number, data: Buffer): Buffer | undefined;
   failed(): void;
 }
