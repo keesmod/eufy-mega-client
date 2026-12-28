@@ -1293,6 +1293,8 @@ export class Station extends TypedEmitter<StationEvents> {
   }
 
   public getCameraInfo(): void {
+    if (this.getDeviceType() === DeviceType.STATION && this.getSerial().startsWith("T8010"))
+      this.emit("homebase2 camera info requested");
     rootHTTPLogger.debug(`Station send get camera info command`, { stationSN: this.getSerial() });
     this.p2pSession.sendCommandWithInt({
       commandType: CommandType.CMD_CAMERA_INFO,

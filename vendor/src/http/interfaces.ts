@@ -296,6 +296,7 @@ export interface StationEvents {
   /** Client addition, 0.31.0: the parameters of a CMD_HUB_NOTIFY_UPDATE notification. */
   "param report": (station: Station, reports: ParamReport[]) => void;
   /** Client addition, 0.31.1: the parameters of a CMD_CAMERA_INFO reply, every channel. */
+  "homebase2 camera info requested": () => void;
   "homebase2 camera info": (info: CmdCameraInfoResponse) => void;
   "camera info params": (station: Station, reports: ParamReport[]) => void;
   "push notification": (station: Station, message: PushMessage) => void;

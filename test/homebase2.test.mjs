@@ -580,9 +580,15 @@ test('diagnostic refresh only uses an idle connected HomeBase 2 and never closes
   await assert.rejects(refresh(undefined, hb3.device_sn), {
     code: 'operation_outside_hardware_scope',
   });
-  station.isConnected = () => true;
   client.transport.encryption.set(ownerId, 'lan-derived');
+  station.isConnected = () => false;
+  await assert.rejects(refresh(), { code: 'device_disconnected' });
+  station.isConnected = () => true;
+  client.transport.commands.add(ownerId);
+  await assert.rejects(refresh(), { code: 'station_busy' });
+  client.transport.commands.clear();
   for (const busy of [
+    client.transport.connecting,
     client.transport.lives,
     client.transport.starting,
     client.transport.extraStarting,

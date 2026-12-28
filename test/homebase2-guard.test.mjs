@@ -446,3 +446,52 @@ for (const late of ['preflight', 'after ACK'])
     }
     assert.deepEqual(state.sent, [target]);
   });
+
+for (const timing of ['older request', 'download timeout', 'lost reply']) {
+  test('HomeBase 2 guard writes survive diagnostic overlap with ' + timing, async (t) => {
+    const { client, station, state, transport } = await fixture(t);
+    // Exercise the real Station request event, with no network sends.
+    delete station.getCameraInfo;
+    station.p2pSession.sendCommandWithInt = (command) => {
+      assert.equal(command.commandType, CommandType.CMD_CAMERA_INFO);
+      state.reads++;
+    };
+    const reply = (mode) =>
+      station.p2pSession.emit('camera info', {
+        params: [
+          { dev_type: 255, param_type: CommandType.CMD_SET_ARMING, param_value: String(mode) },
+        ],
+      });
+    if (timing === 'older request') station.getCameraInfo();
+    else t.mock.timers.enable({ apis: ['setTimeout'] });
+    const read = client.refreshStationState(id, undefined, { diagnosticsOnly: true });
+    if (timing === 'older request') {
+      assert.equal(state.reads, 2);
+      reply(1);
+      await read;
+    } else {
+      t.mock.timers.tick(2501);
+      await assert.rejects(read, { code: 'device_request_timeout' });
+    }
+    assert.equal(transport.diagnosticReads.has(station), false);
+    const change = client.setGuardMode(id, 0);
+    await turn();
+    if (timing !== 'lost reply') {
+      // The diagnostic response predates the switch to Home (1).
+      reply(0);
+      await turn();
+    }
+    reply(1);
+    await turn();
+    assert.deepEqual(state.sent, [0]);
+    reply(0);
+    await turn();
+    reply(0);
+    assert.equal((await change).commandSent, true);
+    assert.equal(state.connected, true);
+    assert.deepEqual(state.sent, [0]);
+    station.emit('close', station);
+    assert.equal(transport.pendingDiagnosticReply.has(station), false);
+    assert.equal(transport.cameraInfoOutstanding.has(station), false);
+  });
+}

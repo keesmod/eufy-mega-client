@@ -280,6 +280,7 @@ export class DeviceTransport extends EventEmitter {
   // Diagnostics never own the command slot. A late read can still deliver
   // untagged guard telemetry after the download timed out.
   private readonly diagnosticReads = new WeakSet<Station>();
+  private readonly cameraInfoOutstanding = new WeakMap<Station, number>();
   private readonly pendingDiagnosticReply = new WeakSet<Station>();
   /** ha-eufy-cam#360: numbers-only counts of P2P light reports. */
   private readonly lightReports = new LightReportCounter();
@@ -1446,12 +1447,24 @@ export class DeviceTransport extends EventEmitter {
       this.checkSession(id, station);
       this.emit('station', this.state(id));
     });
+    station.on('homebase2 camera info requested', () => {
+      this.cameraInfoOutstanding.set(station, (this.cameraInfoOutstanding.get(station) ?? 0) + 1);
+    });
     station.on('homebase2 camera info', (info) => {
-      this.pendingDiagnosticReply.delete(station);
+      // Replies carry no request ID. Keep corroborating guard observations
+      // until all possible senders have answered. A lost reply can cost an
+      // extra read, but this count never gates a command or a new download.
+      const left = (this.cameraInfoOutstanding.get(station) ?? 0) - 1;
+      if (left > 0) this.cameraInfoOutstanding.set(station, left);
+      else {
+        this.cameraInfoOutstanding.delete(station);
+        this.pendingDiagnosticReply.delete(station);
+      }
       this.observeHomeBase2Switches(id, info);
     });
     station.on('close', () => {
       this.switchReports.delete(id);
+      this.cameraInfoOutstanding.delete(station);
       this.pendingDiagnosticReply.delete(station);
       this.encryption.delete(id);
       const refresh = this.refreshTimers.get(id);
