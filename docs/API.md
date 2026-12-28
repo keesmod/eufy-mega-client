@@ -556,6 +556,9 @@ With `homeBase2Deletion: true`, an authenticated owner may receive a separate
 `deletionId` for an unlocked local T8140-R row on camera firmware 3.0.8.6. Playback is independent.
 Duplicate storage paths disqualify the affected rows. A picture without
 history or an adjacent-day row prevents deletion from the affected list.
+Deletion is offered only when paging ends with `end_reached`. A timeout
+or page limit can leave a second row with the same storage path unseen.
+Even `end_reached` does not establish full-day coverage.
 Only after explicit confirmation call `deleteHomeBase2Recording(deletionId, signal?)`
 once. Deletion is irreversible. The handle expires within 15 minutes.
 The client reads the page again and checks identity and ownership before

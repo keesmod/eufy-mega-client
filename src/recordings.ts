@@ -113,13 +113,14 @@ const stamp = (row: DatabaseQueryLocal) => localTime(row.history.start_time).rep
 const matches = (
   a: DatabaseQueryLocal,
   b: DatabaseQueryLocal | undefined,
-  admitted: ReadonlyMap<string, number>,
+  admitted?: ReadonlyMap<string, number>,
 ) =>
   b !== undefined &&
   a.record_id === b.record_id &&
   a.station_sn === b.station_sn &&
   a.device_sn === b.device_sn &&
-  (!admitted.has(a.device_sn!) || a.history.storage_path === b.history.storage_path) &&
+  ((admitted && !admitted.has(a.device_sn!)) ||
+    a.history.storage_path === b.history.storage_path) &&
   sameTime(a.history.start_time, b.history.start_time) &&
   sameTime(a.history.end_time, b.history.end_time);
 
@@ -1171,8 +1172,7 @@ export class RecordingAccess {
           const paths = new Set<string>(),
             ambiguous = new Set<string>();
           const eligible =
-            coverage.paging.end !== 'rejected' &&
-            coverage.paging.end !== 'changed' &&
+            coverage.paging.end === 'end_reached' &&
             records.every((r) => {
               if (
                 !r.history ||
@@ -1322,7 +1322,7 @@ export class RecordingAccess {
   async deleteSelected(id: string, signal?: AbortSignal): Promise<RecordingDeletionResult> {
     const ref = this.deletions.get(id);
     this.deletions.delete(id);
-    const transmission: { sends: 0 | 1 } = { sends: 0 };
+    const transmission: { sends: number } = { sends: 0 };
     let issued = false;
     let resultCode: number | null = null;
     const rejected = (reason: RecordingDeletionResult['reason']): RecordingDeletionResult => ({
@@ -1346,7 +1346,7 @@ export class RecordingAccess {
       CommandName.StationDatabaseQueryLocal,
       CommandName.StationDatabaseDelete,
     ]);
-    let notSent: 'busy' | 'disconnected' | undefined;
+    let notSent: 'busy' | 'disconnected' | 'changed' | 'expired' | undefined;
     try {
       return await this.run<RecordingDeletionResult>(
         stationId,
@@ -1385,19 +1385,27 @@ export class RecordingAccess {
           };
           const before = await read();
           const current = before.find((r) => r.record_id === record.record_id);
+          const authorized = () => {
+            const route = this.connection.deletion?.(stationId, deviceId);
+            return (
+              !!current &&
+              !!route &&
+              !abort.aborted &&
+              ref.expires > Date.now() &&
+              current.history.account === record.history.account &&
+              localOwner(current.history, localTime(current.history.start_time), route)
+            );
+          };
           const route = this.connection.deletion?.(stationId, deviceId);
           if (
             !route ||
+            !authorized() ||
             !current ||
             before.some(
               (r) => r !== current && r.history.storage_path === record.history.storage_path,
             ) ||
             !matches(record, current) ||
-            current.history.device_type !== record.history.device_type ||
-            current.history.account !== record.history.account ||
-            !localOwner(current.history, localTime(current.history.start_time), route) ||
-            ref.expires <= Date.now() ||
-            abort.aborted
+            current.history.device_type !== record.history.device_type
           )
             return rejected(ref.expires <= Date.now() ? 'expired' : 'changed');
           const tx = transaction();
@@ -1410,7 +1418,12 @@ export class RecordingAccess {
                 if (value.stationId === stationId && value.record.record_id === record.record_id)
                   this.deletions.delete(key);
               try {
-                station.databaseDelete([record.record_id], tx, transmission);
+                station.databaseDelete([record.record_id], tx, transmission, () => {
+                  if (authorized()) return true;
+                  notSent = ref.expires <= Date.now() ? 'expired' : 'changed';
+                  return false;
+                });
+                if (notSent) throw new EufyError('recording_expired');
               } catch (error) {
                 if (error instanceof DeleteNotSent) {
                   notSent = error.reason;
@@ -1469,9 +1482,22 @@ export class RecordingAccess {
     } catch (error) {
       if (notSent) return rejected(notSent);
       if (issued) return unknown();
-      return rejected(
-        error instanceof EufyError && error.code === 'station_busy' ? 'busy' : 'changed',
-      );
+      const code = error instanceof EufyError ? error.code : '';
+      if (['station_busy', 'connection_busy'].includes(code)) return rejected('busy');
+      if (
+        [
+          'device_connection_failed',
+          'device_disconnected',
+          'device_request_timeout',
+          'station_unresponsive',
+          'device_request_failed',
+          'local_port_unavailable',
+          'connection_failed',
+        ].includes(code) ||
+        (code === 'cancelled' && !signal?.aborted && observation.stage === 'connect')
+      )
+        return rejected('disconnected');
+      return rejected('changed');
     } finally {
       observation.finish();
     }

@@ -204,6 +204,12 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
             ? current
             : undefined;
         },
+        deletionCamera: (id, stationId) => {
+          const relationship = this.inventory?.relationships.get(id);
+          return relationship?.kind === 'station' && relationship.ownerId === stationId
+            ? this.inventory?.raw.get(id)
+            : undefined;
+        },
         recordingService: this.cloud,
         maxLiveStreamsPerStation: this.liveLimit,
         liveUpperBoundMs: this.liveUpperBound,

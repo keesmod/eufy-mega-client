@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
 import { PassThrough } from 'node:stream';
-import { EufyMegaClient } from '../dist/index.js';
+import { EufyMegaClient, EufyError } from '../dist/index.js';
 import { sampleFrames } from './fixtures/recording-frames.mjs';
 import { grayPreview } from './fixtures/recording-thumbnail.mjs';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
@@ -212,7 +212,8 @@ async function rig(kind, { connected = true, client } = {}) {
     return close();
   };
   session.sendCommandWithStringPayload = (command, customData) => {
-    if (customData?.singleDelete) customData.singleDelete.sends = 1;
+    if (customData?.singleDelete && !customData.dispatchOnce()) return;
+    if (customData?.singleDelete) customData.singleDelete.sends++;
     const entry = { command, customData, json: JSON.parse(command.value) };
     sent.push(entry);
     if (responder) setImmediate(() => responder(entry));
@@ -5139,7 +5140,7 @@ test('T8010 single transmission suppresses the timer and 503 resend paths', asyn
   s.sendMessage = async () => {
     sends++;
   };
-  r.station.databaseDelete([1], '1234567890123');
+  r.station.databaseDelete([1], '1234567890123', { sends: 0 }, () => true);
   const state = [...s.messageStates.values()].find((x) => x.customData?.singleDelete);
   assert.ok(state);
   assert.equal(state.customData.singleDelete.sends, 1);
@@ -5203,4 +5204,143 @@ for (const reason of ['busy', 'disconnected'])
       r.session.sendQueue.some((x) => x.customData?.singleDelete),
       false,
     );
+  });
+
+for (const ending of ['timeout', 'limit'])
+  test('no deletion grants after first-page ' + ending, async (t) => {
+    const r = await playbackRig(t, true);
+    const rows = Array.from({ length: 20 }, (_, i) => r.row(20 - i));
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+    t.mock.method(r.station, 'close', async () => {});
+    r.respond(() => {
+      if (r.sent.length === 1) r.reply(previewReply(rows));
+    });
+    const pending = r.client.listRecordingPreviews(r.owner, DAY, [r.camera], {
+      previewFirstPageOnly: ending === 'limit',
+    });
+    await turns();
+    if (ending === 'timeout') {
+      assert.equal(r.sent.length, 2);
+      t.mock.timers.tick(5001);
+    }
+    const page = await pending;
+    assert.equal(page.paging.end, ending);
+    assert.equal(page.recordings.length, 20);
+    assert.ok(page.recordings.every((row) => !row.deletionId));
+  });
+
+test('unsupported sibling paths also disqualify an otherwise eligible recording', async (t) => {
+  const r = await playbackRig(t, true);
+  const target = r.row(1);
+  const rows = await r.list(
+    target,
+    r.row(2, { device_sn: 'unsupported', device_type: 99, storage_path: target.storage_path }),
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].deletionId, undefined);
+});
+
+test('rediscovery during delete preflight replaces firmware without mutating transport', async (t) => {
+  const r = await playbackRig(t, true);
+  const [row] = await r.list();
+  r.respond(async ({ json }) => {
+    r.inventory.find((d) => d.device_sn === r.camera).main_sw_version = '3.0.9.9';
+    await r.client.discoverDevices();
+    assert.equal(r.transport.raw.get(r.camera).main_sw_version, '3.0.8.6');
+    r.reply({ ...previewReply([r.row(1)]), transaction: json.payload.transaction });
+  });
+  const result = await r.client.deleteHomeBase2Recording(row.deletionId);
+  assert.equal(result.outcome, 'rejected');
+  assert.equal(result.sends, 0);
+  assert.equal(r.sent.length, 2);
+});
+
+test('dequeue rechecks permission and refuses an expired selection', async (t) => {
+  const r = await playbackRig(t, true);
+  const [row] = await r.list();
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const original = r.station.databaseDelete.bind(r.station);
+  r.station.databaseDelete = (...args) => {
+    t.mock.timers.tick(16 * 60000);
+    original(...args);
+  };
+  r.respond(({ json }) =>
+    r.reply({ ...previewReply([r.row(1)]), transaction: json.payload.transaction }),
+  );
+  const result = await r.client.deleteHomeBase2Recording(row.deletionId);
+  assert.equal(result.reason, 'expired');
+  assert.equal(result.sends, 0);
+  assert.equal(r.sent.length, 2);
+});
+
+test('a sent deletion consumes aliases even if the answer is lost', async (t) => {
+  const r = await playbackRig(t, true);
+  const [one] = await r.list(),
+    [alias] = await r.list();
+  assert.notEqual(one.deletionId, alias.deletionId);
+  r.respond(({ json }) =>
+    json.payload.cmd === 10001
+      ? r.station.emit('close', r.station)
+      : r.reply({ ...previewReply([r.row(1)]), transaction: json.payload.transaction }),
+  );
+  assert.equal((await r.client.deleteHomeBase2Recording(one.deletionId)).outcome, 'unknown');
+  assert.equal(r.transport.recordings.deletions.has(alias.deletionId), false);
+  assert.equal((await r.client.deleteHomeBase2Recording(alias.deletionId)).reason, 'expired');
+  assert.equal(r.sent.length, 4);
+});
+
+test('closed client reports disconnected before entering recording access', async (t) => {
+  const r = await playbackRig(t, true);
+  const [row] = await r.list();
+  await r.client.close();
+  assert.deepEqual(await r.client.deleteHomeBase2Recording(row.deletionId), {
+    outcome: 'rejected',
+    reason: 'disconnected',
+    sends: 0,
+    resultCode: null,
+  });
+});
+
+for (const code of ['device_request_timeout', 'device_connection_failed', 'device_disconnected'])
+  test('deletion preflight reports ' + code + ' as disconnected', async (t) => {
+    const r = await playbackRig(t, true);
+    const [row] = await r.list();
+    t.mock.method(r.transport.recordings.connection, 'station', async () => {
+      throw new EufyError(code);
+    });
+    const result = await r.client.deleteHomeBase2Recording(row.deletionId);
+    assert.equal(result.reason, 'disconnected');
+    assert.equal(result.sends, 0);
+  });
+
+for (const retry of ['command', 'socket'])
+  test('artificial ' + retry + ' retry increments the actual transmission count', async (t) => {
+    const r = await playbackRig(t, true);
+    const s = r.session;
+    delete s.sendCommandWithStringPayload;
+    const count = { sends: 0 };
+    let sends = 0;
+    s.sendMessage = async () => {
+      sends++;
+    };
+    r.station.databaseDelete([1], '1234567890123', count, () => true);
+    const state = [...s.messageStates.values()].find((x) => x.customData?.singleDelete);
+    assert.equal(typeof state.customData.dispatchOnce, 'function');
+    assert.equal(count.sends, 1);
+    clearTimeout(state.timeout);
+    // Deliberately disable the shared one-shot guard on this simulated session only.
+    delete state.customData.dispatchOnce;
+    if (retry === 'socket') {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      t.mock.method(s.socket, 'send', (message, _port, _host, callback) => {
+        sends++;
+        callback(null, message.length);
+      });
+      s.resendNotAcknowledgedCommand(state.sequence);
+      t.mock.timers.tick(100);
+    } else await s._sendCommand(state);
+    clearTimeout(state.timeout);
+    clearTimeout(state.retryTimeout);
+    assert.equal(sends, 2);
+    assert.equal(count.sends, 2);
   });

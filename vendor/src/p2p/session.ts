@@ -1160,6 +1160,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           // Client addition: a resent key request counts in the key setup observation.
           const state = messageState.commandType === CommandType.CMD_GATEWAYINFO ? this.runningKeySetup() : undefined;
           if (state !== undefined) state.requestSends = lookupCount(state.requestSends);
+          if (messageState.customData?.singleDelete) messageState.customData.singleDelete.sends++;
           sendMessage(this.socket, this.connectAddress, RequestMessageType.DATA, messageState.data).catch((err) => {
             const error = ensureError(err);
             rootP2PLogger.error(`resendNotAcknowledgedCommand - Error`, {
@@ -1373,7 +1374,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     const keySetup = messageState.commandType === CommandType.CMD_GATEWAYINFO ? this.runningKeySetup() : undefined;
     if (keySetup !== undefined) keySetup.requestSends = lookupCount(keySetup.requestSends);
     // Count at dispatch, after queue admission and payload construction.
-    if (messageState.customData?.singleDelete) messageState.customData.singleDelete.sends = 1;
+    if (messageState.customData?.singleDelete) messageState.customData.singleDelete.sends++;
     await this.sendMessage(`Send p2p command`, this.connectAddress!, RequestMessageType.DATA, messageState.data);
 
     if (messageState.retries === 0) {

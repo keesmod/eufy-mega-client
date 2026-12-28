@@ -784,7 +784,7 @@ export interface RecordingPreviewPage {
 export interface RecordingDeletionResult {
   outcome: 'confirmed' | 'rejected' | 'unknown';
   reason: 'confirmed' | 'expired' | 'busy' | 'disconnected' | 'changed' | 'station' | 'uncertain';
-  sends: 0 | 1;
+  sends: number;
   resultCode: number | null;
 }
 export interface Recording {
