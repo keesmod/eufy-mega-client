@@ -545,13 +545,17 @@ if (caps.recordingPreviews?.available) {
   admitted camera type and station.
   `downloadRecording` and `deleteRecordings` reject preview IDs with
   `recording_expired` before contacting the station. Only local JPEG paths under
-  `/media/` with plain directory and file names qualify. A missing or invalid thumbnail
-  returns `thumbnail_unavailable`.
+  `/media/` with plain directory and file names qualify. A missing or rejected path
+  returns `thumbnail_unavailable`. Invalid image bytes return `invalid_thumbnail`.
 - Use the same abort signal or observation options as for a list. A preview
   request owns the station until it ends, including cancellation. Its
   observation reports a `list` with command 10017 and limit 20.
 
 ## Recordings
+
+If discovery replaces the inventory while the transport loads, the recording
+operation fails with `devices_busy` before sending a request. Start again with
+the current inventory.
 
 - `recordingCalendar(stationId, 'YYYY-MM', signal?)` returns presence dates for
   the HomeBase. Calendar markers are not camera-specific counts.

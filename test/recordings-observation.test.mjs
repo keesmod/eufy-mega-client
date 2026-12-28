@@ -931,7 +931,9 @@ test('the client passes a signal or recording options through unchanged', async 
       async (...args) => calls.push([name, ...args]),
     ]),
   );
-  const client = { deviceTransport: async () => ({ recordings }) };
+  const client = Object.assign(Object.create(EufyMegaClient.prototype), {
+    deviceTransport: async () => ({ recordings }),
+  });
   const signal = new AbortController().signal;
   const options = { signal, onObservation() {}, onProgress() {}, onLookup() {} };
   const { prototype } = EufyMegaClient;
@@ -1877,7 +1879,9 @@ test('a probe refuses every owner but an experimental standalone camera before a
 test('the client passes the probe and its options through unchanged', async () => {
   const calls = [];
   const recordings = { probe: async (...args) => (calls.push(args), { operation: 'probe' }) };
-  const client = { deviceTransport: async () => ({ recordings }) };
+  const client = Object.assign(Object.create(EufyMegaClient.prototype), {
+    deviceTransport: async () => ({ recordings }),
+  });
   const options = { signal: new AbortController().signal, onProgress() {}, onLookup() {} };
   const { prototype } = EufyMegaClient;
   assert.deepEqual(await prototype.probeStandaloneRecordings.call(client, 'S'), {
@@ -4011,11 +4015,11 @@ test('a delete on a busy owner, or on one whose station has no delete command, s
 
 test('the client passes deleteRecordings to the recordings of its transport unchanged', async () => {
   const calls = [];
-  const client = {
+  const client = Object.assign(Object.create(EufyMegaClient.prototype), {
     deviceTransport: async () => ({
       recordings: { delete: async (...args) => (calls.push(args), { deleted: 1 }) },
     }),
-  };
+  });
   const signal = new AbortController().signal;
   const options = { signal, onObservation() {}, onProgress() {}, onLookup() {} };
   const { prototype } = EufyMegaClient;
@@ -4036,7 +4040,9 @@ const previewReply = (rows, code = 0) =>
 test('HomeBase 2 month markers, bounded local history and JPEG never grant playback or deletion', async (t) => {
   const r = await rig('previews');
   t.after(() => r.done());
-  const client = { deviceTransport: async () => r.transport };
+  const client = Object.assign(Object.create(EufyMegaClient.prototype), {
+    deviceTransport: async () => r.transport,
+  });
   const api = EufyMegaClient.prototype;
   const reports = [];
   const { owner, camera } = r;
@@ -4313,4 +4319,35 @@ test('preview history and calendar rejections carry only safe integer remote cod
       }
     }
   }
+});
+
+test('discovery that replaces the inventory while loading a transport blocks stale preview admission', async (t) => {
+  const rows = activeHomeBase2Inventory();
+  const client = new EufyMegaClient(cloudFixture({ inventory: rows }).options);
+  await client.connect();
+  await client.discoverDevices();
+  const r = await rig('previews', { client });
+  t.after(() => r.done());
+  r.respond(() => r.reply(previewReply([previewRow(r, 1)])));
+  await client.discoverDevices();
+  const load = r.transport.load.bind(r.transport);
+  t.mock.method(
+    r.transport,
+    'load',
+    async (...args) => {
+      await load(...args);
+      assert.equal(rows.shift().device_sn, r.camera);
+      await client.discoverDevices();
+    },
+    { times: 1 },
+  );
+  await assert.rejects(client.listRecordingPreviews(r.owner, DAY, [r.camera]), {
+    code: 'devices_busy',
+  });
+  assert.equal(r.sent.length, 0);
+  assert.equal(r.transport.recordings.previewReferences.size, 0);
+  await assert.rejects(client.listRecordingPreviews(r.owner, DAY, [r.camera]), {
+    code: 'invalid_camera_filter',
+  });
+  assert.equal(r.sent.length, 0);
 });
