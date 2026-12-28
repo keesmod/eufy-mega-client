@@ -33,6 +33,23 @@ and the station differed. Read-only guard and current modes were present.
 The calendar and local queries returned no rows. No recording playback,
 push events, mode changes, alarm tests or HA installation were validated.
 
+2026-12-28, [client #414](https://github.com/keesmod/eufy-mega-client/issues/414).
+On the same T8010 and online T8140-R, the owner confirmed a playable clip
+in the Eufy app. A local probe used the clip's calendar day up to the next
+midnight. The calendar (10008) reported one for that day. Treat this as a
+day marker, not a row total. The camera-filtered local query returned no
+rows. The newest page (10017, cursor zero) returned four rows matching the
+station, camera and day. One matched the exact start time and lasted ten
+seconds. Its thumbnail had a JPEG signature in memory. All four rows
+had cipher IDs. The exact clip required a cipher that the Mega provider
+does not supply. No video transfer started, so playback and cancellation
+remain unverified. No legacy service was called.
+
+On HAOS with Viewer 0.8.72-beta.5, bridge 0.8.63-beta.5 and client
+0.31.18-beta.4, the same online camera passed manual snapshot refresh,
+WebRTC video and late audio decoding with a test peer, and JPEG streaming.
+The bridge confirmed stop and reported no remaining viewers.
+
 Synthetic tests for [client #408](https://github.com/keesmod/eufy-mega-client/issues/408)
 cover T8010/type 0 with empty or self parent, two such roots and T8030/type 18
 in one inventory. A display name, serial prefix or type 0 alone is insufficient.
