@@ -765,14 +765,19 @@ export interface StationConnectOptions {
   onKeySetup?: (observation: StationKeySetupObservation) => void;
 }
 /**
- * The newest station page, filtered to the requested cameras. At the station
- * limit, older rows may exist even when the filtered list is empty.
+ * Bounded station history filtered to the requested cameras.
  */
 export interface RecordingPreviewPage {
   recordings: Recording[];
   /** Station rows before filtering. */
   returned: number;
-  /** True when the station filled the page. */
+  complete: boolean;
+  paging: {
+    rows: number[];
+    advances: number;
+    end: 'verified' | 'unverified' | 'changed' | 'limit' | 'timeout' | 'rejected';
+  };
+  /** True unless the station traversal was verified. */
   truncated: boolean;
 }
 export interface Recording {

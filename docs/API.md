@@ -571,14 +571,21 @@ if (caps.recordingPreviews?.available) {
 - Supply a local month (`YYYY-MM`) and day (`YYYY-MM-DD`) in the installation's
   time zone. The calendar indicates days with activity across the station.
   Its values cannot tell how many clips a particular camera recorded.
-- `listRecordingPreviews(stationId, day, cameraIds?, options?)` reads one
-  newest page of up to 20 station records. Omit the camera list for all
-  admitted cameras of that station. A foreign camera fails with
-  `invalid_camera_filter`. Filters apply after the station limit.
+- `listRecordingPreviews(stationId, day, cameraIds?, options?)` reads up to
+  64 station pages of 20 rows, with a 20-second continuation budget inside
+  the 60-second operation. Omit camera IDs for all admitted cameras of that
+  station. A foreign camera fails with `invalid_camera_filter`.
 - `RecordingPreviewPage` contains `recordings` sorted by descending local start
-  time, `returned` before filtering and `truncated`. A full page sets
-  `truncated` even if filtering leaves no previews. A short page makes no
-  completeness guarantee. Only clips that start on the requested day qualify.
+  time and `returned` before filtering. Only starts on the requested day qualify.
+  `complete` requires strictly descending local seconds, stable overlaps by
+  station record ID and clip identity, a short page, a matching end probe and
+  an unchanged newest page. A calendar marker never establishes completeness.
+  Fewer than three initial rows cannot establish the cursor direction.
+- Otherwise `truncated` is true and only the newest page is used, even if
+  camera filtering leaves no rows. Cancellation still rejects the operation.
+  `paging.rows` lists answered page sizes including verification reads,
+  `paging.advances` counts extensions and `paging.end` explains the outcome.
+  Non-zero cursors are experimental, not yet confirmed on hardware.
 - Each result has the fields of a `Recording`. Its opaque ID is for
   `recordingThumbnail` only and expires after 15 minutes or earlier on
   eviction, camera removal, a change of owner or client close. Each discovery

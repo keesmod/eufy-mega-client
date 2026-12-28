@@ -390,7 +390,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     return this.useRecordings((access) => access.list(stationId, day, cameraIds, options));
   }
   /**
-   * Read the newest station page for cameras with recordingPreviews. The
+   * Read bounded station history for cameras with recordingPreviews. The
    * id is for thumbnails. Only a separate playbackId grants playback. Since 0.31.18, see docs/API.md.
    */
   async listRecordingPreviews(

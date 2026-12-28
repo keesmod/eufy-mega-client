@@ -94,6 +94,122 @@ function playable(
   );
 }
 const PREVIEW_LIMIT = 20;
+// The local parser merges pictures by record ID. Recover history wire order
+// before checking a time cursor. Never infer that order from record IDs.
+const wireOrder = (rows: DatabaseQueryLocal[]) =>
+  [...rows].sort((a, b) => (a.historyIndex ?? Infinity) - (b.historyIndex ?? Infinity));
+const stamp = (row: DatabaseQueryLocal) => localTime(row.history.start_time).replace(/\D/g, '');
+const matches = (a: DatabaseQueryLocal, b: DatabaseQueryLocal | undefined) =>
+  b !== undefined &&
+  a.record_id === b.record_id &&
+  a.station_sn === b.station_sn &&
+  a.device_sn === b.device_sn &&
+  a.history.storage_path === b.history.storage_path &&
+  sameTime(a.history.start_time, b.history.start_time) &&
+  sameTime(a.history.end_time, b.history.end_time);
+
+async function previewHistory(
+  stationId: string,
+  day: string,
+  first: DatabaseQueryLocal[],
+  read: (cursor: string, timeout: number) => Promise<DatabaseQueryLocal[]>,
+  abort: AbortSignal,
+  close: () => Promise<void>,
+) {
+  const paging: RecordingPreviewPage['paging'] = {
+    rows: [first.length],
+    advances: 0,
+    end: 'unverified',
+  };
+  const head = wireOrder(first);
+  const records = [...head];
+  const seen = new Set(records.map((r) => r.record_id));
+  const result = (end: RecordingPreviewPage['paging']['end']) => {
+    paging.end = end;
+    const complete = end === 'verified';
+    return { records: complete ? records : first, complete, truncated: !complete, paging };
+  };
+  // Strict seconds avoid splitting a group of simultaneous clips. A foreign,
+  // adjacent-day or picture-only row cannot witness an overlap.
+  const ordered = (rows: DatabaseQueryLocal[]) =>
+    rows.every(
+      (r, i) =>
+        r.station_sn === stationId &&
+        !!r.device_sn &&
+        r.historyIndex === i &&
+        !!r.history &&
+        Number.isFinite(r.history.start_time?.valueOf()) &&
+        localTime(r.history.start_time).startsWith(day + 'T') &&
+        (!i || stamp(rows[i - 1]!) > stamp(r)),
+    );
+  if (head.length < 3 || !ordered(head)) return result('unverified');
+  const deadline = performance.now() + 20000;
+  let inclusive: boolean | undefined;
+  const query = async (cursor: string) => {
+    const rows = wireOrder(
+      await read(cursor, Math.max(1, Math.min(15000, deadline - performance.now()))),
+    );
+    paging.rows.push(rows.length);
+    return rows;
+  };
+  try {
+    for (;;) {
+      // Reserve two reads to verify the end and recheck the newest page.
+      if (paging.rows.length >= 62 || performance.now() >= deadline) return result('limit');
+      const pivot = records.at(-2)!,
+        oldest = records.at(-1)!;
+      const next = await query(stamp(pivot));
+      if (!ordered(next)) return result('unverified');
+      // Both cursor interpretations must reproduce the oldest known row.
+      const repeats = matches(pivot, next[0]);
+      if (
+        (inclusive !== undefined && repeats !== inclusive) ||
+        !matches(oldest, next[repeats ? 1 : 0])
+      )
+        return result('changed');
+      inclusive = repeats;
+      const added = next.slice(repeats ? 2 : 1);
+      if (
+        (head.length < PREVIEW_LIMIT && added.length) ||
+        added.some((row) => seen.has(row.record_id))
+      )
+        return result('changed');
+      for (const row of added) {
+        seen.add(row.record_id);
+        records.push(row);
+      }
+      if (added.length) paging.advances++;
+      if (next.length === PREVIEW_LIMIT) continue;
+      if (performance.now() >= deadline) return result('limit');
+      const last = records.at(-1)!;
+      const tail = await query(stamp(last));
+      if (
+        !ordered(tail) ||
+        tail.length !== (inclusive ? 1 : 0) ||
+        (inclusive && !matches(last, tail[0]))
+      )
+        return result('unverified');
+      if (performance.now() >= deadline) return result('limit');
+      const check = await query('0');
+      if (
+        !ordered(check) ||
+        check.length !== head.length ||
+        !head.every((row, i) => matches(row, check[i]))
+      )
+        return result('changed');
+      return result('verified');
+    }
+  } catch (error) {
+    if (abort.aborted || !(error instanceof EufyError)) throw error;
+    if (error.code === 'device_request_timeout') {
+      await close();
+      return result('timeout');
+    }
+    if (error.code === 'history_rejected' || error.code === 'invalid_history_page')
+      return result('rejected');
+    throw error;
+  }
+}
 function remember<T extends { expires: number }>(cache: Map<string, T>, additions: Map<string, T>) {
   const now = Date.now();
   for (const [id, ref] of cache) if (ref.expires <= now) cache.delete(id);
@@ -920,7 +1036,13 @@ export class RecordingAccess {
     day: string,
     settings: RecordingOperationOptions,
     observation: Observation,
-    accept: (code: unknown, records: DatabaseQueryLocal[]) => T,
+    accept: (
+      code: unknown,
+      records: DatabaseQueryLocal[],
+      read: (cursor: string, timeout: number) => Promise<DatabaseQueryLocal[]>,
+      abort: AbortSignal,
+      close: () => Promise<void>,
+    ) => T,
     previewIds?: ReadonlySet<string>,
   ) {
     const start = calendarDate(day),
@@ -930,29 +1052,48 @@ export class RecordingAccess {
       id,
       settings,
       observation,
-      (station, abort) =>
-        awaitEvent(
-          station,
-          'database query local',
-          () =>
-            observation.send(
-              CommandType.CMD_DATABASE_QUERY_LOCAL,
-              CommandName.StationDatabaseQueryLocal,
-              PREVIEW_LIMIT,
-              () => station.databaseQueryLocalNewest(start, end),
-            ),
-          (_s, code: unknown, records: DatabaseQueryLocal[]) => {
-            observation.answer(code, records);
-            observation.classify(
-              probeRows(records),
-              (deviceId) => this.connection.knownCamera(deviceId, id),
-              id,
-              day,
-            );
-            return accept(code, records);
+      async (station, abort) => {
+        const request = (cursor: string, timeout?: number) =>
+          awaitEvent<{ code: unknown; records: DatabaseQueryLocal[] }>(
+            station,
+            'database query local',
+            () =>
+              observation.send(
+                CommandType.CMD_DATABASE_QUERY_LOCAL,
+                CommandName.StationDatabaseQueryLocal,
+                PREVIEW_LIMIT,
+                () => station.databaseQueryLocalNewest(start, end, cursor),
+              ),
+            (_s, code: unknown, records: DatabaseQueryLocal[]) => {
+              observation.answer(code, records);
+              observation.classify(
+                probeRows(records),
+                (deviceId) => this.connection.knownCamera(deviceId, id),
+                id,
+                day,
+              );
+              return { code, records };
+            },
+            abort,
+            timeout,
+          );
+        const first = await request('0');
+        if (abort.aborted) throw new EufyError('cancelled');
+        return accept(
+          first.code,
+          first.records,
+          async (cursor, timeout) => {
+            const { code, records } = await request(cursor, timeout);
+            if (code !== 0 || !Array.isArray(records)) throw new EufyError('history_rejected');
+            if (records.length > PREVIEW_LIMIT) throw new EufyError('invalid_history_page');
+            return records;
           },
           abort,
-        ),
+          async () => {
+            await station.close();
+          },
+        );
+      },
       previewIds,
     );
   }
@@ -983,10 +1124,19 @@ export class RecordingAccess {
         day,
         settings,
         observation,
-        (code, records) => {
-          if (code !== 0 || !Array.isArray(records))
+        async (code, first, read, abort, close) => {
+          if (code !== 0 || !Array.isArray(first))
             throw new EufyError('history_rejected', databaseCode(code));
-          if (records.length > PREVIEW_LIMIT) throw new EufyError('invalid_history_page');
+          if (first.length > PREVIEW_LIMIT) throw new EufyError('invalid_history_page');
+          const { records, ...coverage } = await previewHistory(
+            stationId,
+            day,
+            first,
+            read,
+            abort,
+            close,
+          );
+          if (abort.aborted) throw new EufyError('cancelled');
           const recordings: Recording[] = [];
           const references = new Map<string, PreviewReference>();
           const playback = new Map<string, PlaybackReference>();
@@ -1042,7 +1192,7 @@ export class RecordingAccess {
           return {
             recordings: recordings.sort((a, b) => b.start.localeCompare(a.start)),
             returned: records.length,
-            truncated: records.length === PREVIEW_LIMIT,
+            ...coverage,
           };
         },
         selected,
