@@ -868,7 +868,7 @@ export interface RecordingPreviewOnly {
   storage: number;
   /** The recording is locked. */
   locked: number;
-  /** The cipher ID does not match the station's current key. */
+  /** The current station key is missing or its ID does not match. */
   key: number;
 }
 /**

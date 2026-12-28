@@ -555,7 +555,8 @@ default is off. Recreate the client without the option to disable it.
    gets a separate `playbackId`. When paging ends with `end_reached` and all
    rows have history for that day, a cloud copy or a different file time is
    allowed. Conflicting references or a refused row block the file even on
-   overlapping or discarded pages. Never substitute `id`.
+   overlapping or discarded pages. A later reply with a conflict also
+   revokes earlier grants for that file. Never substitute `id`.
 3. Call `await client.downloadRecording(row.playbackId, { signal })` for
    that selection. Consume both streams and check `completed` as for a
    full-history download. Await `cancel()` if the player closes early.
@@ -584,7 +585,9 @@ Even `end_reached` does not establish full-day coverage.
 Only after explicit confirmation call `deleteHomeBase2Recording(deletionId, signal?)`
 once. Deletion is irreversible. The handle expires within 15 minutes.
 The client reads the page again and checks identity and ownership before
-sending one database delete. It never retries the command.
+sending one database delete. Conflicting replies revoke earlier grants.
+Issuing a delete also retires playback grants for the file. The client
+never retries the command.
 
 The result contains `outcome`, a fixed `reason`, `sends` (0 or 1) and the
 numeric delete `resultCode` when available. Interpret the outcome as follows.
@@ -942,7 +945,7 @@ once by the first check that it or another row of the same file fails. `path`
 covers an invalid recording path, conflicting references, an oversized page
 or a file time mismatch on an unreliable list. `account` indicates another
 owner, `storage` a recording outside local storage or a cloud copy on an
-unreliable list, `locked` a lock and `key` a mismatch with the current station key.
+unreliable list, `locked` a lock and `key` a missing or mismatched station key.
 Interrupted paging, missing history or adjacent-day rows make a list unreliable.
 
 | Field             | Meaning                                                                                                                                                                                                                                                          |

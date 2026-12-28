@@ -113,10 +113,18 @@ const pageLimits = (operation, command) =>
   })[operation]?.[command] ?? [];
 
 /** The single observation of an operation, checked for shape, bounds and privacy. */
-function only(observations) {
+function only(observations, expectedPreview) {
   assert.equal(observations.length, 1);
   const [observation] = observations;
-  assert.deepEqual(Object.keys(observation).sort(), observationKeys);
+  assert.deepEqual(
+    Object.keys(observation).sort(),
+    expectedPreview ? [...observationKeys, 'previewOnly'].sort() : observationKeys,
+  );
+  if (expectedPreview) {
+    assert.equal(observation.operation, 'list');
+    assert.deepEqual(observation.previewOnly, expectedPreview);
+    for (const count of Object.values(observation.previewOnly)) assert.ok(int(count, 0, 10000));
+  }
   assert.ok(int(observation.elapsedMs, 0, 3_600_000));
   assert.ok(code(observation.remoteCode) && code(observation.unhandledResultCode));
   assert.ok(int(observation.unhandledReplies, 0, 99));
@@ -4839,7 +4847,7 @@ test('HomeBase 2 playback requires its own reference, current session, owner, ch
     rows.filter((x) => x.playbackId).map((x) => x.start.slice(-2)),
     ['11', '08', '01'],
   );
-  assert.deepEqual(reports[0].previewOnly, { path: 3, account: 1, storage: 1, locked: 1, key: 4 });
+  only(reports, { path: 3, account: 1, storage: 1, locked: 1, key: 4 });
   const selected = rows.at(-1);
   assert.ok(selected.playbackId && selected.id !== selected.playbackId);
   assert.ok(!JSON.stringify(selected).includes('mmcblk'));
@@ -5152,6 +5160,64 @@ test('HomeBase 2 checks every answer for file conflicts before dropping overlap 
   const cloud = await page([first, [{ ...second[0], storage_cloud: 1 }, second[1]]]);
   assert.equal(cloud.find('32').deletionId, undefined);
   assert.ok(cloud.find('32').playbackId);
+});
+
+test('HomeBase 2 revokes earlier grants when a later list reveals a conflicting file', async (t) => {
+  const r = await playbackRig(t, true);
+  const target = r.row(50, { storage_path: r.row(51).storage_path });
+  const clean = r.row(49);
+  const [old, keep] = await r.list(target, clean);
+  assert.ok(old.playbackId && old.deletionId && keep.playbackId && keep.deletionId);
+  const foreign = r.row(31, { device_sn: 'REMOVED', device_type: 99 });
+  const first = [target, clean, ...Array.from({ length: 17 }, (_, i) => r.row(48 - i)), foreign];
+  let reads = 0;
+  r.respond(() =>
+    r.reply(
+      previewReply(
+        ++reads === 1
+          ? first
+          : [first[18], { ...foreign, has_lock: 1, storage_path: target.storage_path }],
+      ),
+    ),
+  );
+  const next = await r.client.listRecordingPreviews(r.owner, DAY, [r.camera]);
+  assert.equal(next.paging.end, 'end_reached');
+  assert.equal(next.recordings[0].playbackId, undefined);
+  assert.equal(next.recordings[0].deletionId, undefined);
+  const access = r.transport.recordings;
+  assert.ok(access.playbackReferences.has(keep.playbackId));
+  assert.ok(access.deletions.has(keep.deletionId));
+  assert.ok(access.previewReferences.has(old.id));
+  const before = r.sent.length;
+  assert.equal(access.deletions.has(old.deletionId), false);
+  assert.equal(access.playbackReferences.has(old.playbackId), false);
+  assert.equal((await r.client.deleteHomeBase2Recording(old.deletionId)).reason, 'expired');
+  await assert.rejects(r.client.downloadRecording(old.playbackId), { code: 'recording_expired' });
+  assert.equal(r.sent.length, before);
+  assert.deepEqual(r.requests, []);
+});
+
+test('HomeBase 2 counts a missing station key only with eligible opt-in playback', async (t) => {
+  const r = await playbackRig(t);
+  const off = await rig('previews');
+  t.after(() => off.done());
+  r.reportKey(0);
+  await turns();
+  assert.equal(r.station.getRecordingKeyId(), undefined);
+  assert.equal((await r.client.getCameraCapabilities(r.camera)).recordingPlayback.available, true);
+  for (const [site, rows] of [
+    [r, [r.row(1), r.row(2)]],
+    [off, [previewRow(off, 1)]],
+  ]) {
+    const reports = [];
+    site.respond(() => site.reply(previewReply(rows)));
+    const day = await site.transport.recordings.previews(site.owner, DAY, [site.camera], {
+      onObservation: (o) => reports.push(o),
+    });
+    assert.ok(day.recordings.every((row) => !row.playbackId));
+    only(reports, site === r ? { path: 0, account: 0, storage: 0, locked: 0, key: 2 } : undefined);
+  }
+  assert.deepEqual(r.requests, []);
 });
 
 test('T8010 deletion requires its own live owner grant even with playback enabled', async (t) => {
@@ -5484,6 +5550,7 @@ test('a sent deletion consumes aliases even if the answer is lost', async (t) =>
   );
   assert.equal((await r.client.deleteHomeBase2Recording(one.deletionId)).outcome, 'unknown');
   assert.equal(r.transport.recordings.deletions.has(alias.deletionId), false);
+  assert.equal(r.transport.recordings.playbackReferences.has(alias.playbackId), false);
   assert.equal((await r.client.deleteHomeBase2Recording(alias.deletionId)).reason, 'expired');
   assert.equal(r.sent.length, 4);
 });
