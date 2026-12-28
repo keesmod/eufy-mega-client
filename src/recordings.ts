@@ -110,7 +110,7 @@ function localBlock(
 function playbackBlock(
   file: DatabaseQueryLocal[],
   route: PlaybackRoute,
-  allowDifferentTime: boolean,
+  reliableList: boolean,
 ): keyof RecordingPreviewOnly | undefined {
   const first = file[0]!;
   for (const record of file) {
@@ -124,10 +124,18 @@ function playbackBlock(
     const reason = localBlock(history, route);
     if (reason) return reason;
     if (history.cipher_id !== 0x08000000 + route.cipherId) return 'key';
-    // Unread pages may hide a conflicting reference. Keep the original file
-    // time check until the station returns the end of the list.
-    if (!allowDifferentTime && !history.storage_path.endsWith('/' + stamp(record) + '.dat'))
-      return 'path';
+  }
+  // An incomplete list may hide a conflicting reference. Keep both original
+  // checks until every page has been read and every row belongs to this day.
+  if (!reliableList) {
+    for (const record of file) {
+      if (!clear(record.history.storage_cloud)) return 'storage';
+      if (
+        !Number.isFinite(record.history.start_time?.valueOf()) ||
+        !record.history.storage_path.endsWith('/' + stamp(record) + '.dat')
+      )
+        return 'path';
+    }
   }
   return undefined;
 }
@@ -156,12 +164,16 @@ const matches = (
   sameTime(a.history.start_time, b.history.start_time) &&
   sameTime(a.history.end_time, b.history.end_time);
 
+interface PreviewReply {
+  code: unknown;
+  records: DatabaseQueryLocal[];
+}
 const continuationTimeout = 5000;
 async function previewHistory(
   stationId: string,
   day: string,
   first: DatabaseQueryLocal[],
-  read: (cursor: string, timeout: number) => Promise<DatabaseQueryLocal[]>,
+  read: (cursor: string, timeout: number) => Promise<PreviewReply>,
   abort: AbortSignal,
   close: () => Promise<void>,
   admitted: ReadonlyMap<string, number>,
@@ -174,10 +186,20 @@ async function previewHistory(
     end: 'end_reached',
   };
   const records = wireOrder(first);
+  // Only accepted rows can grant a reference. All bounded answers can veto
+  // one, including repeated overlap and rows after a broken cursor.
+  const observed = [...first];
   const seen = new Set(records.map((r) => r.record_id));
   const result = (end: RecordingPreviewPage['paging']['end'], failure?: EufyError) => {
     paging.end = end;
-    return { records, failure, complete: false as const, truncated: true as const, paging };
+    return {
+      records,
+      observed,
+      failure,
+      complete: false as const,
+      truncated: true as const,
+      paging,
+    };
   };
   const valid = (r: DatabaseQueryLocal, index: number) =>
     r.station_sn === stationId &&
@@ -211,7 +233,14 @@ async function previewHistory(
     previous = cursor;
     let next: DatabaseQueryLocal[];
     try {
-      next = wireOrder(await read(cursor, continuationTimeout));
+      const reply = await read(cursor, continuationTimeout);
+      if (Array.isArray(reply.records)) {
+        if (reply.records.length > PREVIEW_LIMIT) throw new EufyError('invalid_history_page');
+        observed.push(...reply.records);
+      }
+      if (reply.code !== 0 || !Array.isArray(reply.records))
+        throw new EufyError('history_rejected', databaseCode(reply.code));
+      next = wireOrder(reply.records);
     } catch (error) {
       const code = error instanceof EufyError ? error.code : '';
       if (
@@ -1095,7 +1124,7 @@ export class RecordingAccess {
     accept: (
       code: unknown,
       records: DatabaseQueryLocal[],
-      read: (cursor: string, timeout: number) => Promise<DatabaseQueryLocal[]>,
+      read: (cursor: string, timeout: number) => Promise<PreviewReply>,
       abort: AbortSignal,
       close: () => Promise<void>,
     ) => T,
@@ -1110,7 +1139,7 @@ export class RecordingAccess {
       observation,
       async (station, abort) => {
         const request = (cursor: string, timeout?: number) =>
-          awaitEvent<{ code: unknown; records: DatabaseQueryLocal[] }>(
+          awaitEvent<PreviewReply>(
             station,
             'database query local',
             () =>
@@ -1135,21 +1164,9 @@ export class RecordingAccess {
           );
         const first = await request('0');
         if (abort.aborted) throw new EufyError('cancelled');
-        return accept(
-          first.code,
-          first.records,
-          async (cursor, timeout) => {
-            const { code, records } = await request(cursor, timeout);
-            if (code !== 0 || !Array.isArray(records))
-              throw new EufyError('history_rejected', databaseCode(code));
-            if (records.length > PREVIEW_LIMIT) throw new EufyError('invalid_history_page');
-            return records;
-          },
-          abort,
-          async () => {
-            await station.close();
-          },
-        );
+        return accept(first.code, first.records, request, abort, async () => {
+          await station.close();
+        });
       },
       previewIds,
     );
@@ -1185,7 +1202,7 @@ export class RecordingAccess {
           if (code !== 0 || !Array.isArray(first))
             throw new EufyError('history_rejected', databaseCode(code));
           if (first.length > PREVIEW_LIMIT) throw new EufyError('invalid_history_page');
-          const { records, failure, ...coverage } = await previewHistory(
+          const { records, observed, failure, ...coverage } = await previewHistory(
             stationId,
             day,
             first,
@@ -1210,9 +1227,11 @@ export class RecordingAccess {
           // Check all cameras before filtering. Picture-only and adjacent-day
           // rows cannot participate in a reliable before/after comparison.
           const files = new Map<string, DatabaseQueryLocal[]>();
+          const listed = new Map(records.map((record) => [record.record_id, record]));
+          const changed = new Set<number>();
           let eligible = coverage.paging.end === 'end_reached';
-          for (const record of records) {
-            const row = record.history;
+          for (const record of observed) {
+            const row = record?.history;
             if (
               !row ||
               !Number.isFinite(row.start_time?.valueOf()) ||
@@ -1220,6 +1239,8 @@ export class RecordingAccess {
             )
               eligible = false;
             if (!row) continue;
+            const original = listed.get(record.record_id);
+            if (original?.history && !matches(original, record)) changed.add(record.record_id);
             const file = files.get(row.storage_path);
             if (file) file.push(record);
             else files.set(row.storage_path, [record]);
@@ -1246,7 +1267,10 @@ export class RecordingAccess {
             const route = this.connection.playback?.(stationId, deviceId);
             let playbackId: string | undefined;
             const file = files.get(row.storage_path)!;
-            const block = route && playbackBlock(file, route, eligible);
+            const conflict =
+              failure?.code === 'invalid_history_page' ||
+              file.some((r) => changed.has(r.record_id));
+            const block = route && (conflict ? 'path' : playbackBlock(file, route, eligible));
             if (route) observation.previewOnly(block);
             if (route && !block) {
               playbackId = randomUUID();
@@ -1265,11 +1289,16 @@ export class RecordingAccess {
             let deletionId: string | undefined;
             if (
               eligible &&
-              file.length === 1 &&
               deletion &&
+              !conflict &&
               Number.isSafeInteger(record.record_id) &&
               record.record_id > 0 &&
-              deletable(row, deletion)
+              file.every(
+                (r) =>
+                  matches(record, r) &&
+                  r.history.device_type === row.device_type &&
+                  deletable(r.history, deletion),
+              )
             ) {
               const cursor = index < PREVIEW_LIMIT ? '0' : stamp(records[index - 1]!);
               deletionId = randomUUID();

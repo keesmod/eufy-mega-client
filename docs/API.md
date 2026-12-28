@@ -552,10 +552,10 @@ default is off. Recreate the client without the option to disable it.
    on the paired camera. Read the [bounded day page](#recording-previews).
 2. Let the user select one row. Only a local, unlocked type-8 recording
    matching the station's current key number, owner and camera channel
-   gets a separate `playbackId`. A cloud copy does not matter. The file name
-   need not repeat the start time if paging ended with `end_reached` and
-   all rows have history for that day. A refused row or conflicting camera
-   identity also blocks other rows of the same file. Never substitute `id`.
+   gets a separate `playbackId`. When paging ends with `end_reached` and all
+   rows have history for that day, a cloud copy or a different file time is
+   allowed. Conflicting references or a refused row block the file even on
+   overlapping or discarded pages. Never substitute `id`.
 3. Call `await client.downloadRecording(row.playbackId, { signal })` for
    that selection. Consume both streams and check `completed` as for a
    full-history download. Await `cancel()` if the player closes early.
@@ -939,10 +939,11 @@ pictures only has no history row, so one of the owner's cameras counts as
 
 `previewOnly` counts the rows of a preview list that got no `playbackId`, each
 once by the first check that it or another row of the same file fails. `path`
-covers an invalid recording path, conflicting camera identities, or a file
-time mismatch on an interrupted list or a list with missing or adjacent-day
-history. `account` indicates another owner, `storage` a recording outside local
-storage, `locked` a lock and `key` a mismatch with the current station key.
+covers an invalid recording path, conflicting references, an oversized page
+or a file time mismatch on an unreliable list. `account` indicates another
+owner, `storage` a recording outside local storage or a cloud copy on an
+unreliable list, `locked` a lock and `key` a mismatch with the current station key.
+Interrupted paging, missing history or adjacent-day rows make a list unreliable.
 
 | Field             | Meaning                                                                                                                                                                                                                                                          |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

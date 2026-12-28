@@ -5077,6 +5077,83 @@ test('HomeBase 2 rows that share a file with a refused or unread row stay previe
   assert.deepEqual(reports[0].previewOnly, { path: 1, account: 0, storage: 0, locked: 0, key: 0 });
 });
 
+test('HomeBase 2 checks every answer for file conflicts before dropping overlap or an invalid page', async (t) => {
+  const r = await playbackRig(t, true);
+  const page = async (pages) => {
+    const reports = [];
+    let reads = 0;
+    r.respond(() => r.reply(previewReply(pages[reads++])));
+    const result = await r.client.listRecordingPreviews(r.owner, DAY, [r.camera], {
+      onObservation: (o) => reports.push(o),
+    });
+    assert.equal(reads, pages.length);
+    const find = (second) => result.recordings.find((x) => x.start.endsWith(':' + second));
+    return { find, counts: reports[0].previewOnly, end: result.paging.end };
+  };
+  const rows = Array.from({ length: 42 }, (_, i) => r.row(50 - i));
+  const first = rows.slice(0, 20);
+  const second = rows.slice(18, 38);
+  const last = rows.slice(36);
+  // A repeated row is one recording. Identical overlap must remain deletable.
+  const clean = await page([first, second, last]);
+  assert.ok(clean.find('32').playbackId && clean.find('32').deletionId);
+  // An unsupported camera acquires a selected file path only on the overlap.
+  const foreign = { ...first[19], device_sn: 'REMOVED', device_type: 99 };
+  const target = { ...first[0], storage_path: r.row(51).storage_path };
+  const alias = await page([
+    [target, ...first.slice(1, 19), foreign],
+    [second[0], { ...foreign, storage_path: target.storage_path }, ...second.slice(2)],
+    last,
+  ]);
+  assert.equal(alias.end, 'end_reached');
+  assert.equal(alias.find('50').deletionId, undefined);
+  assert.equal(alias.find('50').playbackId, undefined);
+  assert.ok(alias.find('49').deletionId);
+  // One shared file becomes locked on a repeated row.
+  const changed = await page([
+    first,
+    [
+      { ...second[0], has_lock: 1 },
+      second[1],
+      { ...second[2], storage_path: second[0].storage_path },
+    ],
+  ]);
+  assert.equal(changed.end, 'end_reached');
+  assert.equal(changed.find('32').playbackId, undefined);
+  assert.equal(changed.find('30').playbackId, undefined);
+  assert.equal(changed.counts.locked, 2);
+  // A continuation that fails the overlap test is not a source of new grants.
+  // Its lock still blocks the retained file, even if the file time was exact.
+  const partial = await page([
+    [{ ...first[0], storage_cloud: 1 }, ...first.slice(1)],
+    [r.row(2, { has_lock: 1, storage_path: first[0].storage_path })],
+  ]);
+  assert.equal(partial.end, 'changed');
+  assert.equal(partial.find('50').playbackId, undefined);
+  assert.equal(partial.counts.locked, 1);
+  assert.ok(partial.find('49').playbackId);
+  const incomplete = await page([
+    [{ ...first[0], storage_cloud: 1 }, ...first.slice(1)],
+    [r.row(2)],
+  ]);
+  assert.equal(incomplete.find('50').playbackId, undefined);
+  assert.equal(incomplete.counts.storage, 1);
+  // A changed identity or an oversized continuation cannot establish file ownership.
+  const moved = await page([
+    first,
+    [{ ...second[0], storage_path: r.row(51).storage_path }, second[1]],
+  ]);
+  assert.equal(moved.find('32').playbackId, undefined);
+  assert.equal(moved.counts.path, 1);
+  const oversized = await page([first, rows.slice(18, 39)]);
+  assert.equal(oversized.end, 'rejected');
+  assert.equal(oversized.counts.path, 20);
+  // The repeated row itself gains a cloud copy, precluding a delete.
+  const cloud = await page([first, [{ ...second[0], storage_cloud: 1 }, second[1]]]);
+  assert.equal(cloud.find('32').deletionId, undefined);
+  assert.ok(cloud.find('32').playbackId);
+});
+
 test('T8010 deletion requires its own live owner grant even with playback enabled', async (t) => {
   const off = await playbackRig(t);
   assert.equal((await off.list())[0].deletionId, undefined);

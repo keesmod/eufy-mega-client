@@ -858,13 +858,13 @@ export interface RecordingQueryPage {
  */
 export interface RecordingPreviewOnly {
   /**
-   * An invalid path, conflicting cameras, or a file time mismatch when
-   * paging stopped early or history is missing or from another day.
+   * An invalid path, conflicting references, an oversized page, or a file
+   * time mismatch on a list with incomplete paging or inconsistent dates.
    */
   path: number;
   /** The row names another account than the station owner. */
   account: number;
-  /** The recording is not on the station's own storage. */
+  /** Non-local storage or a cloud copy on an unreliable list. */
   storage: number;
   /** The recording is locked. */
   locked: number;
