@@ -15745,7 +15745,7 @@ export class Station extends TypedEmitter<StationEvents> {
     );
   }
 
-  public databaseDelete(ids: Array<number>, tx?: string): void {
+  public databaseDelete(ids: Array<number>, tx?: string, transmission: { sends: 0 | 1 } = { sends: 0 }): void {
     const commandData: CommandData = {
       name: CommandName.StationDatabaseDelete,
       value: ids,
@@ -15780,7 +15780,7 @@ export class Station extends TypedEmitter<StationEvents> {
       },
       {
         command: commandData,
-        ...(tx ? { singleDelete: true } : {}),
+        ...(tx ? { singleDelete: transmission } : {}),
       }
     );
   }

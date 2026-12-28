@@ -553,15 +553,23 @@ download. See [diagnostics](DIAGNOSTICS.md) and [hardware evidence](MODEL_MATRIX
 
 Experimental, off by default and [not yet confirmed on hardware](MODEL_MATRIX.md#t8010-recording-deletion-2026-12-28).
 With `homeBase2Deletion: true`, an authenticated owner may receive a separate
-`deletionId` for an unlocked local T8140-R row. Playback is independent.
+`deletionId` for an unlocked local T8140-R row on camera firmware 3.0.8.6. Playback is independent.
+Duplicate storage paths disqualify the affected rows. A picture without
+history or an adjacent-day row prevents deletion from the affected list.
 Only after explicit confirmation call `deleteHomeBase2Recording(deletionId, signal?)`
 once. Deletion is irreversible. The handle expires within 15 minutes.
 The client reads the page again and checks identity and ownership before
 sending one database delete. It never retries the command.
 
+The result contains `outcome`, a fixed `reason`, `sends` (0 or 1) and the
+numeric delete `resultCode` when available. Interpret the outcome as follows.
+
 - `confirmed` requires a matching success reply with an explicit empty failure
-  list and a fresh page missing only that original recording. Refresh the list.
-- `rejected` indicates a failed precondition or explicit refusal.
+  list and a fresh read of the same page. The target must be gone and every
+  other original row on that page must remain. Other pages of the day are
+  not checked. Refresh the list.
+- `rejected` indicates a failed precondition, a definite non-send, a failure
+  naming only the selected ID or a fresh read showing the unchanged row.
 - `unknown` means the recording may be gone. Check the app and do not retry.
 
 ## Recording previews

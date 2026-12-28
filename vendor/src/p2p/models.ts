@@ -33,10 +33,16 @@ export interface CommandData {
   value?: any;
 }
 
+export class DeleteNotSent extends Error {
+  constructor(readonly reason: "busy" | "disconnected") {
+    super("Station " + reason);
+  }
+}
+
 export interface CustomData {
   /** Client addition (#554). Reauthorize at dequeue and never repeat this write. */
   dispatchOnce?: () => boolean;
-  singleDelete?: boolean;
+  singleDelete?: { sends: 0 | 1 };
   property?: PropertyData;
   command?: CommandData;
   onSuccess?: () => void;

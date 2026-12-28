@@ -12,7 +12,7 @@ import type {
   DatabaseUnhandled,
   TransferCounts,
 } from './vendor/p2p/interfaces.js';
-import type { CommandResult } from './vendor/p2p/models.js';
+import { DeleteNotSent, type CommandResult } from './vendor/p2p/models.js';
 import { CommandName, TriggerType } from './vendor/http/types.js';
 import { CommandType } from './vendor/p2p/types.js';
 import { awaitEvent } from './operations.js';
@@ -23,6 +23,7 @@ import {
   type RecordingPreviewPage,
   type RecordingObservation,
   type RecordingOperation,
+  type RecordingDeletionResult,
   type RecordingOperationOptions,
   type RecordingDownloadOptions,
   type RecordingOperationStage,
@@ -1165,6 +1166,25 @@ export class RecordingAccess {
           const references = new Map<string, PreviewReference>();
           const playback = new Map<string, PlaybackReference>();
           const deletions = new Map<string, DeletionReference>();
+          // Check all cameras before filtering. Picture-only and adjacent-day
+          // rows cannot participate in a reliable before/after comparison.
+          const paths = new Set<string>(),
+            ambiguous = new Set<string>();
+          const eligible =
+            coverage.paging.end !== 'rejected' &&
+            coverage.paging.end !== 'changed' &&
+            records.every((r) => {
+              if (
+                !r.history ||
+                !Number.isFinite(r.history.start_time?.valueOf()) ||
+                localTime(r.history.start_time).slice(0, 10) !== day
+              )
+                return false;
+              const path = r.history.storage_path;
+              if (paths.has(path)) ambiguous.add(path);
+              paths.add(path);
+              return true;
+            });
           const expires = Date.now() + 15 * 60000;
           for (const [index, record] of records.entries()) {
             const deviceId = record?.device_sn;
@@ -1206,6 +1226,8 @@ export class RecordingAccess {
             const deletion = this.connection.deletion?.(stationId, deviceId);
             let deletionId: string | undefined;
             if (
+              eligible &&
+              !ambiguous.has(row.storage_path) &&
               deletion &&
               Number.isSafeInteger(record.record_id) &&
               record.record_id > 0 &&
@@ -1297,13 +1319,25 @@ export class RecordingAccess {
     }
     return result!;
   }
-  async deleteSelected(
-    id: string,
-    signal?: AbortSignal,
-  ): Promise<'confirmed' | 'rejected' | 'unknown'> {
+  async deleteSelected(id: string, signal?: AbortSignal): Promise<RecordingDeletionResult> {
     const ref = this.deletions.get(id);
     this.deletions.delete(id);
-    if (!ref || ref.expires <= Date.now()) return 'rejected';
+    const transmission: { sends: 0 | 1 } = { sends: 0 };
+    let issued = false;
+    let resultCode: number | null = null;
+    const rejected = (reason: RecordingDeletionResult['reason']): RecordingDeletionResult => ({
+      outcome: 'rejected',
+      reason,
+      sends: transmission.sends,
+      resultCode,
+    });
+    const unknown = (): RecordingDeletionResult => ({
+      outcome: 'unknown',
+      reason: 'uncertain',
+      sends: transmission.sends,
+      resultCode,
+    });
+    if (!ref || ref.expires <= Date.now()) return rejected('expired');
     const { stationId, deviceId, day, record, cursor } = ref;
     const start = calendarDate(day),
       end = new Date(start);
@@ -1312,9 +1346,9 @@ export class RecordingAccess {
       CommandName.StationDatabaseQueryLocal,
       CommandName.StationDatabaseDelete,
     ]);
-    let issued = false;
+    let notSent: 'busy' | 'disconnected' | undefined;
     try {
-      return await this.run<'confirmed' | 'rejected' | 'unknown'>(
+      return await this.run<RecordingDeletionResult>(
         stationId,
         { signal },
         observation,
@@ -1355,6 +1389,9 @@ export class RecordingAccess {
           if (
             !route ||
             !current ||
+            before.some(
+              (r) => r !== current && r.history.storage_path === record.history.storage_path,
+            ) ||
             !matches(record, current) ||
             current.history.device_type !== record.history.device_type ||
             current.history.account !== record.history.account ||
@@ -1362,7 +1399,7 @@ export class RecordingAccess {
             ref.expires <= Date.now() ||
             abort.aborted
           )
-            return 'rejected';
+            return rejected(ref.expires <= Date.now() ? 'expired' : 'changed');
           const tx = transaction();
           const result = await awaitEvent<'accepted' | 'rejected' | 'unknown'>(
             station,
@@ -1372,17 +1409,38 @@ export class RecordingAccess {
               for (const [key, value] of this.deletions)
                 if (value.stationId === stationId && value.record.record_id === record.record_id)
                   this.deletions.delete(key);
-              station.databaseDelete([record.record_id], tx);
+              try {
+                station.databaseDelete([record.record_id], tx, transmission);
+              } catch (error) {
+                if (error instanceof DeleteNotSent) {
+                  notSent = error.reason;
+                }
+                throw error;
+              }
             },
             (_s, code, failed, reply, explicit) => {
               if (reply !== tx) return;
+              resultCode = Number.isSafeInteger(code) ? code : null;
               if (!explicit || !Number.isInteger(code) || !Array.isArray(failed)) return 'unknown';
-              return code === 0 && failed.length === 0 ? 'accepted' : 'rejected';
+              if (failed.length === 1 && failed[0] === record.record_id) return 'rejected';
+              return code === 0 && failed.length === 0 ? 'accepted' : 'unknown';
             },
             abort,
           );
-          if (result !== 'accepted') return result;
+          if (result === 'rejected') return rejected('station');
+          if (result === 'unknown') return unknown();
           const after = await read();
+          if (
+            !abort.aborted &&
+            after.some(
+              (r) =>
+                matches(record, r) &&
+                r.history.account === record.history.account &&
+                r.history.device_type === record.history.device_type &&
+                localOwner(r.history, localTime(r.history.start_time), route),
+            )
+          )
+            return rejected('station');
           if (
             abort.aborted ||
             // A full page of newer clips can hide the target without deleting it.
@@ -1398,13 +1456,22 @@ export class RecordingAccess {
                 !after.some((a) => matches(r, a) && r.history.account === a.history.account),
             )
           )
-            return 'unknown';
-          return 'confirmed';
+            return unknown();
+          return {
+            outcome: 'confirmed',
+            reason: 'confirmed',
+            sends: transmission.sends,
+            resultCode,
+          };
         },
         new Set([deviceId]),
       );
-    } catch {
-      return issued ? 'unknown' : 'rejected';
+    } catch (error) {
+      if (notSent) return rejected(notSent);
+      if (issued) return unknown();
+      return rejected(
+        error instanceof EufyError && error.code === 'station_busy' ? 'busy' : 'changed',
+      );
     } finally {
       observation.finish();
     }

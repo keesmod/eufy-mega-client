@@ -781,6 +781,12 @@ export interface RecordingPreviewPage {
   /** Always true until station coverage is established. */
   truncated: true;
 }
+export interface RecordingDeletionResult {
+  outcome: 'confirmed' | 'rejected' | 'unknown';
+  reason: 'confirmed' | 'expired' | 'busy' | 'disconnected' | 'changed' | 'station' | 'uncertain';
+  sends: 0 | 1;
+  resultCode: number | null;
+}
 export interface Recording {
   id: string;
   /** For an eligible preview, a separate short-lived ID for downloadRecording only. */

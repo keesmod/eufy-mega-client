@@ -50,6 +50,7 @@ export type {
   RecordingRowClasses,
   RecordingTransferObservation,
   RecordingObservation,
+  RecordingDeletionResult,
   RecordingOperationOptions,
   RecordingDownloadOptions,
   RecordingFrameTiming,

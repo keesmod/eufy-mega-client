@@ -352,6 +352,7 @@ export class DeviceTransport extends EventEmitter {
         if (
           !owner ||
           !device ||
+          device.main_sw_version !== '3.0.8.6' ||
           !this.recordingService?.canDeleteRecording?.(owner, device) ||
           !this.previewCameras(stationId)?.has(deviceId)
         )

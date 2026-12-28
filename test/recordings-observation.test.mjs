@@ -212,6 +212,7 @@ async function rig(kind, { connected = true, client } = {}) {
     return close();
   };
   session.sendCommandWithStringPayload = (command, customData) => {
+    if (customData?.singleDelete) customData.singleDelete.sends = 1;
     const entry = { command, customData, json: JSON.parse(command.value) };
     sent.push(entry);
     if (responder) setImmediate(() => responder(entry));
@@ -5022,10 +5023,13 @@ test('T8010 deletion requires its own live owner grant even with playback enable
   assert.equal(rows.filter((x) => x.deletionId).length, 1);
   const selected = rows.find((x) => x.deletionId);
   for (const id of [selected.id, selected.playbackId, [selected.deletionId]])
-    assert.equal(await r.client.deleteHomeBase2Recording(id), 'rejected');
-  assert.equal(await off.client.deleteHomeBase2Recording(selected.deletionId), 'rejected');
+    assert.equal((await r.client.deleteHomeBase2Recording(id)).outcome, 'rejected');
+  assert.equal(
+    (await off.client.deleteHomeBase2Recording(selected.deletionId)).outcome,
+    'rejected',
+  );
   r.transport.recordings.deletions.get(selected.deletionId).expires = 0;
-  assert.equal(await r.client.deleteHomeBase2Recording(selected.deletionId), 'rejected');
+  assert.equal((await r.client.deleteHomeBase2Recording(selected.deletionId)).outcome, 'rejected');
   assert.equal(r.sent.length, 1);
 });
 for (const [scenario, expected] of Object.entries({
@@ -5040,7 +5044,11 @@ for (const [scenario, expected] of Object.entries({
   refused: 'rejected',
   silent: 'unknown',
   disconnect: 'unknown',
-  unchanged: 'unknown',
+  unchanged: 'rejected',
+  pathAlias: 'rejected',
+  wrongFailure: 'unknown',
+  emptyFailure: 'unknown',
+  firmware: 'rejected',
   shifted: 'unknown',
   sibling: 'unknown',
   absent: 'unknown',
@@ -5056,10 +5064,12 @@ for (const [scenario, expected] of Object.entries({
       const reply = (body) => r.reply({ ...body, transaction });
       if (cmd === 10001) {
         deletes++;
-        assert.equal(customData.singleDelete, true);
+        assert.equal(customData.singleDelete.sends, 1);
         assert.deepEqual(payload, [{ id: 1 }]);
         if (scenario === 'disconnect') return r.station.emit('close', r.station);
         if (scenario === 'silent') return reply({ ...deleteAnswer(), data: undefined });
+        if (scenario === 'wrongFailure') return reply(deleteAnswer([2], 0));
+        if (scenario === 'emptyFailure') return reply(deleteAnswer([], -1));
         if (scenario === 'refused') return reply(deleteAnswer([1], -1));
         return reply(deleteAnswer());
       }
@@ -5086,6 +5096,8 @@ for (const [scenario, expected] of Object.entries({
           transaction,
           true,
         );
+      if (scenario === 'pathAlias') sibling.storage_path = target.storage_path;
+      if (scenario === 'firmware') r.transport.raw.get(r.camera).main_sw_version = '3.0.8.7';
       const patch = {
         changedId: { record_id: 3 },
         locked: { has_lock: 1 },
@@ -5099,9 +5111,25 @@ for (const [scenario, expected] of Object.entries({
         ),
       );
     });
-    assert.equal(await r.client.deleteHomeBase2Recording(selected.deletionId), expected);
-    assert.equal(await r.client.deleteHomeBase2Recording(selected.deletionId), 'rejected');
-    assert.equal(deletes, expected === 'rejected' && scenario !== 'refused' ? 0 : 1);
+    const result = await r.client.deleteHomeBase2Recording(selected.deletionId);
+    assert.equal(result.outcome, expected);
+    assert.equal(result.sends, deletes);
+    assert.equal(
+      result.resultCode,
+      !deletes || scenario === 'disconnect'
+        ? null
+        : ['refused', 'emptyFailure'].includes(scenario)
+          ? -1
+          : 0,
+    );
+    assert.equal(
+      (await r.client.deleteHomeBase2Recording(selected.deletionId)).outcome,
+      'rejected',
+    );
+    assert.equal(
+      deletes,
+      expected === 'rejected' && !['refused', 'unchanged'].includes(scenario) ? 0 : 1,
+    );
   });
 test('T8010 single transmission suppresses the timer and 503 resend paths', async (t) => {
   const r = await playbackRig(t, true);
@@ -5114,6 +5142,7 @@ test('T8010 single transmission suppresses the timer and 503 resend paths', asyn
   r.station.databaseDelete([1], '1234567890123');
   const state = [...s.messageStates.values()].find((x) => x.customData?.singleDelete);
   assert.ok(state);
+  assert.equal(state.customData.singleDelete.sends, 1);
   assert.equal(state.retryTimeout, undefined);
   assert.equal(sends, 1);
   clearTimeout(state.timeout);
@@ -5128,3 +5157,50 @@ test('T8010 single transmission suppresses the timer and 503 resend paths', asyn
     false,
   );
 });
+
+test('T8010 grants no deletion for path aliases, adjacent days, picture rows or other firmware', async (t) => {
+  const r = await playbackRig(t, true);
+  const target = r.row(1);
+  const aliases = await r.list(target, r.row(2, { storage_path: target.storage_path }), r.row(3));
+  assert.deepEqual(
+    aliases.filter((x) => x.deletionId).map((x) => x.start),
+    [DAY + 'T10:00:03'],
+  );
+  const day = await r.list(target, r.row(2, { start_time: '2026-10-14 10:00:02' }));
+  assert.ok(day.every((x) => !x.deletionId));
+  r.respond(() =>
+    r.reply(
+      local([
+        { table_name: 'history_record_info', payload: [target] },
+        { table_name: 'record_crop_picture_info', payload: [picture(r.owner, r.camera, 3)] },
+      ]),
+    ),
+  );
+  const page = await r.client.listRecordingPreviews(r.owner, DAY, [r.camera]);
+  assert.equal(page.recordings[0].deletionId, undefined);
+  r.transport.raw.get(r.camera).main_sw_version = '3.0.8.7';
+  const [row] = await r.list();
+  assert.equal(row.deletionId, undefined);
+  assert.ok(row.playbackId);
+});
+for (const reason of ['busy', 'disconnected'])
+  test('T8010 reports a definite non-send when ' + reason, async (t) => {
+    const r = await playbackRig(t, true);
+    const [row] = await r.list();
+    r.respond(({ json }) => {
+      delete r.session.sendCommandWithStringPayload;
+      if (reason === 'busy') r.session.keyWithoutAnswerPending = true;
+      else r.session.connected = false;
+      r.reply({ ...previewReply([r.row(1)]), transaction: json.payload.transaction });
+    });
+    assert.deepEqual(await r.client.deleteHomeBase2Recording(row.deletionId), {
+      outcome: 'rejected',
+      reason,
+      resultCode: null,
+      sends: 0,
+    });
+    assert.equal(
+      r.session.sendQueue.some((x) => x.customData?.singleDelete),
+      false,
+    );
+  });

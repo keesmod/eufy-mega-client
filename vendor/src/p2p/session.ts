@@ -18,6 +18,7 @@ import {
   SmartSafeSettingsNotification,
   SmartSafeStatusNotification,
   CustomData,
+  DeleteNotSent,
   ESLBleV12P2PThroughData,
   CmdDatabaseImageResponse,
   EntrySensorStatus,
@@ -1135,7 +1136,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
       customData: customData,
       p2pCommandType: p2pcommandType,
     };
-    if (customData?.singleDelete && !this.connected) throw new Error("Station disconnected");
+    if (customData?.singleDelete && !this.connected) throw new DeleteNotSent("disconnected");
     this.sendQueue.push(message);
     if (p2pcommand.commandType !== CommandType.CMD_PING && p2pcommand.commandType !== CommandType.CMD_GET_DEVICE_PING)
       this._clearESDDisconnectTimeout();
@@ -1145,7 +1146,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
       const index = this.sendQueue.indexOf(message);
       if (index >= 0) {
         this.sendQueue.splice(index, 1);
-        throw new Error("Station busy");
+        throw new DeleteNotSent("busy");
       }
     }
   }
@@ -1371,6 +1372,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     // Client addition: a sent key request counts in the key setup observation.
     const keySetup = messageState.commandType === CommandType.CMD_GATEWAYINFO ? this.runningKeySetup() : undefined;
     if (keySetup !== undefined) keySetup.requestSends = lookupCount(keySetup.requestSends);
+    // Count at dispatch, after queue admission and payload construction.
+    if (messageState.customData?.singleDelete) messageState.customData.singleDelete.sends = 1;
     await this.sendMessage(`Send p2p command`, this.connectAddress!, RequestMessageType.DATA, messageState.data);
 
     if (messageState.retries === 0) {
