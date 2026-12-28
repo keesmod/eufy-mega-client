@@ -70,7 +70,8 @@ export function changeGuardMode(
 ): Promise<void> {
   if (signal.aborted) return Promise.reject(new EufyError('cancelled'));
   return new Promise((resolve, reject) => {
-    let acknowledged = false,
+    let dispatched = !authorize,
+      acknowledged = false,
       observed = false,
       done = false;
     const clean = () => {
@@ -89,6 +90,7 @@ export function changeGuardMode(
     const command = (_s: Station, result: CommandResult) => {
       const property = result.customData?.property;
       if (
+        !dispatched ||
         result.command_type !== CommandType.CMD_SET_ARMING ||
         property?.name !== PropertyName.StationGuardMode ||
         observedGuardMode(property.value) !== mode
@@ -121,9 +123,11 @@ export function changeGuardMode(
         observed = true;
       if (acknowledged && observed) finish();
     };
-    const closed = () => finish(new EufyError('guard_mode_unconfirmed'));
-    const cancel = () => finish(new EufyError('guard_mode_unconfirmed'));
-    const timer = setTimeout(closed, timeoutMs);
+    const interrupted = (beforeSend: string) =>
+      finish(new EufyError(dispatched ? 'guard_mode_unconfirmed' : beforeSend));
+    const closed = () => interrupted('device_disconnected');
+    const cancel = () => interrupted('cancelled');
+    const timer = setTimeout(() => interrupted('device_request_timeout'), timeoutMs);
     station.on('command result', command);
     station.on('parameter observed', observation);
     station.on('close', closed);
@@ -132,9 +136,10 @@ export function changeGuardMode(
     // A one-shot command must still be authorized at its actual dispatch.
     const dispatchOnce = authorize
       ? () => {
-          if (done || signal.aborted) return false;
+          if (dispatched || done || signal.aborted) return false;
           try {
             authorize();
+            dispatched = true;
             return true;
           } catch (error) {
             finish(error instanceof EufyError ? error : new EufyError('invalid_guard_mode'));

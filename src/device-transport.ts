@@ -2490,8 +2490,19 @@ export class DeviceTransport extends EventEmitter {
         if (abort.aborted) throw new EufyError('cancelled');
         // A command is sent only with time left to confirm it.
         if (left() < bounds.confirm) throw new EufyError('device_request_timeout');
-        sent = true;
-        await changeGuardMode(station, mode, abort, Math.min(bounds.change, left()), authorize);
+        const changeTimeout = Math.min(bounds.change, left());
+        const confirmUntil = performance.now() + changeTimeout;
+        const dispatch = authorize
+          ? () => {
+              authorize();
+              // Waiting behind another packet consumes both time budgets.
+              if (Math.min(left(), confirmUntil - performance.now()) < bounds.confirm)
+                throw new EufyError('device_request_timeout');
+              sent = true;
+            }
+          : undefined;
+        sent = !dispatch;
+        await changeGuardMode(station, mode, abort, changeTimeout, dispatch);
         return { confirmed: true, commandSent: true, state: this.state(id) };
       } catch (error) {
         await station.close();

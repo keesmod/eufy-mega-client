@@ -62,6 +62,7 @@ async function fixture(t, custom = []) {
   };
   station.p2pSession.sendCommandWithInt = () => assert.fail('unexpected legacy command');
   station.p2pSession.sendCommandWithStringPayload = (wire, customData) => {
+    if (!customData.dispatchOnce()) return;
     const { cmd, payload, account_id } = JSON.parse(wire.value);
     assert.equal(wire.commandType, CommandType.CMD_SET_PAYLOAD);
     assert.equal(cmd, CommandType.CMD_SET_ARMING);
@@ -168,6 +169,7 @@ test('T8010 never retries an ACK without matching telemetry', async (t) => {
   const { client, transport, state } = await fixture(t);
   state.apply = false;
   transport.guardBounds.change = 80;
+  transport.guardBounds.confirm = 5;
   await assert.rejects(client.setGuardMode(id, 0), { code: 'guard_mode_unconfirmed' });
   assert.equal(state.connected, false);
   assert.deepEqual(state.sent, [0]);
@@ -306,3 +308,54 @@ test('normal H3 transport retransmits only until a result arrives, even without 
   assert.equal(session.messageStates.size, 0);
   assert.equal(frames.length, 2);
 });
+
+for (const readElapsed of [0, 26000]) {
+  test(
+    'T8010 reserves confirmation time at actual dispatch after ' + readElapsed + ' ms of setup',
+    async (t) => {
+      const { client, session, frames, station } = await queued(t);
+      let elapsed = 0;
+      t.mock.method(performance, 'now', () => elapsed);
+      const read = station.getCameraInfo;
+      station.getCameraInfo = () => {
+        elapsed = readElapsed;
+        read();
+      };
+      session.messageStates.set(4999, { commandType: CommandType.CMD_PING, acknowledged: false });
+      const op = client.setGuardMode(id, 63);
+      await turn();
+      assert.equal(session.sendQueue.length, 1);
+      elapsed += 17000;
+      session.messageStates.delete(4999);
+      session.sendQueuedMessage();
+      if (frames.length) session.emit('close');
+      await assert.rejects(op, { code: 'device_request_timeout' });
+      assert.equal(frames.length, 0);
+    },
+  );
+}
+for (const outcome of ['cancel', 'close', 'timeout', 'sent']) {
+  test('T8010 distinguishes a queued command from a sent one on ' + outcome, async (t) => {
+    const { client, session, frames, transport } = await queued(t);
+    if (outcome !== 'sent')
+      session.messageStates.set(4999, { commandType: CommandType.CMD_PING, acknowledged: false });
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const ac = new AbortController();
+    const op = client.setGuardMode(id, 63, ac.signal);
+    await turn();
+    if (outcome === 'close') session.emit('close');
+    else if (outcome === 'timeout') t.mock.timers.tick(transport.guardBounds.change + 1);
+    else ac.abort();
+    session.messageStates.delete(4999);
+    session.sendQueuedMessage();
+    const code = {
+      cancel: 'cancelled',
+      close: 'device_disconnected',
+      timeout: 'device_request_timeout',
+      sent: 'guard_mode_unconfirmed',
+    }[outcome];
+    await assert.rejects(op, { code });
+    assert.equal(frames.length, outcome === 'sent' ? 1 : 0);
+    assert.equal(session.sendQueue.length, 0);
+  });
+}
