@@ -10,7 +10,7 @@
 - [Report counts by preview-only reason](https://github.com/keesmod/eufy-mega-client/pull/427), software-verified.
 - Added opt-in [single recording deletion](https://github.com/keesmod/eufy-mega-client/pull/420) on HomeBase 2, confirmed for one clip.
 - Added [Guard Mode control](https://github.com/keesmod/ha-eufy-cam/issues/554) for HomeBase 2 owners, Home and Disarmed confirmed on one T8010.
-- Added [motion and person events](https://github.com/keesmod/ha-eufy-cam/issues/550) on HomeBase 2, not yet confirmed on hardware.
+- Added [motion and person pushes](https://github.com/keesmod/ha-eufy-cam/issues/550) for T8140-R on HomeBase 2, not yet confirmed on hardware.
 - [Keep push notifications connected](https://github.com/keesmod/eufy-mega-client/pull/421) after messages without a station, software-verified.
 - Added [read-only switch diagnostics](https://github.com/keesmod/eufy-mega-client/pull/424) on HomeBase 2, observed on three T8140-R cameras.
 - Expose [custom guard mode names](https://github.com/keesmod/ha-eufy-cam/issues/538) from the Eufy app, confirmed on one HomeBase 3.
