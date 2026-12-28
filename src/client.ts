@@ -21,6 +21,7 @@ import {
   type LiveStream,
   type LiveStartOptions,
   type RecordingObservation,
+  type RecordingDeletionResult,
   type RecordingOperationOptions,
   type RecordingDownloadOptions,
   type StationConnectOptions,
@@ -201,6 +202,12 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
             this.inventory?.owners.get(id)?.transport === 'h2-lan' &&
             this.cloud.ownsStation(current)
             ? current
+            : undefined;
+        },
+        deletionCamera: (id, stationId) => {
+          const relationship = this.inventory?.relationships.get(id);
+          return relationship?.kind === 'station' && relationship.ownerId === stationId
+            ? this.inventory?.raw.get(id)
             : undefined;
         },
         recordingService: this.cloud,
@@ -431,6 +438,21 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     options?: AbortSignal | RecordingOperationOptions,
   ): Promise<{ deleted: number }> {
     return this.useRecordings((access) => access.delete(ids, options));
+  }
+  async deleteHomeBase2Recording(
+    deletionId: string,
+    signal?: AbortSignal,
+  ): Promise<RecordingDeletionResult> {
+    let started = false;
+    try {
+      return await this.useRecordings((access) => {
+        started = true;
+        return access.deleteSelected(deletionId, signal);
+      });
+    } catch (error) {
+      if (started) throw error;
+      return { outcome: 'rejected', reason: 'disconnected', sends: 0, resultCode: null };
+    }
   }
   /**
    * ha-eufy-cam#178, diagnostic only: sends one read-only 10017 request for the

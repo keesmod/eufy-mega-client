@@ -22,7 +22,8 @@ from `recordings`, which stays unavailable with `camera_media_unverified` on
 that pair. The EU account owner can opt into [playback](API.md#homebase-2-playback).
 Check `recordingPlayback?.available` and the selected row's `playbackId`. A
 preview without that field is still a valid preview. Neither capability
-authorizes deletion. [Hardware evidence](MODEL_MATRIX.md#homebase-2-inventory)
+authorizes deletion. [Single recording deletion](API.md#homebase-2-deletion)
+requires a separate opt-in and a one-use `deletionId`. [Hardware evidence](MODEL_MATRIX.md#homebase-2-inventory)
 covers one camera. On HomeBase 3, keep using `recordings` and its full-day
 list. Missing optional capabilities mean unavailable.
 
