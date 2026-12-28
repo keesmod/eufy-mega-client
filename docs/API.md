@@ -18,7 +18,10 @@ When `getCameraCapabilities(id).homeBase2Detections?.available` is true,
 `startEvents()` accepts Mega cloud security pushes for this pair with camera
 firmware 3.0.8.6. A valid fetch ID indicates a person, otherwise an absent
 fetch ID indicates motion. Each detection retains vendor code 1. This is
-experimental and not yet confirmed on hardware. No local station detection
+experimental and not yet confirmed on hardware. As on HomeBase 3, a push
+schedules a stored snapshot check after two seconds on a connected station.
+Busy stations defer the check. A new picture is not guaranteed.
+No local station detection
 format has been verified. See the [evidence](MODEL_MATRIX.md#homebase-2-inventory).
 
 ## Camera quick start

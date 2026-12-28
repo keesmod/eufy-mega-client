@@ -325,7 +325,7 @@ export class DeviceTransport extends EventEmitter {
   /** ha-eufy-cam#323: the configured local P2P ports, shared by every session. */
   private readonly localPorts?: LocalPortPool;
   private observedModes = new Map<string, { guard?: number; current?: number }>();
-  private refreshTimers = new Map<string, NodeJS.Timeout>();
+  private refreshTimers = new Map<string, { timer: NodeJS.Timeout; cameras?: Set<string> }>();
   /** ha-eufy-cam#185: numbers-only counts of pushes naming a standalone owner. */
   private readonly standalonePushes = new StandalonePushCounter();
   /** ha-eufy-cam#275: admitted accessories, their readings and delivery counts. */
@@ -1012,6 +1012,7 @@ export class DeviceTransport extends EventEmitter {
         connectionChanged(owner, inventory.raw.get(before.parent_sn))
       ) {
         this.staleDetections.add(id);
+        this.refreshTimers.get(before.parent_sn)?.cameras?.delete(id);
         discard(id);
       }
     }
@@ -1162,8 +1163,14 @@ export class DeviceTransport extends EventEmitter {
         message.event_type !== CusPushEvent.SECURITY
       )
         return false;
-      if (message.fetch_id === undefined) return 'motion';
-      return Number.isSafeInteger(message.fetch_id) && message.fetch_id >= 0 ? 'person' : false;
+      if (
+        this.staleDetections.has(message.device_sn) ||
+        (message.fetch_id !== undefined &&
+          (!Number.isSafeInteger(message.fetch_id) || message.fetch_id < 0))
+      )
+        return false;
+      this.refreshSnapshots(child.parent_sn, new Set([message.device_sn]));
+      return message.fetch_id === undefined ? 'motion' : 'person';
     }
     if (typeof message.device_sn === 'string' && this.accessories.has(message.device_sn)) {
       this.accessoryPush(message);
@@ -1302,6 +1309,11 @@ export class DeviceTransport extends EventEmitter {
     });
     station.on('close', () => {
       this.encryption.delete(id);
+      const refresh = this.refreshTimers.get(id);
+      if (refresh?.cameras) {
+        clearTimeout(refresh.timer);
+        this.refreshTimers.delete(id);
+      }
       // A query sent on a closed session gets no reply.
       this.latestQueries.delete(id);
       this.finishLive(id, { confirmed: false, reason: 'connection_lost' });
@@ -2307,14 +2319,30 @@ export class DeviceTransport extends EventEmitter {
     if (!station || !this.acceptPush(message)) return;
     station.processPushNotification(message);
     this.cameras.get(message.device_sn)?.processPushNotification(station, message, 10);
-    this.refreshSnapshots(station.getSerial());
+    // On H2 only classified camera pushes schedule a refresh in filterPush.
+    if (!isHomeBase2(this.raw.get(message.station_sn))) this.refreshSnapshots(station.getSerial());
   }
-  private refreshSnapshots(id: string): void {
-    if (this.refreshTimers.has(id) || this.lifetime.signal.aborted) return;
+  private refreshSnapshots(id: string, cameras?: Set<string>): void {
+    if (this.lifetime.signal.aborted) return;
+    const pending = this.refreshTimers.get(id);
+    if (pending) {
+      // Keep every eligible H2 trigger when several cameras share a busy station.
+      if (cameras) for (const camera of cameras) pending.cameras?.add(camera);
+      else pending.cameras = undefined;
+      return;
+    }
     const timer = setTimeout(() => {
       this.refreshTimers.delete(id);
       const station = this.stations.get(id);
       if (!station?.isConnected() || this.lifetime.signal.aborted) return;
+      const triggers = refresh.cameras;
+      if (
+        triggers &&
+        ![...triggers].some(
+          (camera) => this.homeBase2Detections(camera) && this.refreshable(camera, id),
+        )
+      )
+        return;
       // Extra sessions do not occupy the primary session, so snapshots keep flowing.
       if (
         this.lives.has(id) ||
@@ -2322,13 +2350,14 @@ export class DeviceTransport extends EventEmitter {
         this.recordings.busy(id) ||
         this.commands.has(id)
       ) {
-        this.refreshSnapshots(id);
+        this.refreshSnapshots(id, triggers);
         return;
       }
       this.queryLatest(id, station, 'push');
     }, 2000);
     timer.unref();
-    this.refreshTimers.set(id, timer);
+    const refresh = { timer, cameras };
+    this.refreshTimers.set(id, refresh);
   }
   /**
    * ha-eufy-cam#286: one device information request per open HomeBase session
@@ -2932,7 +2961,7 @@ export class DeviceTransport extends EventEmitter {
     clearInterval(this.enabledRefresh);
     await this.recordings.close();
     await Promise.allSettled([...this.pendingStarts]);
-    for (const timer of this.refreshTimers.values()) clearTimeout(timer);
+    for (const { timer } of this.refreshTimers.values()) clearTimeout(timer);
     this.refreshTimers.clear();
     for (const id of [...this.pendingImages.keys()]) this.forgetImage(id);
     this.latestQueries.clear();

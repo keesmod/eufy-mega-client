@@ -246,6 +246,11 @@ test('H2 security pushes use the SDK decoder, respect ownership and settle once 
     );
     const station = client.transport.stations.get('T8010_TEST');
     const sdk = t.mock.method(station, 'processPushNotification', () => {});
+    const h3sdk = t.mock.method(
+      client.transport.stations.get(hb3.device_sn),
+      'processPushNotification',
+      () => {},
+    );
     const motion = push('motion');
     service.emit('message', motion);
     service.emit('message', motion);
@@ -275,6 +280,8 @@ test('H2 security pushes use the SDK decoder, respect ownership and settle once 
         custom_PRIVATE: 'PRIVATE',
         pic_url: 'PRIVATE',
       });
+    assert.equal(h3sdk.mock.callCount(), 1);
+    assert.deepEqual([...client.transport.refreshTimers.keys()], ['T8010_TEST', hb3.device_sn]);
     station.emit('push notification', station, motion);
     await delay(570);
     assert.deepEqual(
@@ -310,6 +317,79 @@ test('H2 security pushes use the SDK decoder, respect ownership and settle once 
     assert.equal(events.length, 5);
     assert.equal(events.at(-1).deviceId, 'CAM_0');
     assert.equal(rejected.at(-1).reason, 'owner_mismatch');
+  } finally {
+    await client.close();
+  }
+});
+
+test('H2 pushes coalesce stored snapshot refreshes and recheck the owner before querying', async (t) => {
+  const rows = activeInventory();
+  const client = new EufyMegaClient(cloudFixture({ inventory: rows }).options);
+  const pictures = [];
+  client.on('snapshot', (picture) => pictures.push(picture));
+  try {
+    await client.connect();
+    await client.discoverDevices();
+    await client.getCameraCapabilities('CAM_0');
+    const transport = client.transport,
+      id = rows[3].device_sn,
+      station = transport.stations.get(id);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const push = (patch = {}) =>
+      transport.filterPush(
+        { device_sn: 'CAM_0', station_sn: id, type: 14, event_type: 1, ...patch },
+        'cloud',
+      );
+    let connected = true;
+    t.mock.method(station, 'isConnected', () => connected);
+    const query = t.mock.method(station, 'databaseQueryLatestInfo', () => {
+      station.emit('database query latest', station, 0, [
+        { device_sn: 'CAM_0', crop_local_path: '/synthetic/new', event_count: 1 },
+      ]);
+    });
+    const data = Buffer.from([255, 216, 255, 0, 255, 217]);
+    t.mock.method(station, 'downloadImage', (path) =>
+      station.emit('image download', station, path, data),
+    );
+    assert.equal(push({ event_type: 999 }), false);
+    assert.equal(push({ station_sn: 'foreign' }), false);
+    assert.equal(push({ fetch_id: NaN }), false);
+    transport.processPush({ device_sn: id, station_sn: id, type: 0, event_type: 999 });
+    assert.equal(transport.refreshTimers.size, 0);
+    assert.equal(push(), 'motion');
+    assert.equal(push({ fetch_id: 1 }), 'person');
+    assert.equal(transport.refreshTimers.size, 1);
+    transport.lives.set(id, {});
+    t.mock.timers.tick(2000);
+    transport.lives.delete(id);
+    const busy = t.mock.method(transport.recordings, 'busy', () => true);
+    t.mock.timers.tick(2000);
+    assert.equal(query.mock.callCount(), 0);
+    busy.mock.restore();
+    t.mock.timers.tick(2000);
+    assert.equal(query.mock.callCount(), 1);
+    assert.deepEqual(
+      pictures.map((p) => [p.deviceId, p.data]),
+      [['CAM_0', data]],
+    );
+    push();
+    connected = false;
+    station.emit('close', station);
+    connected = true;
+    t.mock.timers.tick(2000);
+    assert.equal(query.mock.callCount(), 1);
+    push();
+    rows.push({ ...rows[3], device_sn: 'T8010_OTHER' });
+    rows[0] = { ...rows[0], parent_sn: 'T8010_OTHER' };
+    await client.discoverDevices();
+    assert.equal(push(), false);
+    t.mock.timers.tick(2000);
+    assert.equal(query.mock.callCount(), 1);
+    await client.getCameraCapabilities('CAM_0');
+    assert.equal(push({ device_sn: 'CAM_1' }), 'motion');
+    assert.equal(transport.refreshTimers.size, 1);
+    await client.close();
+    assert.equal(transport.refreshTimers.size, 0);
   } finally {
     await client.close();
   }
