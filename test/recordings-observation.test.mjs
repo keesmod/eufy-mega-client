@@ -4826,10 +4826,17 @@ test('HomeBase 2 playback requires its own reference, current session, owner, ch
     { storage_path: '/media/mmcblk0p1/Camera01/20261015100010.dat' },
     { storage_path: '/media/mmcblk0p1/Camera00/20261015100059.dat' },
     { storage_path: '/media/mmcblk0p1/Camera00/../Camera01/20261015100012.dat' },
+    { storage_path: '/media/mmcblk0p2/Camera00/20261015100013.dat' },
   ];
-  const rows = await r.list(row(1), ...other.map((patch, i) => row(i + 2, patch)));
+  r.respond(() => r.reply(previewReply([row(1), ...other.map((p, i) => row(i + 2, p))])));
+  const reports = [];
+  const { recordings: rows } = await client.listRecordingPreviews(r.owner, DAY, [r.camera], {
+    onObservation: (observation) => reports.push(observation),
+  });
   assert.equal(rows.length, other.length + 1);
-  assert.equal(rows.filter((x) => x.playbackId).length, 1);
+  // The station names the file, so another file time or a cloud copy does not block playback.
+  assert.equal(rows.filter((x) => x.playbackId).length, 3);
+  assert.deepEqual(reports[0].previewOnly, { path: 3, account: 1, storage: 1, locked: 1, key: 4 });
   const selected = rows.at(-1);
   assert.ok(selected.playbackId && selected.id !== selected.playbackId);
   assert.ok(!JSON.stringify(selected).includes('mmcblk'));
@@ -5037,9 +5044,14 @@ test('T8010 deletion requires its own live owner grant even with playback enable
     r.row(2, { has_lock: 1 }),
     r.row(3, { account: 'foreign' }),
     r.row(4, { storage_path: '/media/mmcblk0p1/Camera01/20261015100004.dat' }),
+    r.row(5, { storage_cloud: 1 }),
+    r.row(6, { storage_path: '/media/mmcblk0p1/Camera00/20261015100007.dat' }),
   );
-  assert.equal(rows.filter((x) => x.deletionId).length, 1);
-  const selected = rows.find((x) => x.deletionId);
+  assert.deepEqual(
+    rows.filter((x) => x.deletionId).map((x) => x.start.slice(-2)),
+    ['06', '01'],
+  );
+  const selected = rows.findLast((x) => x.deletionId);
   for (const id of [selected.id, selected.playbackId, [selected.deletionId]])
     assert.equal((await r.client.deleteHomeBase2Recording(id)).outcome, 'rejected');
   assert.equal(

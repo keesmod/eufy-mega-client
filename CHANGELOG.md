@@ -6,7 +6,7 @@
 - Added [HomeBase 2 history paging](https://github.com/keesmod/ha-eufy-cam/issues/550), software-verified.
 - Added a HomeBase 2 calendar and [recording previews](https://github.com/keesmod/eufy-mega-client/issues/415) with [640×360 thumbnails](https://github.com/keesmod/ha-eufy-cam/issues/550), confirmed on one T8140-R.
 - Added read-only T8140-R switch diagnostics on HomeBase 2 ([#424](https://github.com/keesmod/eufy-mega-client/pull/424)), not yet confirmed on hardware.
-- Added opt-in HomeBase 2 playback for EU owners ([ha-eufy-cam#550](https://github.com/keesmod/ha-eufy-cam/issues/550)), confirmed on one T8140-R.
+- Added opt-in HomeBase 2 playback for EU owners ([ha-eufy-cam#550](https://github.com/keesmod/ha-eufy-cam/issues/550)), with counts of preview-only recordings by reason, confirmed on one T8140-R.
 - Added HomeBase 2 [motion and person pushes](https://github.com/keesmod/ha-eufy-cam/issues/550) for T8140-R, not yet confirmed on hardware.
 - Keep the push connection open when a [message lacks a station](https://github.com/keesmod/eufy-mega-client/pull/421), software-verified.
 - Added opt-in [single recording deletion](https://github.com/keesmod/eufy-mega-client/pull/420) on HomeBase 2, confirmed for one recording on one T8140-R.

@@ -551,8 +551,9 @@ default is off. Recreate the client without the option to disable it.
 1. Check `recordingPreviews?.available` and `recordingPlayback?.available`
    on the paired camera. Read the [bounded day page](#recording-previews).
 2. Let the user select one row. Only a local, unlocked type-8 recording
-   matching the station's current key number, owner, camera channel and
-   local timestamp gets a separate `playbackId`. Never substitute `id`.
+   matching the station's current key number, owner and camera channel
+   gets a separate `playbackId`. Its file name need not repeat the start
+   time, and a cloud copy does not matter. Never substitute `id`.
 3. Call `await client.downloadRecording(row.playbackId, { signal })` for
    that selection. Consume both streams and check `completed` as for a
    full-history download. Await `cancel()` if the player closes early.
@@ -572,7 +573,7 @@ download. See [diagnostics](DIAGNOSTICS.md) and [hardware evidence](MODEL_MATRIX
 Experimental, off by default and [confirmed for one recording](MODEL_MATRIX.md#t8010-recording-deletion-2026-12-28).
 With `homeBase2Deletion: true`, an authenticated owner may receive a separate
 `deletionId` for an unlocked local T8140-R row on camera firmware 3.0.8.6. Playback is independent.
-Duplicate storage paths disqualify the affected rows. A picture without
+A recording with a cloud copy gets none. Duplicate storage paths disqualify the affected rows. A picture without
 history or an adjacent-day row prevents deletion from the affected list.
 Deletion is offered only when paging ends with `end_reached`. A timeout
 or page limit can leave a second row with the same storage path unseen.
@@ -903,6 +904,7 @@ attaches no listener.
 | `unhandledReason`     | Of the latest such reply: `unknown_cmd` when it has no inner command the session handles, `parse_error` when the session could not parse it. `null` without one                                                                                                                                                                      |
 | `unhandledResultCode` | The database result code (mIntRet) of the latest such reply, `null` when it has none                                                                                                                                                                                                                                                 |
 | `rowClasses`          | A list, probe or, since 0.31.17, the day read of a delete: counts over the rows of the latest answered page, once an answer with a row array arrived. Otherwise `null`                                                                                                                                                               |
+| `previewOnly`         | Since 0.31.18, only on a HomeBase 2 preview list with playback enabled: why rows got no `playbackId`, see below                                                                                                                                                                                                                      |
 | `transfer`            | Since 0.31.12. A download that reached the `transfer` stage: what it saw of its transfer, see below. Otherwise `null`                                                                                                                                                                                                                |
 
 | Stage       | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -931,6 +933,12 @@ across them. A preview list or probe counts each merged 10017 record by its devi
 IDs and its history row's storage path, cipher ID and times. A record with crop
 pictures only has no history row, so one of the owner's cameras counts as
 `stationMismatch` and `invalidTime`.
+
+`previewOnly` counts the rows of a preview list that got no `playbackId`, each
+once by the first check it fails. `path` is a file outside the camera's
+recording directory, `account` another account than the station owner,
+`storage` a recording that is not on the station's own storage, `locked` a
+locked recording and `key` a cipher ID other than the station's current key.
 
 | Field             | Meaning                                                                                                                                                                                                                                                          |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

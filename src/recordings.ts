@@ -27,6 +27,7 @@ import {
   type RecordingOperationOptions,
   type RecordingDownloadOptions,
   type RecordingOperationStage,
+  type RecordingPreviewOnly,
   type RecordingRowClasses,
   type RecordingTransferObservation,
   type StationConnectionProgress,
@@ -87,23 +88,28 @@ interface DeletionReference extends PreviewReference {
 }
 // Decimal transaction echoed by the database, independent of the public handle.
 const transaction = () => String(randomInt(1000000000000, 9999999999999));
-function localOwner(
+const clear = (value: unknown) => value === false || value === 0;
+/**
+ * The first check a history row fails, undefined for a row of this owner and
+ * camera. The station names the file itself, so its time need not equal the
+ * start of the row (ha-eufy-cam#550). The camera directory must still match.
+ */
+function localBlock(
   row: DatabaseQueryLocal['history'],
-  start: string,
   route: Pick<PlaybackRoute, 'camera' | 'account'>,
-): boolean {
-  const match = /^\/media\/mmcblk0p1\/Camera(\d{2,3})\/(\d{14})\.dat$/.exec(row.storage_path);
-  const clear = (value: unknown) => value === false || value === 0;
-  return (
-    !!match &&
-    match[1] === String(route.camera.getChannel()).padStart(2, '0') &&
-    match[2] === start.replace(/[-T:]/g, '') &&
-    row.account === route.account &&
-    row.storage_type === 1 &&
-    clear(row.storage_cloud) &&
-    clear(row.has_lock)
-  );
+): Exclude<keyof RecordingPreviewOnly, 'key'> | undefined {
+  const match = /^\/media\/mmcblk0p1\/Camera(\d{2,3})\/[A-Za-z0-9_-]+\.dat$/.exec(row.storage_path);
+  if (match?.[1] !== String(route.camera.getChannel()).padStart(2, '0')) return 'path';
+  if (row.account !== route.account) return 'account';
+  if (row.storage_type !== 1) return 'storage';
+  if (!clear(row.has_lock)) return 'locked';
+  return undefined;
 }
+/** A delete also requires that the station reports no cloud copy. */
+const deletable = (
+  row: DatabaseQueryLocal['history'],
+  route: Pick<PlaybackRoute, 'camera' | 'account'>,
+) => localBlock(row, route) === undefined && clear(row.storage_cloud);
 const PREVIEW_LIMIT = 20;
 // The local parser merges pictures by record ID. Recover history wire order
 // before checking a time cursor. Never infer that order from record IDs.
@@ -522,6 +528,7 @@ class Observation {
   private unhandledResultCode: number | null = null;
   private classes: RecordingRowClasses | null = null;
   private transfer: Transfer | null = null;
+  private blocks: RecordingPreviewOnly | undefined;
   private station: Station | undefined;
   private release = () => {};
   private reported = false;
@@ -685,6 +692,12 @@ class Observation {
       // Observation only.
     }
   }
+  /** Counts why a preview row has no playback. Without a reason the row is playable. */
+  previewOnly(reason: keyof RecordingPreviewOnly | undefined): void {
+    if (!this.enabled) return;
+    this.blocks ??= { path: 0, account: 0, storage: 0, locked: 0, key: 0 };
+    if (reason) this.blocks[reason] = Math.min(10000, this.blocks[reason] + 1);
+  }
   /** Reports the operation once, with the error it failed with, if any. */
   finish(failure?: { error: unknown }): void {
     if (this.reported) return;
@@ -731,6 +744,7 @@ class Observation {
       unhandledReason: this.unhandledReason,
       unhandledResultCode: this.unhandledResultCode,
       rowClasses: this.classes && { ...this.classes },
+      ...(this.blocks ? { previewOnly: { ...this.blocks } } : {}),
       transfer: this.transfer && transferFields(this.transfer, now, received),
     };
     try {
@@ -1206,11 +1220,12 @@ export class RecordingAccess {
             references.set(id, { stationId, deviceId, path, expires });
             const route = this.connection.playback?.(stationId, deviceId);
             let playbackId: string | undefined;
-            if (
+            const block =
               route &&
-              localOwner(row, start, route) &&
-              row.cipher_id === 0x08000000 + route.cipherId
-            ) {
+              (localBlock(row, route) ??
+                (row.cipher_id === 0x08000000 + route.cipherId ? undefined : 'key'));
+            if (route) observation.previewOnly(block);
+            if (route && !block) {
               playbackId = randomUUID();
               playback.set(playbackId, {
                 stationId,
@@ -1231,7 +1246,7 @@ export class RecordingAccess {
               deletion &&
               Number.isSafeInteger(record.record_id) &&
               record.record_id > 0 &&
-              localOwner(row, start, deletion)
+              deletable(row, deletion)
             ) {
               const cursor = index < PREVIEW_LIMIT ? '0' : stamp(records[index - 1]!);
               deletionId = randomUUID();
@@ -1393,7 +1408,7 @@ export class RecordingAccess {
               !abort.aborted &&
               ref.expires > Date.now() &&
               current.history.account === record.history.account &&
-              localOwner(current.history, localTime(current.history.start_time), route)
+              deletable(current.history, route)
             );
           };
           const route = this.connection.deletion?.(stationId, deviceId);
