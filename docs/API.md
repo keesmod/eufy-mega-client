@@ -569,7 +569,7 @@ download. See [diagnostics](DIAGNOSTICS.md) and [hardware evidence](MODEL_MATRIX
 
 ## HomeBase 2 deletion
 
-Experimental, off by default and [not yet confirmed on hardware](MODEL_MATRIX.md#t8010-recording-deletion-2026-12-28).
+Experimental, off by default and [confirmed for one recording](MODEL_MATRIX.md#t8010-recording-deletion-2026-12-28).
 With `homeBase2Deletion: true`, an authenticated owner may receive a separate
 `deletionId` for an unlocked local T8140-R row on camera firmware 3.0.8.6. Playback is independent.
 Duplicate storage paths disqualify the affected rows. A picture without
@@ -649,7 +649,7 @@ if (caps.recordingPreviews?.available) {
   `/media/` with plain directory and file names qualify. A missing or rejected path
   returns `thumbnail_unavailable`. The client checks that the response is a
   buffer of 3 to 5,000,000 bytes starting with the JPEG signature `FF D8 FF`.
-  Failure returns `invalid_thumbnail`. On the T8010 preview route only,
+  Failure returns `invalid_thumbnail`. For T8010 previews and camera snapshots only,
   the client corrects a JPEG of at most 256,000 bytes marked 288×176 when
   its baseline scan fits the verified 640×360 layout exactly. It preserves
   the compressed data.
@@ -1109,7 +1109,8 @@ This operation is independent of the playback opt-in and uses the existing
 encrypted local session. The T8010 queue checks permission again directly
 before sending one packet. It never retransmits the write. A timeout or a
 failed request leaves the outcome unconfirmed. Read the actual state before
-deciding what to do next. Writes await hardware confirmation.
+deciding what to do next. Home and Disarmed are
+[confirmed on one T8010](MODEL_MATRIX.md#homebase-2-inventory).
 
 `setGuardMode(stationId, mode, signal?)` accepts 0 (Away), 1 (Home), 2 (Schedule),
 3–5 (Custom), 47 (Geofencing) or 63 (Disarmed). Since 0.31.0 it also accepts 6
@@ -1204,7 +1205,8 @@ seconds after an accepted push, and the protocol layer asks once when a session
 opens. For each row of an admitted camera with snapshot media, the client
 downloads the picture at the row's HomeBase path, unless it already shows that
 path. It never fetches a cloud path. A reply that is a JPEG of at most 5 MB for
-the camera's current path becomes its snapshot.
+the camera's current path becomes its snapshot. On a HomeBase 2 the client first applies
+the size correction described under [recording previews](#recording-previews).
 
 Since 0.31.3 ([ha-eufy-cam#293](https://github.com/keesmod/ha-eufy-cam/issues/293))
 `client.snapshotRefreshStatus` counts each step, by the camera's inventory

@@ -101,13 +101,19 @@ in Viewer. Their declared 288×176 size left excess data in all four scans.
 With the beta.6 correction, a strict JPEG decoder accepted all four at
 640×360 without excess data or premature end of scan. This check used only
 the JPEGs returned through HA, including two preview-only rows.
+Stored camera snapshots from the same station had the same wrong size in
+0.31.18-beta.6. The existing correction turned one real snapshot into a
+complete 640×360 picture. Since 0.31.18-beta.7 the client applies it to
+HomeBase 2 snapshots too.
 
 2026-12-28, [ha-eufy-cam#554](https://github.com/keesmod/ha-eufy-cam/issues/554).
 On the same T8010 profile, the owner can select Away, Home, Disarmed, Schedule,
 Geofencing and up to three named custom modes. Offline tests exercised the
 station adapter, rejection, missing confirmation and loss of owner access.
-Mode changes are experimental, not yet confirmed on hardware. No physical
-alarm or security setting was changed.
+Later that day Viewer 0.8.72-beta.7 with client 0.31.18-beta.6 set Home once
+and then Disarmed at the owner's request. Home Assistant showed each confirmed
+mode within two seconds. Away, Schedule, Geofencing and custom modes were not
+set. The alarm panel showed no triggered state.
 
 2026-12-28, [Viewer #550](https://github.com/keesmod/ha-eufy-cam/issues/550).
 Motion and person pushes on the T8010/type 0 (3.4.2.6) with a T8140-R/type 14
@@ -129,7 +135,7 @@ See [transport evidence](research/CAMERA_TRANSPORTS_2026-09-11.md) and [#143].
 
 ### T8010 recording deletion, 2026-12-28
 
-Experimental, off by default and not yet confirmed on hardware. Neither the preview ID nor
+Experimental, off by default and confirmed for one recording. Neither the preview ID nor
 the playback ID grants permission to delete a recording.
 
 The [vendored MIT client](../NOTICE.md) lists `StationDatabaseDelete` for
@@ -146,11 +152,15 @@ and explicit data status to the single-record route. The existing
 
 The [opt-in operation](API.md#homebase-2-deletion) assumes the T8010 accepts
 the 10017 history ID as its delete target and echoes each transaction.
-These assumptions and the station's failure reporting need hardware evidence.
+On 2026-12-28 the owner approved one six-second T8140-R clip. On T8010 3.4.2.6
+with camera firmware 3.0.8.6, Viewer 0.8.72-beta.7 and client 0.31.18-beta.6
+sent one delete. The result was `confirmed` within a second. A fresh read of
+that day and the next marked day missed only the selected clip. The station's
+failure reporting still needs hardware evidence.
 Simulations cover row checks, missing replies, refusal, lost connections,
 the single-send transport and comparison of the page after the command.
 
-For a supervised test after those checks, have the owner select and
+For a further supervised test, have the owner select and
 explicitly approve one disposable, unlocked clip by camera, local start
 time and duration. Compare a complete station day across all cameras
 with the app before sending. Stop if the selection is ambiguous or the
