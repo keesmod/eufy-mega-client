@@ -130,3 +130,8 @@ separate owner variants, parent observation, malformed JSON, named pipes and bou
 [adapted P2P]: ../../vendor/src/p2p/session.ts
 [recordings]: ../../src/recordings.ts
 [download lifecycle]: ../../src/download.ts
+
+## HomeBase 2 catalogue cross-check, 2026-12-28
+
+The [Upstream catalogue](https://github.com/bropat/eufy-security-client/blob/master/docs/supported_devices.md)
+identifies S280 as T8010. This is model identification only.

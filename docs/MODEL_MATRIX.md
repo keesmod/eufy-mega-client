@@ -24,9 +24,8 @@ in one inventory. A display name, serial prefix or type 0 alone is insufficient.
 Only T8030 has a station transport. The existing camera media policy and the
 capped-day recording query remain restricted to their established routes.
 
-[Upstream catalogue](https://github.com/bropat/eufy-security-client/blob/master/docs/supported_devices.md)
-identifies S280 as T8010. [Eufy storage FAQ](https://service.eufy.com/article-description/2K-Battery-Doorbell-FAQ-Before-You-Buy?urlName=2K-Battery-Doorbell-FAQ-Before-You-Buy)
-describes fixed 16 GB storage. Neither establishes a Mega playback route.
+[Eufy storage FAQ](https://service.eufy.com/article-description/2K-Battery-Doorbell-FAQ-Before-You-Buy?urlName=2K-Battery-Doorbell-FAQ-Before-You-Buy)
+describes fixed 16 GB storage. This does not establish a Mega playback route.
 See [transport evidence](research/CAMERA_TRANSPORTS_2026-09-11.md) and [#143].
 
 ## E15 local telemetry, 2026-09-16
