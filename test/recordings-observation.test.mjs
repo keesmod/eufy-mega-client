@@ -4220,7 +4220,7 @@ for (const mode of [
       if (calls === 2) {
         if (mode === 'cancel' || mode === 'timeout') return;
         if (mode === 'repeat') return r.reply(previewReply(rows.slice(0, 20)));
-        if (mode === 'rejected') return r.reply(previewReply([], -1));
+        if (mode === 'rejected') return r.reply(previewReply([], -104));
         if (mode === 'reordered') answer.reverse();
         if (mode === 'changed') answer[1] = { ...answer[1], storage_path: '/media/other.dat' };
         if (mode === 'boundary') answer[2] = { ...answer[2], start_time: '2026-10-14 23:59:59' };
@@ -4260,6 +4260,7 @@ for (const mode of [
     assert.equal(page.recordings.length, 20);
     assert.equal(page.recordings.at(-1).start, DAY + 'T10:00:06');
     assert.equal(calls, mode === 'send failure' ? 1 : 2);
+    if (mode === 'rejected') assert.equal(events[0].remoteCode, -104);
     if (mode === 'disconnect') assert.equal(events[0].code, 'device_disconnected');
     if (mode === 'timeout') {
       assert.equal(page.paging.end, 'timeout');
@@ -4392,6 +4393,68 @@ for (const mode of [
     assert.equal(access.previewReferences.size, page.recordings.length);
   });
 }
+for (const [field, value] of Object.entries({
+  record_id: 99,
+  device_sn: 'OTHER_REMOVED',
+  start_time: DAY + ' 10:00:07',
+  end_time: DAY + ' 10:01:07',
+})) {
+  test('removed sibling overlap must keep its ' + field, async (t) => {
+    const r = await rig('previews');
+    t.after(() => r.done());
+    const rows = Array.from({ length: 25 }, (_, i) => previewRow(r, 25 - i));
+    rows[19].device_sn = 'REMOVED';
+    r.respond(() => {
+      if (r.sent.length === 1) return r.reply(previewReply(rows.slice(0, 20)));
+      const next = rows.slice(18);
+      next[1] = { ...next[1], [field]: value };
+      r.reply(previewReply(next));
+    });
+    const page = await r.transport.recordings.previews(r.owner, DAY);
+    assert.equal(page.paging.end, 'changed');
+    assert.equal(page.returned, 20);
+    assert.equal(page.recordings.length, 19);
+  });
+}
+
+test('cursor timeout and owner invalidation are isolated per station', async (t) => {
+  const a = await rig('previews'),
+    b = await rig('previews');
+  t.after(async () => {
+    await a.done();
+    await b.done();
+  });
+  const access = a.transport.recordings;
+  const stations = new Map([
+    ['A', a],
+    ['B', b],
+  ]);
+  t.mock.method(access.connection, 'station', async (id) => stations.get(id).station);
+  t.mock.method(access.connection, 'previewCameras', (id) => new Map([['CAM_' + id, 14]]));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const [owner, r] of stations) {
+    t.mock.method(r.station, 'close', async () => {});
+    const rows = Array.from({ length: 25 }, (_, i) =>
+      previewRow(r, 25 - i, { station_sn: owner, device_sn: 'CAM_' + owner }),
+    );
+    r.respond((entry) => {
+      if (entry.json.payload.payload.start_time === '0') r.reply(previewReply(rows.slice(0, 20)));
+      else if (r.sent.length > 2) r.reply(previewReply(rows.slice(18)));
+    });
+    const pending = access.previews(owner, DAY);
+    await turns();
+    assert.equal(r.sent.length, 2);
+    t.mock.timers.tick(5001);
+    assert.equal((await pending).paging.end, 'timeout');
+  }
+  for (const owner of stations.keys())
+    assert.equal((await access.previews(owner, DAY)).paging.end, 'limit');
+  access.invalidatePreviews((id) => id === 'A');
+  assert.equal((await access.previews('A', DAY)).returned, 25);
+  assert.equal((await access.previews('B', DAY)).paging.end, 'limit');
+  assert.equal(a.sent.length, 5);
+  assert.equal(b.sent.length, 4);
+});
 test('HomeBase 2 never treats a marked day without rows as complete', async (t) => {
   const r = await rig('previews');
   t.after(() => r.done());

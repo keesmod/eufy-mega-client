@@ -1087,7 +1087,8 @@ export class RecordingAccess {
           first.records,
           async (cursor, timeout) => {
             const { code, records } = await request(cursor, timeout);
-            if (code !== 0 || !Array.isArray(records)) throw new EufyError('history_rejected');
+            if (code !== 0 || !Array.isArray(records))
+              throw new EufyError('history_rejected', databaseCode(code));
             if (records.length > PREVIEW_LIMIT) throw new EufyError('invalid_history_page');
             return records;
           },
