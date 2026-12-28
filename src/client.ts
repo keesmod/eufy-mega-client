@@ -168,6 +168,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     this.transport?.reconcileRecordingPreviews(inventory);
     this.inventory = inventory;
     this.devices = inventory.raw;
+    this.transport?.reconcileGuardModes();
     return structuredClone(inventory.result);
   }
   private deviceTransport(): Promise<DeviceTransport> {
@@ -193,10 +194,14 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
       this.transport = new DeviceTransport({
         // Recheck the live account and current discovery even while a command
         // is waiting for its initial device read on an older inventory.
-        canControlGuard: (owner) =>
-          this.inventory?.raw.get(owner.device_sn) === owner &&
-          this.inventory.owners.get(owner.device_sn)?.transport === 'h2-lan' &&
-          this.cloud.ownsStation(owner),
+        guardOwner: (id) => {
+          const current = this.inventory?.raw.get(id);
+          return current &&
+            this.inventory?.owners.get(id)?.transport === 'h2-lan' &&
+            this.cloud.ownsStation(current)
+            ? current
+            : undefined;
+        },
         recordingService: this.cloud,
         maxLiveStreamsPerStation: this.liveLimit,
         liveUpperBoundMs: this.liveUpperBound,

@@ -1,7 +1,7 @@
 import type { Station } from './vendor/http/station.js';
 import type { PropertyMetadataNumeric } from './vendor/http/interfaces.js';
 import type { CommandResult } from './vendor/p2p/models.js';
-import { CommandType } from './vendor/p2p/types.js';
+import { CommandType, ErrorCode } from './vendor/p2p/types.js';
 import { PropertyName } from './vendor/http/types.js';
 import { awaitEvent } from './operations.js';
 import { EufyError, type WireDevice } from './types.js';
@@ -66,6 +66,7 @@ export function changeGuardMode(
   mode: number,
   signal: AbortSignal,
   timeoutMs = 20000,
+  authorize?: () => void,
 ): Promise<void> {
   if (signal.aborted) return Promise.reject(new EufyError('cancelled'));
   return new Promise((resolve, reject) => {
@@ -94,7 +95,12 @@ export function changeGuardMode(
       )
         return;
       if (result.return_code !== 0) {
-        finish(new EufyError('guard_mode_rejected', result.return_code));
+        const code = result.return_code;
+        const uncertain =
+          code === ErrorCode.ERROR_COMMAND_TIMEOUT ||
+          code === ErrorCode.ERROR_CONNECT_TIMEOUT ||
+          code === ErrorCode.ERROR_FAILED_TO_REQUEST;
+        finish(new EufyError(uncertain ? 'guard_mode_unconfirmed' : 'guard_mode_rejected', code));
         return;
       }
       acknowledged = true;
@@ -122,8 +128,22 @@ export function changeGuardMode(
     station.on('parameter observed', observation);
     station.on('close', closed);
     signal.addEventListener('abort', cancel, { once: true });
+    // The local queue can outlive a discovery, a caller or the account session.
+    // A one-shot command must still be authorized at its actual dispatch.
+    const dispatchOnce = authorize
+      ? () => {
+          if (done || signal.aborted) return false;
+          try {
+            authorize();
+            return true;
+          } catch (error) {
+            finish(error instanceof EufyError ? error : new EufyError('invalid_guard_mode'));
+            return false;
+          }
+        }
+      : undefined;
     try {
-      station.setGuardMode(mode);
+      station.setGuardMode(mode, dispatchOnce);
     } catch {
       finish(new EufyError('guard_mode_rejected'));
     }

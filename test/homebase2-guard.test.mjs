@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EufyMegaClient } from '../dist/index.js';
-import { CommandType } from '../dist/vendor/p2p/types.js';
+import { setImmediate as turn } from 'node:timers/promises';
+import { CommandType, ErrorCode, P2PDataType } from '../dist/vendor/p2p/types.js';
 import { PropertyName } from '../dist/vendor/http/types.js';
 import { activeHomeBase2Inventory } from './fixtures/homebase2.mjs';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
@@ -75,7 +76,7 @@ async function fixture(t, custom = []) {
       }),
     );
   };
-  return { client, station, transport, state, owner, observe, f };
+  return { client, station, transport, state, owner, rows, observe, f };
 }
 
 test('T8010 owner selects standard and configured modes with one matching ACK and read each', async (t) => {
@@ -172,4 +173,136 @@ test('T8010 never retries an ACK without matching telemetry', async (t) => {
   assert.deepEqual(state.sent, [0]);
   assert.equal((await client.getStationState(id)).guardMode, 1);
   assert.deepEqual((await client.getStationState(id)).availableModes, standard);
+});
+
+test('unrelated discovery during the preflight read does not revoke a T8010 change', async (t) => {
+  const { client, station, rows, observe, state } = await fixture(t);
+  const ready = Promise.withResolvers();
+  const read = station.getCameraInfo;
+  station.getCameraInfo = ready.resolve;
+  const operation = client.setGuardMode(id, 63);
+  await ready.promise;
+  rows.at(-1).device_name = 'Updated other station';
+  await client.discoverDevices();
+  station.getCameraInfo = read;
+  observe('1');
+  assert.equal((await operation).confirmed, true);
+  assert.deepEqual(state.sent, [63]);
+});
+
+// Retain the real station queue, result parser and timers. Neither of the
+// session's two send paths reaches the network.
+async function queued(t, stationId = id) {
+  const f = await fixture(t, [3]);
+  const station = f.transport.stations.get(stationId),
+    session = station.p2pSession;
+  delete session.sendCommandWithStringPayload;
+  delete station.close;
+  session.connected = true;
+  session.connectAddress = { host: '192.0.2.1', port: 32108 };
+  const frames = [];
+  session.sendMessage = async (name, _address, _type, data) => {
+    if (name === 'Send p2p command') frames.push(data);
+  };
+  session.socket.send = (message, _port, _host, callback) => {
+    frames.push(message);
+    callback?.(null, message.length);
+  };
+  function result(code = 0) {
+    const [outbound] = session.messageStates.values();
+    assert.ok(outbound);
+    const data = Buffer.alloc(4);
+    data.writeInt32LE(code);
+    session.handleData({
+      dataType: P2PDataType.DATA,
+      type: 1,
+      seqNo: outbound.sequence,
+      commandId: outbound.commandType,
+      bytesToRead: 4,
+      signCode: 0,
+      channel: 0,
+      data,
+    });
+  }
+  return { ...f, station, session, frames, result };
+}
+
+for (const loss of ['owner', 'custom mode', 'session', 'device']) {
+  test('queued T8010 command never leaves after loss of ' + loss, async (t) => {
+    const { client, owner, session, frames } = await queued(t);
+    session.messageStates.set(4999, { commandType: CommandType.CMD_PING, acknowledged: false });
+    const op = client.setGuardMode(id, loss === 'custom mode' ? 3 : 63);
+    await turn();
+    assert.equal(session.sendQueue.length, 1);
+    assert.deepEqual(frames, []);
+    if (loss === 'session') client.cloud.session.expiresAt = 0;
+    else {
+      if (loss === 'owner') owner.member.admin_user_id = 'other';
+      if (loss === 'custom mode') owner.params = [];
+      if (loss === 'device') owner.p2p_did = 'changed';
+      await client.discoverDevices();
+      if (loss === 'owner') {
+        // A later matching discovery cannot resurrect the queued request.
+        owner.member.admin_user_id = 'fixture-user';
+        await client.discoverDevices();
+      }
+    }
+    session.messageStates.delete(4999);
+    session.sendQueuedMessage();
+    // Settle even on regression, without waiting out a real session timeout.
+    if (frames.length) session.emit('close');
+    await assert.rejects(op, { code: 'invalid_guard_mode' });
+    assert.deepEqual(frames, []);
+  });
+}
+
+test('a T8010 write reaches the queue once, without retry on a failed request', async (t) => {
+  const { client, session, frames, result } = await queued(t);
+  const op = client.setGuardMode(id, 63);
+  await turn();
+  assert.equal(frames.length, 1);
+  result(ErrorCode.ERROR_FAILED_TO_REQUEST);
+  if (frames.length > 1) session.emit('close');
+  await assert.rejects(op, { code: 'guard_mode_unconfirmed' });
+  assert.equal(frames.length, 1);
+});
+
+test('a valid T8010 result without a preceding transport ACK never sends a second packet', async (t) => {
+  const { client, state, session, frames, result } = await queued(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const op = client.setGuardMode(id, 63);
+  await turn();
+  t.mock.timers.tick(session.RESEND_NOT_ACKNOWLEDGED_COMMAND + 1);
+  state.mode = 63;
+  result();
+  assert.equal((await op).confirmed, true);
+  t.mock.timers.tick(session.MAX_AKNOWLEDGE_TIMEOUT * 2);
+  assert.equal(session.messageStates.size, 0);
+  assert.equal(frames.length, 1);
+});
+
+test('a silent T8010 write is an unconfirmed outcome without a duplicate datagram', async (t) => {
+  const { client, session, frames } = await queued(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const op = client.setGuardMode(id, 63);
+  await turn();
+  t.mock.timers.tick(session.MAX_AKNOWLEDGE_TIMEOUT + 1);
+  if (frames.length > 1) session.emit('close');
+  await assert.rejects(op, { code: 'guard_mode_unconfirmed' });
+  assert.equal(frames.length, 1);
+});
+
+test('normal H3 transport retransmits only until a result arrives, even without the ACK', async (t) => {
+  const { station, session, frames, result } = await queued(t, h3);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  station.setGuardMode(1);
+  const interval = session.RESEND_NOT_ACKNOWLEDGED_COMMAND;
+  assert.equal(frames.length, 1);
+  t.mock.timers.tick(interval);
+  t.mock.timers.tick(interval);
+  assert.equal(frames.length, 2);
+  result();
+  t.mock.timers.tick(session.MAX_AKNOWLEDGE_TIMEOUT * 2);
+  assert.equal(session.messageStates.size, 0);
+  assert.equal(frames.length, 2);
 });

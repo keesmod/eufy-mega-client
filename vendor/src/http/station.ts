@@ -1228,7 +1228,7 @@ export class Station extends TypedEmitter<StationEvents> {
     }
   }
 
-  public setGuardMode(mode: GuardMode): void {
+  public setGuardMode(mode: GuardMode, dispatchOnce?: () => boolean): void {
     const propertyData: PropertyData = {
       name: PropertyName.StationGuardMode,
       value: mode,
@@ -1269,6 +1269,7 @@ export class Station extends TypedEmitter<StationEvents> {
         },
         {
           property: propertyData,
+          dispatchOnce,
         }
       );
     } else {
@@ -1285,6 +1286,7 @@ export class Station extends TypedEmitter<StationEvents> {
         },
         {
           property: propertyData,
+          dispatchOnce,
         }
       );
     }

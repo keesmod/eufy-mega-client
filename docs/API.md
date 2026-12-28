@@ -1022,7 +1022,10 @@ The client uses the station profile's writable modes, omits Off and includes
 only named custom modes. Configure schedules, geofencing and custom rules in
 the Eufy app first. Selecting a mode changes the station's security behavior.
 This operation is independent of the playback opt-in and uses the existing
-encrypted local session. Writes await hardware confirmation.
+encrypted local session. The T8010 queue checks permission again directly
+before sending one packet. It never retransmits the write. A timeout or a
+failed request leaves the outcome unconfirmed. Read the actual state before
+deciding what to do next. Writes await hardware confirmation.
 
 `setGuardMode(stationId, mode, signal?)` accepts 0 (Away), 1 (Home), 2 (Schedule),
 3–5 (Custom), 47 (Geofencing) or 63 (Disarmed). Since 0.31.0 it also accepts 6
@@ -1201,7 +1204,7 @@ own 30-second wait for a result.
 A failure before the send moved nothing. `connection_busy` leaves the other
 caller's connection attempt as it is. The client sends a move once and never
 replays it. The vendored session below can still send it again, as it does for
-guard mode. Until the HomeBase acknowledges the move, the session retransmits
+HomeBase 3 guard mode. Until the HomeBase acknowledges the move, the session retransmits
 it about every 100 milliseconds and sends it again every 5 seconds. After a 503
 answer it sends the move again at once, as a new command with a new sequence
 number. It keeps the move marked as acknowledged, so it ignores the

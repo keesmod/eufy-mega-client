@@ -304,7 +304,15 @@ export class DeviceTransport extends EventEmitter {
   private pendingStarts = new Set<Promise<LiveStream>>();
   private commands = new Set<string>();
   /** ha-eufy-cam#349: the newest guard mode call per station, see setGuardMode. */
-  private guardRequests = new Map<string, { supersede: AbortController; settled: Promise<void> }>();
+  private guardRequests = new Map<
+    string,
+    {
+      supersede: AbortController;
+      settled: Promise<void>;
+      mode: number;
+      revoked: boolean;
+    }
+  >();
   /** ha-eufy-cam#349: see GUARD_BOUNDS. Tests shorten them. */
   private guardBounds = { ...GUARD_BOUNDS };
   /** Additional live sessions keyed by station and channel. See docs/API.md, live media. */
@@ -329,7 +337,7 @@ export class DeviceTransport extends EventEmitter {
   private readonly enabledRefresh: NodeJS.Timeout;
   private readonly lifetime = new AbortController();
   private readonly recordingService?: RecordingService;
-  private readonly canControlGuard?: (owner: WireDevice) => boolean;
+  private readonly guardOwner?: (id: string) => WireDevice | undefined;
   readonly recordings = new RecordingAccess(
     {
       station: async (id, signal, onProgress, onLookup) => {
@@ -399,7 +407,7 @@ export class DeviceTransport extends EventEmitter {
   };
   constructor(
     options: {
-      canControlGuard?: (owner: WireDevice) => boolean;
+      guardOwner?: (id: string) => WireDevice | undefined;
       recordingService?: RecordingService;
       maxLiveStreamsPerStation?: number;
       liveUpperBoundMs?: number;
@@ -407,7 +415,7 @@ export class DeviceTransport extends EventEmitter {
     } = {},
   ) {
     super();
-    this.canControlGuard = options.canControlGuard;
+    this.guardOwner = options.guardOwner;
     this.recordingService = options.recordingService;
     const limit = options.maxLiveStreamsPerStation ?? 1;
     if (!Number.isInteger(limit) || limit < 1 || limit > 4)
@@ -456,6 +464,13 @@ export class DeviceTransport extends EventEmitter {
         inventory.relationships.get(id)?.kind !== 'station' ||
         connectionChanged(this.raw.get(id), inventory.raw.get(id)),
     );
+  }
+  /** An intermediate removal must invalidate a pending request even if access returns. */
+  reconcileGuardModes(): void {
+    for (const [id, request] of this.guardRequests) {
+      if (isHomeBase2(this.raw.get(id)) && !this.guardModesFor(id).includes(request.mode))
+        request.revoked = true;
+    }
   }
   async load(raw: Map<string, WireDevice>, inventory?: Inventory): Promise<void> {
     if (this.lifetime.signal.aborted) throw new EufyError('client_closed');
@@ -722,8 +737,10 @@ export class DeviceTransport extends EventEmitter {
     const owner = this.raw.get(id);
     if (owner && isHomeBase2(owner)) {
       const station = this.stations.get(id);
-      if (!station || !owner.p2p_did?.trim() || !this.canControlGuard?.(owner)) return [];
-      return homeBase2GuardModes(station, owner);
+      const current = this.guardOwner?.(id);
+      if (!station || !owner.p2p_did?.trim() || !current || connectionChanged(owner, current))
+        return [];
+      return homeBase2GuardModes(station, current);
     }
     return [
       ...guardModes,
@@ -2375,6 +2392,8 @@ export class DeviceTransport extends EventEmitter {
     let settle = () => {};
     const request = {
       supersede,
+      mode,
+      revoked: false,
       settled: new Promise<void>((resolve) => {
         settle = resolve;
       }),
@@ -2448,18 +2467,31 @@ export class DeviceTransport extends EventEmitter {
       try {
         const before = await readGuardMode(station, abort, bounds.read);
         read = true;
-        if (isHomeBase2(this.raw.get(id))) {
-          if (!this.guardModesFor(id).includes(mode)) throw new EufyError('invalid_guard_mode');
-          const encryption = this.encryption.get(id);
-          if (!station.isConnected() || (encryption !== 'lan-derived' && encryption !== 'cipher'))
-            throw new EufyError('device_disconnected');
-        }
+        const authorize = isHomeBase2(this.raw.get(id))
+          ? () => {
+              const request = this.guardRequests.get(id);
+              if (
+                !request ||
+                request.supersede.signal !== superseded ||
+                request.revoked ||
+                !this.guardModesFor(id).includes(mode)
+              )
+                throw new EufyError('invalid_guard_mode');
+              const encryption = this.encryption.get(id);
+              if (
+                !station.isConnected() ||
+                (encryption !== 'lan-derived' && encryption !== 'cipher')
+              )
+                throw new EufyError('device_disconnected');
+            }
+          : undefined;
+        authorize?.();
         if (before === mode) return { confirmed: true, commandSent: false, state: this.state(id) };
         if (abort.aborted) throw new EufyError('cancelled');
         // A command is sent only with time left to confirm it.
         if (left() < bounds.confirm) throw new EufyError('device_request_timeout');
         sent = true;
-        await changeGuardMode(station, mode, abort, Math.min(bounds.change, left()));
+        await changeGuardMode(station, mode, abort, Math.min(bounds.change, left()), authorize);
         return { confirmed: true, commandSent: true, state: this.state(id) };
       } catch (error) {
         await station.close();
