@@ -557,12 +557,13 @@ for (const reason of ['close', 'removed', 'load failure', 'channel changed'])
       if (reason === 'channel changed') inventory[0].device_channel = 4;
       await reload();
     }
-    assert.equal(
-      reports().some((r) => r[99904] === 1),
-      false,
-    );
+    if (reason === 'removed' || reason === 'load failure') assert.equal(reports(), 'not_loaded');
+    else
+      assert.equal(
+        reports().some((r) => r[99904] === 1),
+        false,
+      );
     assert.equal(client.transport.switchReports.get(ownerId)?.has('CAM_0') ?? false, false);
-    if (reason === 'removed' || reason === 'load failure') assert.deepEqual(reports(), []);
   });
 test('diagnostic refresh only uses an idle connected HomeBase 2 and never closes it', async (t) => {
   const { client, station, reply, reports } = await diagnosticsFixture();
@@ -585,6 +586,7 @@ test('diagnostic refresh only uses an idle connected HomeBase 2 and never closes
     client.transport.lives,
     client.transport.starting,
     client.transport.extraStarting,
+    client.transport.guardRequests,
   ]) {
     busy.set(ownerId, ownerId);
     await assert.rejects(refresh(), { code: 'station_busy' });
@@ -606,4 +608,47 @@ test('diagnostic refresh only uses an idle connected HomeBase 2 and never closes
   assert.equal(reports()[0][99904], 1);
   assert.equal(calls, 3);
   assert.equal(closes, 0);
+});
+
+test('a pending diagnostic read leaves discovery, live and explicit stop available', async (t) => {
+  const { Readable } = await import('node:stream');
+  const { client, station, reload } = await diagnosticsFixture();
+  t.after(() => client.close());
+  station.isConnected = () => true;
+  client.transport.encryption.set(ownerId, 'lan-derived');
+  station.getCameraInfo = () => {};
+  const read = client.refreshStationState(ownerId, undefined, { diagnosticsOnly: true });
+  const disconnected = assert.rejects(read, { code: 'device_disconnected' });
+  await reload();
+  assert.equal(client.transport.stations.get(ownerId), station);
+  station.startLivestream = () =>
+    station.emit(
+      'livestream start',
+      station,
+      0,
+      {},
+      new Readable({ read() {} }),
+      new Readable({ read() {} }),
+    );
+  let stops = 0;
+  station.stopLivestream = () => {
+    stops++;
+    station.emit('livestream stop', station, 0);
+    station.emit('command result', station, {
+      command_type: CommandType.CMD_STOP_REALTIME_MEDIA,
+      channel: 0,
+      return_code: 0,
+    });
+  };
+  const live = await client.startLive('CAM_0');
+  assert.equal((await live.stop()).confirmed, true);
+  // Explicit STOP has its own normal session reset after the acknowledgement.
+  station.close = async () => station.emit('close', station);
+  station.connect = async () => {
+    station.emit('encryption ready', station, 'lan-derived');
+    station.emit('camera info params', station, []);
+  };
+  assert.equal((await client.ensureLiveStopped('CAM_0')).confirmed, true);
+  assert.equal(stops, 2);
+  await disconnected;
 });

@@ -408,3 +408,41 @@ for (const outcome of ['cancel', 'close', 'timeout', 'sent']) {
     assert.equal(session.sendQueue.length, 0);
   });
 }
+
+for (const late of ['preflight', 'after ACK'])
+  test('a late diagnostic reply cannot confirm Guard Mode at ' + late, async (t) => {
+    const { client, station, state, observe } = await fixture(t);
+    const target = 0;
+    station.getCameraInfo = () => state.reads++;
+    const read = client.refreshStationState(id, undefined, { diagnosticsOnly: true });
+    const change = client.setGuardMode(id, target);
+    await turn();
+    assert.equal(state.reads, 2);
+    const delayed = () =>
+      station.p2pSession.emit('camera info', {
+        params: [{ dev_type: 255, param_type: CommandType.CMD_SET_ARMING, param_value: '0' }],
+      });
+    if (late === 'preflight') {
+      delayed();
+      await turn();
+      assert.equal(state.reads, 3);
+    }
+    observe('1');
+    await turn();
+    assert.deepEqual(state.sent, [target]);
+    if (late === 'after ACK') delayed();
+    else observe('0');
+    await read;
+    await turn();
+    assert.equal(state.reads, late === 'preflight' ? 5 : 4);
+    // The apparent match alone cannot finish the operation.
+    assert.equal(client.transport.guardRequests.has(id), true);
+    if (late === 'after ACK') {
+      observe('1');
+      await assert.rejects(change, { code: 'guard_mode_unconfirmed' });
+    } else {
+      observe('0');
+      assert.equal((await change).confirmed, true);
+    }
+    assert.deepEqual(state.sent, [target]);
+  });

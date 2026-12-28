@@ -122,9 +122,9 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     return this.transport?.lightReportStatus() ?? new LightReportCounter().snapshot();
   }
   /** Current anonymous camera rows for one HomeBase 2, without I/O. */
-  homeBase2SwitchReports(id: string): HomeBase2SwitchReport[] {
-    if (this.closed || this.loaded !== this.devices) return [];
-    return this.transport?.homeBase2SwitchReports(id) ?? [];
+  homeBase2SwitchReports(id: string): HomeBase2SwitchReport[] | 'not_loaded' {
+    if (this.closed || this.loaded !== this.devices) return 'not_loaded';
+    return this.transport?.homeBase2SwitchReports(id) ?? 'not_loaded';
   }
   /**
    * ha-eufy-cam#286, #306: which parameters an admitted keypad or entry sensor

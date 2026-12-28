@@ -277,6 +277,10 @@ export class DeviceTransport extends EventEmitter {
   private readonly snapshotRefresh = new SnapshotRefreshCounter();
   private readonly switchReports = new Map<string, Map<string, HomeBase2SwitchReport>>();
   private switchSample = 0;
+  // Diagnostics never own the command slot. A late read can still deliver
+  // untagged guard telemetry after the download timed out.
+  private readonly diagnosticReads = new WeakSet<Station>();
+  private readonly pendingDiagnosticReply = new WeakSet<Station>();
   /** ha-eufy-cam#360: numbers-only counts of P2P light reports. */
   private readonly lightReports = new LightReportCounter();
   /**
@@ -1044,13 +1048,14 @@ export class DeviceTransport extends EventEmitter {
       for (const p of info.db_bypass_str) if (p) add(p.channel, p.param_type, p.param_value, true);
     this.switchReports.set(stationId, rows);
   }
-  homeBase2SwitchReports(stationId: string): HomeBase2SwitchReport[] {
+  homeBase2SwitchReports(stationId: string): HomeBase2SwitchReport[] | 'not_loaded' {
+    if (!this.stations.has(stationId)) return 'not_loaded';
     const latest = this.switchReports.get(stationId);
     return [...this.switchCameras(stationId)].map(([id, row]) => ({ ...(latest?.get(id) ?? row) }));
   }
   /** A diagnostic download must never open or tear down a session. */
   async refreshHomeBase2Diagnostics(id: string, signal?: AbortSignal): Promise<StationState> {
-    if (!this.homeBase2SwitchReports(id).some((row) => row.status !== 'other_firmware'))
+    if (![...this.switchCameras(id).values()].some((row) => row.status !== 'other_firmware'))
       throw new EufyError('operation_outside_hardware_scope');
     const station = this.station(id);
     if (!station.isConnected() || !this.encryption.has(id))
@@ -1062,22 +1067,26 @@ export class DeviceTransport extends EventEmitter {
       this.extraBusy(id) ||
       this.recordings.busy(id) ||
       this.connecting.has(id) ||
-      this.guardRequests.has(id)
+      this.guardRequests.has(id) ||
+      this.diagnosticReads.has(station)
     )
       throw new EufyError('station_busy');
-    this.commands.add(id);
+    this.diagnosticReads.add(station);
     try {
       await awaitEvent(
         station,
         'homebase2 camera info',
-        () => station.getCameraInfo(),
+        () => {
+          this.pendingDiagnosticReply.add(station);
+          station.getCameraInfo();
+        },
         () => true,
         AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]),
         2500,
       );
       return this.state(id);
     } finally {
-      this.commands.delete(id);
+      this.diagnosticReads.delete(station);
     }
   }
   /** Only a preview-only owner returns camera IDs and types. Discovery already excluded ambiguous channels. */
@@ -1437,9 +1446,13 @@ export class DeviceTransport extends EventEmitter {
       this.checkSession(id, station);
       this.emit('station', this.state(id));
     });
-    station.on('homebase2 camera info', (info) => this.observeHomeBase2Switches(id, info));
+    station.on('homebase2 camera info', (info) => {
+      this.pendingDiagnosticReply.delete(station);
+      this.observeHomeBase2Switches(id, info);
+    });
     station.on('close', () => {
       this.switchReports.delete(id);
+      this.pendingDiagnosticReply.delete(station);
       this.encryption.delete(id);
       const refresh = this.refreshTimers.get(id);
       if (refresh?.cameras) {
@@ -2712,7 +2725,11 @@ export class DeviceTransport extends EventEmitter {
       let read = false,
         sent = false;
       try {
-        const before = await readGuardMode(station, abort, bounds.read);
+        // Camera-info replies do not identify their request. A single delayed
+        // diagnostic observation must neither suppress the write nor confirm it.
+        const overlap = this.pendingDiagnosticReply.has(station);
+        let before = await readGuardMode(station, abort, bounds.read);
+        if (overlap && before === mode) before = await readGuardMode(station, abort, bounds.read);
         read = true;
         const authorize = isHomeBase2(this.raw.get(id))
           ? () => {
@@ -2750,6 +2767,14 @@ export class DeviceTransport extends EventEmitter {
           : undefined;
         sent = !dispatch;
         await changeGuardMode(station, mode, abort, changeTimeout, dispatch);
+        if (overlap) {
+          const remaining = Math.min(bounds.read, confirmUntil - performance.now());
+          if (
+            remaining <= 0 ||
+            (await readGuardMode(station, abort, remaining).catch(() => undefined)) !== mode
+          )
+            throw new EufyError('guard_mode_unconfirmed');
+        }
         return { confirmed: true, commandSent: true, state: this.state(id) };
       } catch (error) {
         await station.close();
