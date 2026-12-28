@@ -1,5 +1,6 @@
 import { h3MediaOwner } from './device-profiles.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, type ECDH } from 'node:crypto';
+import { recordingFrames } from './recording-frames.js';
 import type { Station } from './vendor/http/station.js';
 import type { Device } from './vendor/http/device.js';
 import type {
@@ -30,6 +31,12 @@ import {
   type StationLookupObservation,
 } from './types.js';
 
+interface PlaybackRoute {
+  camera: Device;
+  account: string;
+  cipherId: number;
+  key(signal: AbortSignal, validateSelection: () => void): Promise<ECDH>;
+}
 interface Connection {
   station(
     id: string,
@@ -40,6 +47,7 @@ interface Connection {
   camera(id: string): Device;
   /** Camera IDs and their inventory types for owners limited to a read-only page. */
   previewCameras?(id: string): ReadonlyMap<string, number> | undefined;
+  playback?(stationId: string, deviceId: string): PlaybackRoute | undefined;
   knownCamera(id: string, stationId: string): boolean;
   busy(id: string): boolean;
   /** Whether the owner is an experimental standalone camera. */
@@ -57,6 +65,32 @@ interface PreviewReference {
   deviceId: string;
   path?: string;
   expires: number;
+}
+interface PlaybackReference {
+  stationId: string;
+  deviceId: string;
+  expires: number;
+  row: Pick<DatabaseQueryByDate, 'storage_path' | 'cipher_id' | 'storage_type'>;
+}
+// Admit only the observed local owner, storage, key family and camera directory.
+// Unrecognised rows remain usable as previews without a security-service request.
+function playable(
+  row: DatabaseQueryLocal['history'],
+  start: string,
+  route: PlaybackRoute,
+): boolean {
+  const match = /^\/media\/mmcblk0p1\/Camera(\d{2,3})\/(\d{14})\.dat$/.exec(row.storage_path);
+  const clear = (value: unknown) => value === false || value === 0;
+  return (
+    !!match &&
+    match[1] === String(route.camera.getChannel()).padStart(2, '0') &&
+    match[2] === start.replace(/[-T:]/g, '') &&
+    row.account === route.account &&
+    row.storage_type === 1 &&
+    clear(row.storage_cloud) &&
+    clear(row.has_lock) &&
+    row.cipher_id === 0x08000000 + route.cipherId
+  );
 }
 const PREVIEW_LIMIT = 20;
 function remember<T extends { expires: number }>(cache: Map<string, T>, additions: Map<string, T>) {
@@ -577,12 +611,13 @@ class Observation {
   }
 }
 
-/** Only a complete query creates references for playback or deletion. */
+/** Only a complete query creates references eligible for deletion. */
 export class RecordingAccess {
   private readonly operations = new Set<string>();
   private references = new Map<string, Reference>();
   // Separate namespace. Never retain video paths, record IDs or ciphers for previews.
   private readonly previewReferences = new Map<string, PreviewReference>();
+  private readonly playbackReferences = new Map<string, PlaybackReference>();
   private readonly previewReads = new Map<
     string,
     { ids: ReadonlySet<string>; controller: AbortController }
@@ -590,8 +625,9 @@ export class RecordingAccess {
   invalidatePreviews(changed: (id: string) => boolean): void {
     for (const [owner, { ids, controller }] of this.previewReads)
       if (changed(owner) || [...ids].some(changed)) controller.abort();
-    for (const [id, ref] of this.previewReferences)
-      if (changed(ref.stationId) || changed(ref.deviceId)) this.previewReferences.delete(id);
+    for (const cache of [this.previewReferences, this.playbackReferences])
+      for (const [id, ref] of cache)
+        if (changed(ref.stationId) || changed(ref.deviceId)) cache.delete(id);
   }
   private transfers = new Set<Promise<unknown>>();
   constructor(
@@ -952,6 +988,7 @@ export class RecordingAccess {
           if (records.length > PREVIEW_LIMIT) throw new EufyError('invalid_history_page');
           const recordings: Recording[] = [];
           const references = new Map<string, PreviewReference>();
+          const playback = new Map<string, PlaybackReference>();
           const expires = Date.now() + 15 * 60000;
           for (const record of records) {
             const deviceId = record?.device_sn;
@@ -971,8 +1008,24 @@ export class RecordingAccess {
             const id = randomUUID();
             const path = previewImage(row.thumb_path) ? row.thumb_path : undefined;
             references.set(id, { stationId, deviceId, path, expires });
+            const route = this.connection.playback?.(stationId, deviceId);
+            let playbackId: string | undefined;
+            if (route && playable(row, start, route)) {
+              playbackId = randomUUID();
+              playback.set(playbackId, {
+                stationId,
+                deviceId,
+                expires,
+                row: {
+                  storage_path: row.storage_path,
+                  storage_type: row.storage_type,
+                  cipher_id: route.cipherId,
+                },
+              });
+            }
             recordings.push({
               id,
+              ...(playbackId ? { playbackId } : {}),
               stationId,
               deviceId,
               start,
@@ -984,6 +1037,7 @@ export class RecordingAccess {
             });
           }
           remember(this.previewReferences, references);
+          remember(this.playbackReferences, playback);
           return {
             recordings: recordings.sort((a, b) => b.start.localeCompare(a.start)),
             returned: records.length,
@@ -1221,8 +1275,9 @@ export class RecordingAccess {
     settings: RecordingDownloadOptions,
     observation: Observation,
   ) {
-    const ref = this.reference(id),
-      stationId = ref.stationId;
+    const ref = this.playbackReferences.get(id) ?? this.reference(id);
+    const stationId = ref.stationId;
+    if (ref.expires <= Date.now()) throw new EufyError('recording_expired');
     observation.bind(this.connection, stationId);
     if (this.operations.has(stationId) || this.connection.busy(stationId))
       throw new EufyError('station_busy');
@@ -1234,14 +1289,24 @@ export class RecordingAccess {
       (ref.row.cipher_id as number | null | undefined) !== undefined
     )
       throw new EufyError('recording_cipher_unavailable');
-    const camera = this.connection.camera(ref.row.device_sn);
+    const controller = 'deviceId' in ref ? new AbortController() : undefined;
+    const fullCamera = 'deviceId' in ref ? undefined : this.connection.camera(ref.row.device_sn);
     this.operations.add(stationId);
+    if (controller && 'deviceId' in ref)
+      this.previewReads.set(stationId, { ids: new Set([ref.deviceId]), controller });
     const abort = AbortSignal.any([
+      ...(controller ? [controller.signal] : []),
       this.lifetime,
       AbortSignal.timeout(60000),
       ...(settings.signal ? [settings.signal] : []),
     ]);
     let station: Station | undefined;
+    let frames: ReturnType<typeof recordingFrames> | undefined;
+    const release = () => {
+      frames?.close();
+      this.previewReads.delete(stationId);
+      this.operations.delete(stationId);
+    };
     try {
       observation.stage = 'connect';
       station = await this.connection.station(
@@ -1251,6 +1316,33 @@ export class RecordingAccess {
         settings.onLookup,
       );
       observation.watch(station);
+      let camera = fullCamera;
+      if ('deviceId' in ref) {
+        const current = () => {
+          if (abort.aborted) throw new EufyError('cancelled');
+          const route = this.connection.playback?.(stationId, ref.deviceId);
+          if (
+            !route ||
+            route.cipherId !== ref.row.cipher_id ||
+            route.camera.getStationSerial() !== stationId ||
+            this.playbackReferences.get(id) !== ref ||
+            ref.expires <= Date.now()
+          )
+            throw new EufyError('recording_expired');
+          return route;
+        };
+        const route = current();
+        const disconnected = () => controller?.abort();
+        station.once('close', disconnected);
+        try {
+          const key = await route.key(abort, current);
+          camera = current().camera;
+          frames = recordingFrames(key, route.cipherId);
+        } finally {
+          station.off('close', disconnected);
+        }
+      }
+      if (!camera) throw new EufyError('recording_expired');
       observation.stage = 'transfer';
       observation.transferSend(ref.row.storage_type);
       const transfer = await downloadRecording(
@@ -1260,28 +1352,31 @@ export class RecordingAccess {
         abort,
         settings.onFrameTiming,
         settings.onVideoFrameTiming,
+        frames?.decode,
       );
       observation.transferStarted();
       const cleanup = transfer.completed
         .then(async (result) => {
           if (!result.complete) await station?.close();
-          this.operations.delete(stationId);
+          release();
         })
-        .catch(() => {
-          this.operations.delete(stationId);
-        });
+        .catch(release);
       this.transfers.add(cleanup);
       void cleanup.then(() => this.transfers.delete(cleanup));
       return transfer;
     } catch (error) {
-      await station?.close();
-      this.operations.delete(stationId);
+      try {
+        await station?.close();
+      } finally {
+        release();
+      }
       throw error;
     }
   }
   async close(): Promise<void> {
     this.references.clear();
     this.previewReferences.clear();
+    this.playbackReferences.clear();
     await Promise.allSettled(this.transfers);
   }
 }

@@ -14,9 +14,12 @@ Since 0.31.18, `recordingPreviews` identifies the bounded read-only route
 for an admitted T8140-R on a T8010. It covers the [calendar, newest page
 and JPEG thumbnails](API.md#recording-previews). Check this field separately
 from `recordings`, which stays unavailable with `camera_media_unverified` on
-that pair. The [observed clip](MODEL_MATRIX.md#homebase-2-inventory) required
-a cipher unavailable to the current provider. On HomeBase 3, keep using
-`recordings` and its full-day list. Older clients omit `recordingPreviews`.
+that pair. The EU account owner can opt into [playback](API.md#homebase-2-playback).
+Check `recordingPlayback?.available` and the selected row's `playbackId`. A
+preview without that field is still a valid preview. Neither capability
+authorizes deletion. [Hardware evidence](MODEL_MATRIX.md#homebase-2-inventory)
+covers one camera. On HomeBase 3, keep using `recordings` and its full-day
+list. Missing optional capabilities mean unavailable.
 
 Since 0.30.1 an [experimental standalone](API.md#experimental-standalone-cameras)
 camera reports `recordings` as `{ available: false, status: 'unsupported',

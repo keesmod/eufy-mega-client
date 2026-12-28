@@ -84,7 +84,9 @@ export interface MegaIdentity {
  * @returns the ECDH object (holds the client private key), the wrapped client_public_key
  *          body value, the client public key hex, and a fresh client-generated keyIdent.
  */
-export const buildKeyExchange = (): {
+export const buildKeyExchange = (
+  preset = MEGA_PRESET_KEY,
+): {
   ecdh: ECDH;
   clientPublicKeyBody: string;
   clientPublicKey: string;
@@ -93,7 +95,7 @@ export const buildKeyExchange = (): {
   const ecdh = createECDH(CURVE);
   ecdh.generateKeys();
   const clientPubHex = ecdh.getPublicKey('hex');
-  const clientPublicKeyBody = presetEncrypt(clientPubHex);
+  const clientPublicKeyBody = presetEncrypt(clientPubHex, preset);
   return { ecdh, clientPublicKeyBody, clientPublicKey: clientPubHex, keyIdent: generateKeyIdent() };
 };
 
@@ -111,8 +113,9 @@ export const finalizeKeyExchange = (
   serverPublicKeyEnc: string,
   keyIdent: string,
   clientPublicKey: string,
+  preset = MEGA_PRESET_KEY,
 ): MegaIdentity => {
-  const serverPubHex = presetDecrypt(serverPublicKeyEnc);
+  const serverPubHex = presetDecrypt(serverPublicKeyEnc, preset);
   if (!/^04[0-9a-f]{128}$/i.test(serverPubHex)) {
     throw new Error('key/exchange: unexpected server public key format');
   }

@@ -26,6 +26,16 @@ service hosts. Google FCM and local HomeBase UDP are required transports, not
 legacy Eufy cloud API fallback. Report newly observed destinations before
 changing an allowlist or claiming independence.
 
+For [opt-in T8010 playback](API.md#homebase-2-playback) alone, a separate
+test may allow `security-app-eu.eufylife.com` over HTTPS. Expect one signed
+`/v3/openapi/oauth/key/exchange` then `/v3/app/cipher/get_ciphers` for a
+selected clip. Do not count this test as cloud-independent. With consent
+off, on other models, or during discovery, listing and thumbnail reads, expect
+neither request. Record status, timing, codec and confirmed completion or
+cancellation only. A refusal is `recording_cipher_unavailable`. A rejected
+frame stops the transfer. Never capture the request, response, identifiers,
+keys or media. Recheck calendar and thumbnails after a playback failure.
+
 ## Missing devices
 
 `discoverDevices().issues` preserves its existing `index`, `deviceId` and `code`.
