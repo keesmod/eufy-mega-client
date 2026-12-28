@@ -17,8 +17,16 @@ independently, as described in [PROGRAMME.md](PROGRAMME.md).
 
 ## HomeBase 2 inventory
 
-2026-12-28, [client #408](https://github.com/keesmod/eufy-mega-client/issues/408). The owner observed a HomeBase 2 through HomeKit.
-Mega firmware, channel mapping and credentials remain unknown. Synthetic tests
+2026-12-28, [client #410](https://github.com/keesmod/eufy-mega-client/issues/410).
+One authorized Mega login and inventory read confirmed a T8010/type 0 root
+with an empty parent and three T8140-R/type 14 children on channels 0, 2 and 1.
+All three reported firmware 3.0.8.6 and hardware 01. The bounded report could
+not establish station firmware, battery or availability. No app comparison,
+station connection, commands or media tests were performed. The children
+appear in inventory and diagnostics only. A matching camera type does not
+grant a T8010 media route.
+
+Synthetic tests for [client #408](https://github.com/keesmod/eufy-mega-client/issues/408)
 cover T8010/type 0 with empty or self parent, two such roots and T8030/type 18
 in one inventory. A display name, serial prefix or type 0 alone is insufficient.
 Only T8030 has a station transport. The existing camera media policy and the
