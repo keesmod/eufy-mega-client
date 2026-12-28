@@ -296,14 +296,14 @@ export class Station extends TypedEmitter<StationEvents> {
     this.p2pSession.on("image download", (file, image) => this.onImageDownload(file, image));
     this.p2pSession.on("tfcard status", (channel, status) => this.onTFCardStatus(channel, status));
     this.p2pSession.on("database query latest", (returnCode, data) => this.onDatabaseQueryLatest(returnCode, data));
-    this.p2pSession.on("database query local", (returnCode, data) => this.onDatabaseQueryLocal(returnCode, data));
+    this.p2pSession.on("database query local", (code, rows, tx, explicit) => this.onDatabaseQueryLocal(code, rows, tx, explicit));
     this.p2pSession.on("database query by date", (returnCode, data) => this.onDatabaseQueryByDate(returnCode, data));
     // Client addition, 0.31.10 (ha-eufy-cam#380).
     this.p2pSession.on("database query history", (returnCode, data, meta) =>
       this.emit("database query history", this, returnCode, data, meta)
     );
     this.p2pSession.on("database count by date", (returnCode, data) => this.onDatabaseCountByDate(returnCode, data));
-    this.p2pSession.on("database delete", (returnCode, failedIds) => this.onDatabaseDelete(returnCode, failedIds));
+    this.p2pSession.on("database delete", (code, rows, tx, explicit) => this.onDatabaseDelete(code, rows, tx, explicit));
     this.p2pSession.on("database unhandled", (info) => this.emit("database unhandled", this, info));
     this.p2pSession.on("sensor status", (channel: number, status: number) => this.onSensorStatus(channel, status));
     this.p2pSession.on("garage door status", (channel: number, doorId: number, status: number) =>
@@ -15564,7 +15564,7 @@ export class Station extends TypedEmitter<StationEvents> {
    * device and asks for no unzipped result. The answer arrives as the existing
    * "database query local" event.
    */
-  public databaseQueryLocalNewest(startDate: Date, endDate: Date, cursor = "0"): void {
+  public databaseQueryLocalNewest(startDate: Date, endDate: Date, cursor = "0", tx?: string): void {
     const commandData: CommandData = {
       name: CommandName.StationDatabaseQueryLocal,
     };
@@ -15597,7 +15597,7 @@ export class Station extends TypedEmitter<StationEvents> {
               trigger_type: 0,
             },
             table: "history_record_info",
-            transaction: `${new Date().getTime()}`,
+            transaction: tx ?? `${new Date().getTime()}`,
           },
         }),
         channel: 0,
@@ -15749,7 +15749,8 @@ export class Station extends TypedEmitter<StationEvents> {
     );
   }
 
-  public databaseDelete(ids: Array<number>): void {
+  public databaseDelete(ids: Array<number>, tx?: string, transmission: { sends: number } = { sends: 0 },
+    dispatchOnce?: () => boolean): void {
     const commandData: CommandData = {
       name: CommandName.StationDatabaseDelete,
       value: ids,
@@ -15777,13 +15778,14 @@ export class Station extends TypedEmitter<StationEvents> {
             cmd: CommandType.CMD_DATABASE_DELETE,
             payload: lids,
             table: "history_record_info",
-            transaction: `${new Date().getTime()}`,
+            transaction: tx ?? `${new Date().getTime()}`,
           },
         }),
         channel: 0,
       },
       {
         command: commandData,
+        ...(tx ? { singleDelete: transmission, dispatchOnce: dispatchOnce ?? (() => false) } : {}),
       }
     );
   }
@@ -15837,8 +15839,8 @@ export class Station extends TypedEmitter<StationEvents> {
     this.emit("database query latest", this, returnCode, data);
   }
 
-  private onDatabaseQueryLocal(returnCode: DatabaseReturnCode, data: Array<DatabaseQueryLocal>): void {
-    this.emit("database query local", this, returnCode, data);
+  private onDatabaseQueryLocal(returnCode: DatabaseReturnCode, data: Array<DatabaseQueryLocal>, tx?: string, explicit?: boolean): void {
+    this.emit("database query local", this, returnCode, data, tx, explicit);
   }
 
   private onDatabaseQueryByDate(returnCode: DatabaseReturnCode, data: Array<DatabaseQueryByDate>): void {
@@ -15848,8 +15850,8 @@ export class Station extends TypedEmitter<StationEvents> {
     this.emit("database count by date", this, returnCode, data);
   }
 
-  private onDatabaseDelete(returnCode: DatabaseReturnCode, failedIds: Array<unknown>): void {
-    this.emit("database delete", this, returnCode, failedIds);
+  private onDatabaseDelete(returnCode: DatabaseReturnCode, failedIds: Array<unknown>, tx?: string, explicit?: boolean): void {
+    this.emit("database delete", this, returnCode, failedIds, tx, explicit);
   }
 
   private onSensorStatus(channel: number, status: number): void {

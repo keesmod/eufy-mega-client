@@ -27,7 +27,7 @@ import {
 import { LocalPortPool, hostSubnetContains, lanAddress, validLocalP2pPorts } from './network.js';
 import { RecordingAccess } from './recordings.js';
 import type { MegaCloud } from './cloud.js';
-type RecordingService = Pick<MegaCloud, 'canPlayRecording' | 'recordingKey'>;
+type RecordingService = Pick<MegaCloud, 'canDeleteRecording' | 'canPlayRecording' | 'recordingKey'>;
 import {
   guardModes,
   homeBase2GuardModes,
@@ -346,6 +346,7 @@ export class DeviceTransport extends EventEmitter {
   private readonly enabledRefresh: NodeJS.Timeout;
   private readonly lifetime = new AbortController();
   private readonly recordingService?: RecordingService;
+  private readonly deletionCamera?: (id: string, stationId: string) => WireDevice | undefined;
   private readonly guardOwner?: (id: string) => WireDevice | undefined;
   readonly recordings = new RecordingAccess(
     {
@@ -355,6 +356,26 @@ export class DeviceTransport extends EventEmitter {
       },
       camera: (id) => this.camera(id, 'recordings'),
       previewCameras: (id) => this.previewCameras(id),
+      deletion: (stationId, deviceId) => {
+        const owner = this.raw.get(stationId),
+          device = this.raw.get(deviceId);
+        const currentOwner = this.guardOwner?.(stationId);
+        const currentCamera = this.deletionCamera?.(deviceId, stationId);
+        if (
+          !owner ||
+          !currentOwner ||
+          connectionChanged(owner, currentOwner) ||
+          !device ||
+          !currentCamera ||
+          connectionChanged(device, currentCamera) ||
+          currentCamera.main_sw_version !== '3.0.8.6' ||
+          device.main_sw_version !== '3.0.8.6' ||
+          !this.recordingService?.canDeleteRecording?.(currentOwner, currentCamera) ||
+          !this.previewCameras(stationId)?.has(deviceId)
+        )
+          return undefined;
+        return { camera: this.camera(deviceId), account: owner.member.admin_user_id };
+      },
       playback: (stationId, deviceId) => {
         const owner = this.raw.get(stationId),
           device = this.raw.get(deviceId);
@@ -416,6 +437,7 @@ export class DeviceTransport extends EventEmitter {
   };
   constructor(
     options: {
+      deletionCamera?: (id: string, stationId: string) => WireDevice | undefined;
       guardOwner?: (id: string) => WireDevice | undefined;
       recordingService?: RecordingService;
       maxLiveStreamsPerStation?: number;
@@ -424,6 +446,7 @@ export class DeviceTransport extends EventEmitter {
     } = {},
   ) {
     super();
+    this.deletionCamera = options.deletionCamera;
     this.guardOwner = options.guardOwner;
     this.recordingService = options.recordingService;
     const limit = options.maxLiveStreamsPerStation ?? 1;

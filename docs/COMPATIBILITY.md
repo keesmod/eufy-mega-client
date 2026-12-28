@@ -17,8 +17,10 @@ HomeBase 2 T8010 on firmware 3.4.2.6 with a paired T8140-R has an
 experimental [read-only preview route](API.md#recording-previews) in
 0.31.18. One camera returned a month marker, four local rows and the JPEG
 of a known clip. Paging beyond the newest 20 station records is not yet confirmed on hardware. The separate [EU owner opt-in](API.md#homebase-2-playback) passed
-a local H.264/AAC transfer and confirmed cancellation on that camera. Other
-encryption types, shared accounts and deletion are outside this route.
+a local H.264/AAC transfer and confirmed cancellation on that camera. The
+[single recording deletion opt-in](API.md#homebase-2-deletion) is experimental
+and not yet confirmed on hardware. Other encryption types and shared accounts
+are outside this route.
 
 Baseline acceptance for version 0.1.0, 2026-09-10. Feature tests and the agreed overnight observation
 passed on the isolated HA VM. The production HA migration and feature acceptance

@@ -73,7 +73,7 @@ export interface P2PClientProtocolEvents {
   "image download": (file: string, image: Buffer) => void;
   "tfcard status": (channel: number, status: TFCardStatus) => void;
   "database query latest": (returnCode: DatabaseReturnCode, data: Array<DatabaseQueryLatestInfo>) => void;
-  "database query local": (returnCode: DatabaseReturnCode, data: Array<DatabaseQueryLocal>) => void;
+  "database query local": (returnCode: DatabaseReturnCode, data: Array<DatabaseQueryLocal>, transaction?: string, explicit?: boolean) => void;
   "database query by date": (returnCode: DatabaseReturnCode, data: Array<DatabaseQueryByDate>) => void;
   /** Client addition, 0.31.10 (ha-eufy-cam#380): the history rows of a 10011 page. */
   "database query history": (
@@ -82,7 +82,7 @@ export interface P2PClientProtocolEvents {
     meta: DatabaseQueryHistoryMeta
   ) => void;
   "database count by date": (returnCode: DatabaseReturnCode, data: Array<DatabaseCountByDate>) => void;
-  "database delete": (returnCode: DatabaseReturnCode, failedIds: Array<unknown>) => void;
+  "database delete": (returnCode: DatabaseReturnCode, failedIds: Array<unknown>, transaction?: string, explicit?: boolean) => void;
   "database unhandled": (info: DatabaseUnhandled) => void;
   "sensor status": (channel: number, status: number) => void;
   "garage door status": (channel: number, doorId: number, status: number) => void;

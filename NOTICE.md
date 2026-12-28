@@ -17,6 +17,11 @@ MIT-licensed protocol code and research are reused from bropat/eufy-security-cli
 
 Source: https://github.com/bropat/eufy-security-client/tree/d75e7996d4cbce3839a6075bed95b752ccc3ee43
 
+The HomeBase 2 single-record delete adapts the vendored type 0 station
+database method. Local changes preserve reply transactions and explicit data
+status and prevent queuing or retransmitting this opt-in delete. See the
+[evidence and limits](docs/MODEL_MATRIX.md#t8010-recording-deletion-2026-12-28).
+
 The independent HomeBase 2 playback implementation used the public
 [media](https://github.com/alaraun/python-eufy-home-security/blob/main/docs/protocol/media.md),
 [session](https://github.com/alaraun/python-eufy-home-security/blob/main/docs/protocol/session-crypto.md)

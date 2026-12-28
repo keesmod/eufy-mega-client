@@ -127,6 +127,39 @@ The capped-day recording query stays on T8030.
 describes fixed 16 GB storage. This does not establish a Mega playback route.
 See [transport evidence](research/CAMERA_TRANSPORTS_2026-09-11.md) and [#143].
 
+### T8010 recording deletion, 2026-12-28
+
+Experimental, off by default and not yet confirmed on hardware. Neither the preview ID nor
+the playback ID grants permission to delete a recording.
+
+The [vendored MIT client](../NOTICE.md) lists `StationDatabaseDelete` for
+[type 0](../vendor/src/http/types.ts). Its [station method](../vendor/src/http/station.ts)
+sends database command 10001 with a list of IDs for `history_record_info`.
+In bropat/eufy-security-client commit `af04abcaac7df056ad06b9d9171937b95f1be3e6`,
+the 10017 example in `src/p2p/session.ts` identifies a T8010. The separate
+10001 example shows `mIntRet` zero and an empty `failed_delete` encoded as
+a string. It identifies neither the station nor the affected record.
+The [session parser](../vendor/src/p2p/session.ts) now passes the transaction
+and explicit data status to the single-record route. The existing
+[T8030 test](#t8030-recording-delete-2026-12-17) and
+[transport retries](API.md#deleting-recordings-03117) cover the older route.
+
+The [opt-in operation](API.md#homebase-2-deletion) assumes the T8010 accepts
+the 10017 history ID as its delete target and echoes each transaction.
+These assumptions and the station's failure reporting need hardware evidence.
+Simulations cover row checks, missing replies, refusal, lost connections,
+the single-send transport and comparison of the page after the command.
+
+For a supervised test after those checks, have the owner select and
+explicitly approve one disposable, unlocked clip by camera, local start
+time and duration. Compare a complete station day across all cameras
+with the app before sending. Stop if the selection is ambiguous or the
+list incomplete. Recheck owner, station, channel, path and time immediately
+before a single attempt. Refresh both lists and compare each original row
+in memory. Only the selected row may be missing. Treat a missing or
+ambiguous reply as unknown and never repeat the command. Log only models,
+firmware, outcome, result codes, timing, send count and aggregate changes.
+
 ## E15 local telemetry, 2026-09-16
 
 The [owned E15 receipt](research/E15_TELEMETRY_OBSERVATION_2026-09-16.md)

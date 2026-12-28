@@ -18,6 +18,7 @@ import {
   SmartSafeSettingsNotification,
   SmartSafeStatusNotification,
   CustomData,
+  DeleteNotSent,
   ESLBleV12P2PThroughData,
   CmdDatabaseImageResponse,
   EntrySensorStatus,
@@ -1135,10 +1136,19 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
       customData: customData,
       p2pCommandType: p2pcommandType,
     };
+    if (customData?.singleDelete && !this.connected) throw new DeleteNotSent("disconnected");
     this.sendQueue.push(message);
     if (p2pcommand.commandType !== CommandType.CMD_PING && p2pcommand.commandType !== CommandType.CMD_GET_DEVICE_PING)
       this._clearESDDisconnectTimeout();
     this.sendQueuedMessage();
+    // Never leave a selected recording deletion queued for a later connection.
+    if (customData?.singleDelete) {
+      const index = this.sendQueue.indexOf(message);
+      if (index >= 0) {
+        this.sendQueue.splice(index, 1);
+        throw new DeleteNotSent("busy");
+      }
+    }
   }
 
   private resendNotAcknowledgedCommand(sequence: number): void {
@@ -1150,6 +1160,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           // Client addition: a resent key request counts in the key setup observation.
           const state = messageState.commandType === CommandType.CMD_GATEWAYINFO ? this.runningKeySetup() : undefined;
           if (state !== undefined) state.requestSends = lookupCount(state.requestSends);
+          if (messageState.customData?.singleDelete) messageState.customData.singleDelete.sends++;
           sendMessage(this.socket, this.connectAddress, RequestMessageType.DATA, messageState.data).catch((err) => {
             const error = ensureError(err);
             rootP2PLogger.error(`resendNotAcknowledgedCommand - Error`, {
@@ -1362,6 +1373,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     // Client addition: a sent key request counts in the key setup observation.
     const keySetup = messageState.commandType === CommandType.CMD_GATEWAYINFO ? this.runningKeySetup() : undefined;
     if (keySetup !== undefined) keySetup.requestSends = lookupCount(keySetup.requestSends);
+    // Count at dispatch, after queue admission and payload construction.
+    if (messageState.customData?.singleDelete) messageState.customData.singleDelete.sends++;
     await this.sendMessage(`Send p2p command`, this.connectAddress!, RequestMessageType.DATA, messageState.data);
 
     if (messageState.retries === 0) {
@@ -4649,7 +4662,12 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                 this.emit(
                   "database query local",
                   databaseResponse.mIntRet,
-                  Array.from(result.values()) as DatabaseQueryLocal[]
+                  Array.from(result.values()) as DatabaseQueryLocal[],
+                  databaseResponse.transaction,
+                  databaseResponse.table === "history_record_info" &&
+                    ((Array.isArray(databaseResponse.data) &&
+                      (data.length === 0 || data.some(row => row.table_name === "history_record_info"))) ||
+                      (databaseResponse.data as unknown) === "[]")
                 );
                 break;
               }
@@ -4743,7 +4761,9 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                 let failed_delete: Array<unknown> = [];
                 if (databaseResponse.data !== undefined && (data.failed_delete as unknown as string) !== "[]")
                   failed_delete = data.failed_delete;
-                this.emit("database delete", databaseResponse.mIntRet, failed_delete);
+                this.emit("database delete", databaseResponse.mIntRet, failed_delete, databaseResponse.transaction,
+                  databaseResponse.table === "history_record_info" &&
+                    (Array.isArray(data?.failed_delete) || (data?.failed_delete as unknown) === "[]"));
                 break;
               }
               default:

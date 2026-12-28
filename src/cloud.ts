@@ -60,9 +60,11 @@ export class MegaCloud {
   private nextRequest = 0;
   private readonly timeout: number;
   private readonly interval: number;
+  private readonly allowDeletion: boolean;
   private readonly allowRecordingKeys: boolean;
   constructor(private readonly options: ClientOptions) {
     if (!/^[a-z]{2}$/i.test(options.credentials.country)) throw new EufyError('invalid_country');
+    this.allowDeletion = options.homeBase2Deletion === true;
     this.allowRecordingKeys = options.homeBase2Playback === true;
     this.request = options.fetch ?? fetch;
     this.timeout = options.requestTimeoutMs ?? 15000;
@@ -351,6 +353,9 @@ export class MegaCloud {
     );
   }
 
+  canDeleteRecording(owner: WireDevice, camera: WireDevice): boolean {
+    return this.allowDeletion && homeBase2Pair(camera, owner) && this.ownsStation(owner);
+  }
   canPlayRecording(owner: WireDevice, camera: WireDevice): boolean {
     return this.homeBase2Playback && homeBase2Pair(camera, owner) && this.ownsStation(owner);
   }
