@@ -86,7 +86,7 @@ import type { StreamMetadata, DatabaseQueryLatestInfo } from './vendor/p2p/inter
 import type { CommandResult } from './vendor/p2p/models.js';
 import { LocalPortUnavailableError } from './vendor/p2p/error.js';
 import type { PushMessage } from './vendor/push/models.js';
-import { detectionEvents, occurredAt, pushEventType } from './detections.js';
+import { detectionEvents, homeBase2Identity, occurredAt, pushEventType } from './detections.js';
 import {
   decideStandalonePush,
   StandalonePushCounter,
@@ -1169,8 +1169,7 @@ export class DeviceTransport extends EventEmitter {
     if (message.h2Invalid) return message.h2Invalid;
     if (message.event_type !== CusPushEvent.SECURITY) return 'unsupported_code';
     if (!occurredAt(message.event_time)) return 'invalid_time';
-    const identity = message.unique_id || message.event_session;
-    if (typeof identity !== 'string' || !identity.trim()) return 'missing_identity';
+    if (!homeBase2Identity(message)) return 'missing_identity';
     if (
       message.fetch_id !== undefined &&
       (!Number.isSafeInteger(message.fetch_id) || message.fetch_id <= 0)

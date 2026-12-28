@@ -17,7 +17,9 @@ Deletion and accessory controls remain unavailable on this route.
 When `getCameraCapabilities(id).homeBase2Detections?.available` is true,
 `startEvents()` accepts Mega cloud security pushes for this pair with camera
 firmware 3.0.8.6. A valid event time and a session or unique ID are required.
-A positive integer fetch ID indicates a person. Motion requires both an absent
+An unusable unique ID falls back to the session ID for both admission and
+deduplication. A positive safe integer fetch ID, numeric or digit text,
+indicates a person. Null and empty fetch IDs are rejected as `empty_fetch_id`. Motion requires both an absent
 fetch ID and no person name. Conflicting codes and malformed IDs are rejected.
 Copies with different classifications can produce another event after the
 two-second companion window, even with the same session ID. Each detection retains vendor code 1. This is

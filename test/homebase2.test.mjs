@@ -273,6 +273,13 @@ test('H2 security pushes use the SDK decoder, respect ownership and settle once 
       [decode({ event_type: 3102 }), 'conflicting_event'],
       [decode({ f: 'PRIVATE' }), 'person_without_fetch_id'],
       [decode({ nick_name: 'PRIVATE' }), 'person_without_fetch_id'],
+      [decode({}, { type: '14abc' }), 'invalid_type'],
+      [decode({ i: '' }), 'empty_fetch_id'],
+      [decode({ i: null }), 'empty_fetch_id'],
+      [decode({ i: 0 }), 'invalid_fetch_id'],
+      [decode({ i: -2 }), 'invalid_fetch_id'],
+      [decode({ i: 1.5 }), 'invalid_fetch_id'],
+      [decode({ i: Number.MAX_SAFE_INTEGER + 1 }), 'invalid_fetch_id'],
       [decode({ i: '12abc' }), 'invalid_fetch_id'],
       [decode({ i: '0' }), 'invalid_fetch_id'],
       [decode({ i: '-1' }), 'invalid_fetch_id'],
@@ -287,12 +294,21 @@ test('H2 security pushes use the SDK decoder, respect ownership and settle once 
     service.emit('message', decode({ a: 9 }, { device_sn: undefined, type: '0' }));
     assert.equal(rejected.length, 0);
     assert.equal(client.transport.refreshTimers.size, 0);
-    assert.equal(decode({ i: '12abc' }, { station_sn: 'T8030_OTHER' }).h2Invalid, undefined);
+    const older = decode({ i: '12abc' }, { station_sn: 'T8001_OTHER' });
+    assert.equal(older.fetch_id, 12);
+    assert.equal(older.h2Invalid, undefined);
     const motion = decode({ session_id: undefined, unique_id: 'motion' });
     service.emit('message', motion);
     service.emit('message', motion);
-    const person = push('person', { i: '12' });
+    const person = decode({ session_id: 'person', i: '12', event_type: 0 });
     service.emit('message', person);
+    for (const a of [null, 0]) {
+      service.emit(
+        'message',
+        decode({ a, event_type: 1, i: 12, unique_id: '  ', session_id: 'person' }),
+      );
+    }
+    assert.equal(decode({ event_type: null }).h2Invalid, undefined);
     service.emit('message', { ...person, fetch_id: undefined });
     service.emit('message', {
       ...motion,
@@ -338,6 +354,15 @@ test('H2 security pushes use the SDK decoder, respect ownership and settle once 
     service.emit('connect', 'synthetic');
     await delay(10);
     service.emit('message', motion);
+    // A different timestamp bypasses the exact hash. The companion window must
+    // use the same session fallback as admission, including after reconnect.
+    service.emit(
+      'message',
+      decode(
+        { a: 0, event_type: 1, i: 12, unique_id: 42, session_id: 'person' },
+        { event_time: String(Number(time) + 300) },
+      ),
+    );
     service.emit('message', push('new'));
     await delay(550);
     assert.equal(events.length, 4);

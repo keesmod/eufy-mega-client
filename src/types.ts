@@ -1147,6 +1147,7 @@ export interface UnroutedPush {
     | 'conflicting_event'
     | 'invalid_time'
     | 'missing_identity'
+    | 'empty_fetch_id'
     | 'invalid_fetch_id'
     | 'person_without_fetch_id';
   eventCode: number | null;

@@ -119,6 +119,11 @@ export function personName(value: unknown): string | null {
     ? name
     : null;
 }
+export function homeBase2Identity(message: PushMessage): string | undefined {
+  return [message.unique_id, message.event_session].find(
+    (value) => typeof value === 'string' && value.trim() !== '',
+  );
+}
 export function occurredAt(value: unknown): string | null {
   const time =
     typeof value === 'number'
@@ -176,7 +181,9 @@ export class Detections {
     for (const [key, expires] of this.seen) if (expires <= now) this.seen.delete(key);
     const type = detection ?? pushEventType(message);
     const occurred_at = occurredAt(message.event_time);
-    const identity = message.unique_id || message.event_session;
+    const identity = detection
+      ? homeBase2Identity(message)
+      : message.unique_id || message.event_session;
     const key =
       identity || occurred_at
         ? createHash('sha256')
