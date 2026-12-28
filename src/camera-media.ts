@@ -1,6 +1,8 @@
 import type { WireDevice } from './types.js';
 import {
   deviceProfile,
+  homeBase2Pair,
+  isHomeBase2,
   exactDeviceProfile,
   h3MediaOwner,
   modelProfile,
@@ -14,6 +16,8 @@ export function hasCameraMedia(
   feature: CameraMediaFeature = 'live',
 ): boolean {
   if (!camera) return false;
+  if (isHomeBase2(owner))
+    return homeBase2Pair(camera, owner) && (feature === 'snapshot' || feature === 'live');
   const profile = modelProfile(camera.device_model) ?? variantProfile(camera);
   const admission = profile?.features[feature];
   if (admission === 'established') return true;

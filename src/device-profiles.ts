@@ -92,6 +92,31 @@ const panTiltCamera = (
 // Inventory recognition is independent of permission to construct a station session.
 const homeBase2 = { model: 'T8010', type: 0, transport: 'unsupported' } as const;
 
+// #412: keep the observed owner pair separate from H3 camera variants.
+export const isHomeBase2 = (row?: WireDevice) => !!row && stationProfile(row) === homeBase2;
+export const homeBase2Firmware = (row: WireDevice) =>
+  typeof row.main_sw_version === 'string' &&
+  /^3\.4\.2\.6(?:[a-zA-Z_-][a-zA-Z0-9._-]{0,20})?$/.test(row.main_sw_version)
+    ? '3.4.2.6'
+    : undefined;
+
+export function homeBase2Pair(child: WireDevice, owner?: WireDevice): boolean {
+  return (
+    !!owner &&
+    isHomeBase2(owner) &&
+    !!homeBase2Firmware(owner) &&
+    owner.device_sn.startsWith(homeBase2.model) &&
+    (owner.parent_sn === '' || owner.parent_sn === owner.device_sn) &&
+    child.parent_sn === owner.device_sn &&
+    child.device_sn !== owner.device_sn &&
+    child.device_model === 'T8140-R' &&
+    child.device_type === 14 &&
+    Number.isInteger(child.device_channel) &&
+    child.device_channel >= 0 &&
+    child.device_channel < 255
+  );
+}
+
 // Existing additional-H3 software boundary, not a measured minimum for every model.
 export const h3MediaOwner = Object.freeze({
   model: 'T8030',

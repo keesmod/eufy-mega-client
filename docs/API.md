@@ -3,6 +3,16 @@
 All imports below come from `@keesmod/eufy-mega-client`. Public results and events
 use library-owned types. Protocol SDK objects are private implementation details.
 
+## HomeBase 2 local media
+
+Discovery advertises `h2-lan` for a T8010/type 0 root on firmware 3.4.2.6
+with at least one T8140-R/type 14 on a unique channel. Other roots remain
+inventory-only. Use the same `connectStation`, `refreshStationState`,
+`snapshot` and bounded `startLive` calls as for HomeBase 3. Check each
+camera's capabilities. Guard mode is read-only (`guardModeControl: false`,
+`availableModes: []`). Recordings, detections and accessory controls are
+unavailable on this route.
+
 ## Camera quick start
 
 Use Node.js 24 and install the compiled package as described in the

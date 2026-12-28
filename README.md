@@ -4,9 +4,10 @@ Experimental HomeBase 2 inventory is available through
 `(await client.discoverDevices()).stationInventory`. Each unique T8010/type 0
 or T8030/type 18 root lists its private ID, inventory index, model, numeric
 firmware when available, transport and direct child IDs. Keep IDs private.
-Use `getCameraCapabilities(id)` for media decisions. T8010 has no admitted
-transport. It remains outside the active station list and retains the
-unsupported discovery issue. See [station evidence](docs/MODEL_MATRIX.md#homebase-2-inventory).
+Use `getCameraCapabilities(id)` for media decisions. A T8010 on firmware
+3.4.2.6 with an unambiguous T8140-R/type 14 channel can use `h2-lan` for
+read-only status, stored JPEGs and bounded live video with audio. Other T8010
+configurations remain inventory-only. See [station evidence](docs/MODEL_MATRIX.md#homebase-2-inventory).
 
 An unofficial TypeScript library for Eufy security cameras on a HomeBase 3 (T8030), with a
 separate module for the Eufy E15 robotic mower (T2880). It is distributed as the ESM-only package

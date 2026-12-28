@@ -20,17 +20,23 @@ independently, as described in [PROGRAMME.md](PROGRAMME.md).
 2026-12-28, [client #410](https://github.com/keesmod/eufy-mega-client/issues/410).
 One authorized Mega login and inventory read confirmed a T8010/type 0 root
 with an empty parent and three T8140-R/type 14 children on channels 0, 2 and 1.
-All three reported firmware 3.0.8.6 and hardware 01. The bounded report could
-not establish station firmware, battery or availability. No app comparison,
-station connection, commands or media tests were performed. The children
-appear in inventory and diagnostics only. A matching camera type does not
-grant a T8010 media route.
+All three reported firmware 3.0.8.6 and hardware 01. The initial bounded report did
+not identify station firmware.
+
+2026-12-28, [client #412](https://github.com/keesmod/eufy-mega-client/issues/412). A follow-up identified the station firmware component
+3.4.2.6. A local lookup matched the account station. The LAN session answered
+camera information and latest-event queries. One online T8140-R returned a
+stored JPEG and H.264 at 1920×1080, 15 fps with AAC. The bridge passed both
+streams to an in-memory decoder and the device confirmed stop. Two offline
+siblings were observed in discovery only. Battery estimates from the cloud
+and the station differed. Read-only guard and current modes were present.
+The calendar and local queries returned no rows. No recording playback,
+push events, mode changes, alarm tests or HA installation were validated.
 
 Synthetic tests for [client #408](https://github.com/keesmod/eufy-mega-client/issues/408)
 cover T8010/type 0 with empty or self parent, two such roots and T8030/type 18
 in one inventory. A display name, serial prefix or type 0 alone is insufficient.
-Only T8030 has a station transport. The existing camera media policy and the
-capped-day recording query remain restricted to their established routes.
+The capped-day recording query stays on T8030.
 
 [Eufy storage FAQ](https://service.eufy.com/article-description/2K-Battery-Doorbell-FAQ-Before-You-Buy?urlName=2K-Battery-Doorbell-FAQ-Before-You-Buy)
 describes fixed 16 GB storage. This does not establish a Mega playback route.
@@ -2995,7 +3001,7 @@ rows. Station status and media ownership remain in scope where applicable.
 
 | Protocol type | Enum             | Owner model / primary name                                                              | Current evidence and remaining obligation                                                                                                                                                                                                       |
 | ------------- | ---------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0             | `STATION`        | T8001 HomeBase, T8002 HomeBase E, T8010 HomeBase 2 candidates                           | [Display], [HB-old], [Catalogue]. T8010 has [inventory recognition](#homebase-2-inventory) only. Transport B1/U. Tracked in [#143], first recorded under [#35], [#17], [E2], [E6].                                                              |
+| 0             | `STATION`        | T8001 HomeBase, T8002 HomeBase E, T8010 HomeBase 2 candidates                           | [Display], [HB-old], [Catalogue]. T8010 has a [limited local route](#homebase-2-inventory). Other owners remain blocked. Tracked in [#143], first recorded under [#35], [#17], [E2], [E6].                                                      |
 | 18            | `HB3`            | T8030 HomeBase 3 / S380                                                                 | [HB-guide], [H0], [H1], [C0]. Discovery and station availability historically observed. Battery and own camera media N/A. It owns the proven child-camera routes. Other firmware/network profiles remain open, first recorded under [E2], [E6]. |
 | 25            | `MINIBASE_CHIME` | T8023 MiniBase Chime candidate                                                          | [Display], [Catalogue]. Catalogue-only. All client functions B1/U. Tracked in [#143], first recorded under [#35], [#17], [E2], [E6].                                                                                                            |
 | 28            | `HOMEBASE_MINI`  | T8025 HomeBase Mini                                                                     | [Catalogue], [Display], [HB-guide]. Catalogue-only. All client functions B1/U. Tracked in [#143], first recorded under [#35], [#17], [E2], [E6].                                                                                                |
