@@ -86,7 +86,7 @@ import type { StreamMetadata, DatabaseQueryLatestInfo } from './vendor/p2p/inter
 import type { CommandResult } from './vendor/p2p/models.js';
 import { LocalPortUnavailableError } from './vendor/p2p/error.js';
 import type { PushMessage } from './vendor/push/models.js';
-import { detectionEvents, pushEventType } from './detections.js';
+import { detectionEvents, occurredAt, pushEventType } from './detections.js';
 import {
   decideStandalonePush,
   StandalonePushCounter,
@@ -1144,6 +1144,41 @@ export class DeviceTransport extends EventEmitter {
       detects: (type) => this.supportsEvent(id, type),
     };
   }
+  private homeBase2MissingCamera(message: PushMessage): boolean {
+    const device = serial(message.device_sn),
+      station = serial(message.station_sn);
+    return (
+      (device === '' || device === station) &&
+      this.stations.has(station) &&
+      isHomeBase2(this.raw.get(station)) &&
+      (message.event_type === CusPushEvent.SECURITY || Camera.isCamera(message.type))
+    );
+  }
+  private homeBase2Rejection(
+    message: PushMessage,
+    source: PushSource,
+    child: WireDevice,
+  ): UnroutedPush['rejection'] {
+    if (source !== 'cloud') return 'unsupported_source';
+    if (this.staleDetections.has(message.device_sn) || !this.homeBase2Detections(message.device_sn))
+      return 'not_admitted';
+    if (message.station_sn !== child.parent_sn) return 'owner_mismatch';
+    if (message.type !== child.device_type) return 'invalid_type';
+    if (message.channel !== undefined && message.channel !== child.device_channel)
+      return 'channel_mismatch';
+    if (message.h2Invalid) return message.h2Invalid;
+    if (message.event_type !== CusPushEvent.SECURITY) return 'unsupported_code';
+    if (!occurredAt(message.event_time)) return 'invalid_time';
+    const identity = message.unique_id || message.event_session;
+    if (typeof identity !== 'string' || !identity.trim()) return 'missing_identity';
+    if (
+      message.fetch_id !== undefined &&
+      (!Number.isSafeInteger(message.fetch_id) || message.fetch_id <= 0)
+    )
+      return 'invalid_fetch_id';
+    if (message.fetch_id === undefined && message.person_name) return 'person_without_fetch_id';
+    return undefined;
+  }
   /**
    * The event filter. A push naming an experimental standalone owner is decided
    * and counted here, and only its motion and person detections pass, to
@@ -1154,21 +1189,7 @@ export class DeviceTransport extends EventEmitter {
     if (child && !isStation(child) && isHomeBase2(this.raw.get(child.parent_sn))) {
       // vendor/src/http/device.ts Camera.processPushNotification and push/service.ts.
       // Keep the original SECURITY code and emit just the most specific detection.
-      if (
-        source !== 'cloud' ||
-        !this.homeBase2Detections(message.device_sn) ||
-        message.station_sn !== child.parent_sn ||
-        message.type !== child.device_type ||
-        (message.channel !== undefined && message.channel !== child.device_channel) ||
-        message.event_type !== CusPushEvent.SECURITY
-      )
-        return false;
-      if (
-        this.staleDetections.has(message.device_sn) ||
-        (message.fetch_id !== undefined &&
-          (!Number.isSafeInteger(message.fetch_id) || message.fetch_id < 0))
-      )
-        return false;
+      if (this.homeBase2Rejection(message, source, child)) return false;
       this.refreshSnapshots(child.parent_sn, new Set([message.device_sn]));
       return message.fetch_id === undefined ? 'motion' : 'person';
     }
@@ -1187,6 +1208,7 @@ export class DeviceTransport extends EventEmitter {
     return this.standalonePushes.snapshot();
   }
   acceptPush(message: PushMessage): boolean {
+    if (this.homeBase2MissingCamera(message)) return false;
     // Standalone owners never pass here. filterPush admits their motion and person
     // pushes for Detections only, and this refusal keeps processPush away from the
     // vendored Station and camera handlers (guard mode, alarm, microSD,
@@ -1249,6 +1271,7 @@ export class DeviceTransport extends EventEmitter {
     const raw = device === '' ? undefined : this.raw.get(device);
     const camera = raw && !isStation(raw) ? raw : undefined;
     const owner = this.ownerOf(camera);
+    const stationOnly = this.homeBase2MissingCamera(message);
     let reason: UnroutedPushReason;
     if (device === '' && station === '') reason = 'no_serial';
     else if (camera) {
@@ -1262,7 +1285,7 @@ export class DeviceTransport extends EventEmitter {
         reason = 'camera_unavailable';
       else reason = owner === station ? 'unsupported_event' : 'owner_mismatch';
     } else if ((device === '' || device === station) && this.stations.has(station)) {
-      if (pushEventType(message) === 'notification') return undefined;
+      if (!stationOnly && pushEventType(message) === 'notification') return undefined;
       reason = 'station_detection';
     } else reason = 'unknown_device';
     return {
@@ -1279,8 +1302,11 @@ export class DeviceTransport extends EventEmitter {
               : this.stations.has(station)
                 ? 'station'
                 : 'unknown',
-      ...(camera && owner && isHomeBase2(this.raw.get(owner))
+      ...(stationOnly || (camera && owner && isHomeBase2(this.raw.get(owner)))
         ? {
+            rejection: camera
+              ? this.homeBase2Rejection(message, source, camera)
+              : ('missing_camera' as const),
             fields: (
               [
                 'type',

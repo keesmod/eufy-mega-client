@@ -695,6 +695,15 @@ export class PushNotificationService extends TypedEmitter<PushNotificationServic
           normalizedMessage.power = garageDoorPushData.power !== undefined ? garageDoorPushData.power : undefined;
         } else {
           const cusPushData = payload.payload as CusPushData;
+          // Preserve validation outcomes before fallback and parseInt discard evidence.
+          if (normalizedMessage.type === DeviceType.CAMERA2_PRO && payload.station_sn.startsWith("T8010")) {
+            if (String(payload.type) !== "14") normalizedMessage.h2Invalid = "invalid_type";
+            else if (cusPushData.a !== undefined && cusPushData.event_type !== undefined && cusPushData.a !== cusPushData.event_type)
+              normalizedMessage.h2Invalid = "conflicting_event";
+            else if (cusPushData.i !== undefined && (typeof cusPushData.i !== "string" || !/^\d+$/.test(cusPushData.i)))
+              normalizedMessage.h2Invalid = "invalid_fetch_id";
+            else if (!/^\d{10}(?:\d{3})?$/.test(payload.event_time)) normalizedMessage.h2Invalid = "invalid_time";
+          }
           normalizedMessage.name =
             cusPushData.device_name && cusPushData.device_name !== null && cusPushData.device_name !== ""
               ? cusPushData.device_name

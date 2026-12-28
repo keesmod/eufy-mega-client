@@ -16,11 +16,15 @@ Deletion and accessory controls remain unavailable on this route.
 
 When `getCameraCapabilities(id).homeBase2Detections?.available` is true,
 `startEvents()` accepts Mega cloud security pushes for this pair with camera
-firmware 3.0.8.6. A valid fetch ID indicates a person, otherwise an absent
-fetch ID indicates motion. Each detection retains vendor code 1. This is
+firmware 3.0.8.6. A valid event time and a session or unique ID are required.
+A positive integer fetch ID indicates a person. Motion requires both an absent
+fetch ID and no person name. Conflicting codes and malformed IDs are rejected.
+Copies with different classifications can produce another event after the
+two-second companion window, even with the same session ID. Each detection retains vendor code 1. This is
 experimental and not yet confirmed on hardware. As on HomeBase 3, a push
 schedules a stored snapshot check after two seconds on a connected station.
-Busy stations defer the check. A new picture is not guaranteed.
+Live video on the primary session and busy recording operations defer the
+check. Live video on an extra session does not delay it. A new picture is not guaranteed.
 No local station detection
 format has been verified. See the [evidence](MODEL_MATRIX.md#homebase-2-inventory).
 
@@ -1111,6 +1115,8 @@ no serial, DID, address, name, URL, path, timestamp or image:
 
 For HomeBase 2 cameras, optional `fields` lists only recognized normalized
 field names for routing, timing and classification. It contains no values.
+`rejection` identifies the first failed check. A security or camera push
+naming only the T8010 yields `missing_camera`, never a camera detection.
 
 Each integer is null when absent, not an integer or outside -1..99999. The client
 emits one record per push without a rate limit, so a consumer that logs them

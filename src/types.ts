@@ -1135,6 +1135,20 @@ export interface UnroutedPush {
   pushType: number | null;
   /** Allowlisted normalized field names only, for a HomeBase 2 camera. */
   fields?: string[];
+  /** First failed HomeBase 2 check. Never a payload value. */
+  rejection?:
+    | 'missing_camera'
+    | 'unsupported_source'
+    | 'not_admitted'
+    | 'owner_mismatch'
+    | 'invalid_type'
+    | 'channel_mismatch'
+    | 'unsupported_code'
+    | 'conflicting_event'
+    | 'invalid_time'
+    | 'missing_identity'
+    | 'invalid_fetch_id'
+    | 'person_without_fetch_id';
   eventCode: number | null;
   msgType: number | null;
 }

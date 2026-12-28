@@ -251,10 +251,47 @@ test('H2 security pushes use the SDK decoder, respect ownership and settle once 
       'processPushNotification',
       () => {},
     );
-    const motion = push('motion');
+    const time = String(Date.now());
+    const decode = (fields, envelope = {}) =>
+      PushNotificationService.prototype._normalizePushMessage.call(service, {
+        payload: {
+          type: '14',
+          station_sn: 'T8010_TEST',
+          device_sn: 'CAM_0',
+          event_time: time,
+          push_time: time,
+          payload: { a: 1, session_id: 'PRIVATE', ...fields },
+          ...envelope,
+        },
+      });
+    for (const [message, reason] of [
+      [decode({ session_id: undefined }, { event_time: undefined }), 'invalid_time'],
+      [decode({}, { event_time: time + 'bad' }), 'invalid_time'],
+      [decode({ session_id: undefined }), 'missing_identity'],
+      [decode({ session_id: undefined, i: '23' }), 'missing_identity'],
+      [decode({ session_id: '  ' }), 'missing_identity'],
+      [decode({ event_type: 3102 }), 'conflicting_event'],
+      [decode({ f: 'PRIVATE' }), 'person_without_fetch_id'],
+      [decode({ nick_name: 'PRIVATE' }), 'person_without_fetch_id'],
+      [decode({ i: '12abc' }), 'invalid_fetch_id'],
+      [decode({ i: '0' }), 'invalid_fetch_id'],
+      [decode({ i: '-1' }), 'invalid_fetch_id'],
+      [decode({}, { device_sn: '' }), 'missing_camera'],
+      [decode({ a: 999 }, { device_sn: undefined }), 'missing_camera'],
+      [decode({}, { device_sn: undefined, type: '0' }), 'missing_camera'],
+    ]) {
+      service.emit('message', message);
+      assert.equal(rejected.pop()?.rejection, reason);
+    }
+    assert.equal(sdk.mock.callCount(), 0);
+    service.emit('message', decode({ a: 9 }, { device_sn: undefined, type: '0' }));
+    assert.equal(rejected.length, 0);
+    assert.equal(client.transport.refreshTimers.size, 0);
+    assert.equal(decode({ i: '12abc' }, { station_sn: 'T8030_OTHER' }).h2Invalid, undefined);
+    const motion = decode({ session_id: undefined, unique_id: 'motion' });
     service.emit('message', motion);
     service.emit('message', motion);
-    const person = push('person', { i: '0' });
+    const person = push('person', { i: '12' });
     service.emit('message', person);
     service.emit('message', { ...person, fetch_id: undefined });
     service.emit('message', {
@@ -292,7 +329,7 @@ test('H2 security pushes use the SDK decoder, respect ownership and settle once 
         ['CAM_B', 'motion', 3101],
       ],
     );
-    assert.equal(sdk.mock.callCount(), 0);
+    assert.equal(sdk.mock.callCount(), 1, 'only the station mode push reaches the SDK');
     assert.equal(rejected.length, 8);
     assert.equal(rejected[0].eventCode, 999);
     assert.ok(rejected[0].fields.includes('event_type'));
@@ -337,7 +374,15 @@ test('H2 pushes coalesce stored snapshot refreshes and recheck the owner before 
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const push = (patch = {}) =>
       transport.filterPush(
-        { device_sn: 'CAM_0', station_sn: id, type: 14, event_type: 1, ...patch },
+        {
+          device_sn: 'CAM_0',
+          station_sn: id,
+          type: 14,
+          event_type: 1,
+          event_time: Date.now(),
+          event_session: 'session',
+          ...patch,
+        },
         'cloud',
       );
     let connected = true;

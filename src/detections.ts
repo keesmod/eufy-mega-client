@@ -119,7 +119,7 @@ export function personName(value: unknown): string | null {
     ? name
     : null;
 }
-function occurredAt(value: unknown): string | null {
+export function occurredAt(value: unknown): string | null {
   const time =
     typeof value === 'number'
       ? value
