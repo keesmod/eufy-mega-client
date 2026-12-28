@@ -45,6 +45,13 @@ had cipher IDs. The exact clip required a cipher that the Mega provider
 does not supply. No video transfer started, so playback and cancellation
 remain unverified. No legacy service was called.
 
+On 2026-12-28 the test site coordinator read three October markers through
+bridge 0.8.63-beta.6. Day queries returned zero, four and five rows. The
+reason for the empty marked day is unknown. No busy day or non-zero cursor
+was observed. Overlapping 10017 queries with compact local timestamps passed
+simulated inclusive and exclusive station tests only. Paging is not yet
+confirmed on hardware.
+
 On HAOS with Viewer 0.8.72-beta.5, bridge 0.8.63-beta.5 and client
 0.31.18-beta.4, the same online camera passed manual snapshot refresh,
 WebRTC video and late audio decoding with a test peer, and JPEG streaming.

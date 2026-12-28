@@ -4544,6 +4544,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                 break;
               }
               case CommandType.CMD_DATABASE_QUERY_LOCAL: {
+                let historyIndex = 0;
                 let data: Array<P2PDatabaseQueryLocalResponse> = [];
                 if (databaseResponse.data !== undefined && (databaseResponse.data as unknown as string) !== "[]")
                   data = databaseResponse.data as Array<P2PDatabaseQueryLocalResponse>;
@@ -4566,6 +4567,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                       // Only the history row can establish ownership of its thumbnail.
                       if (!Number.isSafeInteger(tableRecord.record_id) || tmpRecord.history !== undefined)
                         throw new Error("Ambiguous local history record");
+                      tmpRecord.historyIndex = historyIndex++;
                       tmpRecord.device_sn = tableRecord.device_sn;
                       tmpRecord.station_sn = tableRecord.station_sn;
                       tmpRecord.history = {

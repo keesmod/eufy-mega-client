@@ -16,8 +16,7 @@ For an existing problem, add results to its original issue. Reports are voluntar
 HomeBase 2 T8010 on firmware 3.4.2.6 with a paired T8140-R has an
 experimental [read-only preview route](API.md#recording-previews) in
 0.31.18. One camera returned a month marker, four local rows and the JPEG
-of a known clip. A day is limited to the newest 20 records across the
-station. The separate [EU owner opt-in](API.md#homebase-2-playback) passed
+of a known clip. Paging beyond the newest 20 station records is not yet confirmed on hardware. The separate [EU owner opt-in](API.md#homebase-2-playback) passed
 a local H.264/AAC transfer and confirmed cancellation on that camera. Other
 encryption types, shared accounts and deletion are outside this route.
 

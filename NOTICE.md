@@ -154,6 +154,11 @@ from its own history row even when a picture with the same record number
 arrives first. The adapted session rejects duplicate or unsafe history IDs
 before they can collapse into a shorter page.
 
+Version 0.31.18 accepts a start cursor in `databaseQueryLocalNewest` and records the history
+row order before merging picture rows. The overlap checks are original client
+work using the compact local date format of the vendored MIT Station builder.
+Non-zero cursor behavior is not yet confirmed on hardware.
+
 ## HomeBase 3 history query
 
 The field set of the 10011 history request that `databaseQueryHistory` in

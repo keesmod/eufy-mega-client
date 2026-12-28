@@ -15560,7 +15560,7 @@ export class Station extends TypedEmitter<StationEvents> {
    * device and asks for no unzipped result. The answer arrives as the existing
    * "database query local" event.
    */
-  public databaseQueryLocalNewest(startDate: Date, endDate: Date): void {
+  public databaseQueryLocalNewest(startDate: Date, endDate: Date, cursor = "0"): void {
     const commandData: CommandData = {
       name: CommandName.StationDatabaseQueryLocal,
     };
@@ -15588,7 +15588,7 @@ export class Station extends TypedEmitter<StationEvents> {
               event_type: 0,
               flag: 0,
               start_date: format(startDate, "YYYYMMDD"),
-              start_time: "0",
+              start_time: cursor,
               storage_cloud: -1,
               trigger_type: 0,
             },

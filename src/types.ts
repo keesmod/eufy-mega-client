@@ -765,15 +765,20 @@ export interface StationConnectOptions {
   onKeySetup?: (observation: StationKeySetupObservation) => void;
 }
 /**
- * The newest station page, filtered to the requested cameras. At the station
- * limit, older rows may exist even when the filtered list is empty.
+ * Bounded station history filtered to the requested cameras.
  */
 export interface RecordingPreviewPage {
   recordings: Recording[];
   /** Station rows before filtering. */
   returned: number;
-  /** True when the station filled the page. */
-  truncated: boolean;
+  complete: false;
+  paging: {
+    rows: number[];
+    advances: number;
+    end: 'end_reached' | 'changed' | 'limit' | 'timeout' | 'rejected';
+  };
+  /** Always true until station coverage is established. */
+  truncated: true;
 }
 export interface Recording {
   id: string;
@@ -985,6 +990,10 @@ export interface RecordingObservation {
   transfer: RecordingTransferObservation | null;
 }
 export interface RecordingOperationOptions {
+  /** Limit HomeBase 2 summaries to one station page. */
+  previewFirstPageOnly?: boolean;
+  /** Optional earlier performance.now() deadline for HomeBase 2 continuation reads. */
+  previewDeadline?: number;
   signal?: AbortSignal;
   /**
    * Called synchronously exactly once, before the operation's promise settles,
