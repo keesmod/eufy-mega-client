@@ -161,6 +161,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
       ),
     );
     const inventory = discover(result.devices, {
+      ownsStation: (owner) => this.cloud.ownsStation(owner),
       experimentalStandalone: this.experimentalStandalone,
     });
     if (this.closed) throw new EufyError('client_closed');
@@ -190,6 +191,12 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     if (this.closed) throw new EufyError('client_closed');
     if (!this.transport) {
       this.transport = new DeviceTransport({
+        // Recheck the live account and current discovery even while a command
+        // is waiting for its initial device read on an older inventory.
+        canControlGuard: (owner) =>
+          this.inventory?.raw.get(owner.device_sn) === owner &&
+          this.inventory.owners.get(owner.device_sn)?.transport === 'h2-lan' &&
+          this.cloud.ownsStation(owner),
         recordingService: this.cloud,
         maxLiveStreamsPerStation: this.liveLimit,
         liveUpperBoundMs: this.liveUpperBound,

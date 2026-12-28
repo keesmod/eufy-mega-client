@@ -1,19 +1,44 @@
 import type { Station } from './vendor/http/station.js';
+import type { PropertyMetadataNumeric } from './vendor/http/interfaces.js';
 import type { CommandResult } from './vendor/p2p/models.js';
 import { CommandType } from './vendor/p2p/types.js';
 import { PropertyName } from './vendor/http/types.js';
 import { awaitEvent } from './operations.js';
-import { EufyError } from './types.js';
+import { EufyError, type WireDevice } from './types.js';
+import { customGuardModeNames } from './guard-mode-names.js';
 
-/** Modes every HomeBase accepts as a command. */
+/** Standard guard modes. A station can admit a subset. */
 export const guardModes = new Set([0, 1, 2, 3, 4, 5, 47, 63]);
 /**
  * ha-eufy-cam#275: modes read from a HomeBase. 6 is Off, which a keypad sets.
  * The client sends 6 only to a HomeBase with an admitted keypad.
  */
-export const observedGuardModes = new Set([...guardModes, 6]);
+const observedGuardModes = new Set([...guardModes, 6]);
 /** ha-eufy-cam#275: Off, accepted as a command only with an admitted keypad. */
 export const KEYPAD_GUARD_MODE = 6;
+
+/** Never interpret an empty parameter or a boolean as Away (0) or Home (1). */
+export function observedGuardMode(value: unknown): number | undefined {
+  const mode = typeof value === 'string' && /^(?:0|[1-9]\d?)$/.test(value) ? Number(value) : value;
+  return typeof mode === 'number' && observedGuardModes.has(mode) ? mode : undefined;
+}
+
+/** #554: only configured custom slots on the verified HomeBase 2 route. */
+export function homeBase2GuardModes(station: Station, owner: WireDevice): number[] {
+  if (!station.hasProperty(PropertyName.StationGuardMode)) return [];
+  const property = station.getPropertyMetadata(PropertyName.StationGuardMode);
+  if (property.type !== 'number' || property.writeable !== true || property.readable !== true)
+    return [];
+  const { states } = property as PropertyMetadataNumeric;
+  if (!states || typeof states !== 'object' || Array.isArray(states)) return [];
+  const names = customGuardModeNames(owner).guardModeNames;
+  return [...guardModes].filter(
+    (mode) =>
+      Object.hasOwn(states, mode) &&
+      typeof states[mode] === 'string' &&
+      (mode < 3 || mode > 5 || !!names?.[mode]),
+  );
+}
 
 /** Repeated P2P values count as observations; cached cloud values never do. */
 export async function readGuardMode(
@@ -26,9 +51,8 @@ export async function readGuardMode(
     'parameter observed',
     () => station.getCameraInfo(),
     (_s, type, value, source) => {
-      const mode = Number(value);
-      return type === CommandType.CMD_SET_ARMING && source === 'p2p' && observedGuardModes.has(mode)
-        ? mode
+      return type === CommandType.CMD_SET_ARMING && source === 'p2p'
+        ? observedGuardMode(value)
         : undefined;
     },
     signal,
@@ -66,7 +90,7 @@ export function changeGuardMode(
       if (
         result.command_type !== CommandType.CMD_SET_ARMING ||
         property?.name !== PropertyName.StationGuardMode ||
-        Number(property.value) !== mode
+        observedGuardMode(property.value) !== mode
       )
         return;
       if (result.return_code !== 0) {
@@ -86,7 +110,7 @@ export function changeGuardMode(
         acknowledged &&
         type === CommandType.CMD_SET_ARMING &&
         source === 'p2p' &&
-        Number(value) === mode
+        observedGuardMode(value) === mode
       )
         observed = true;
       if (acknowledged && observed) finish();

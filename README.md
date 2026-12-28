@@ -12,7 +12,9 @@ and thumbnails](docs/API.md#recording-previews). The EU owner can separately
 enable [playback](docs/API.md#homebase-2-playback) with `homeBase2Playback: true`.
 This lets the client request the selected recording's key from
 `security-app-eu.eufylife.com`. Video stays on the LAN. Deletion is unavailable.
-Other T8010
+Owners can also select [Guard Mode](docs/API.md#events-and-guard-mode) on that
+station when `guardModeControl` is true. Use only its `availableModes`. Mode
+changes are experimental and await hardware confirmation. Other T8010
 configurations remain inventory-only. See [station evidence](docs/MODEL_MATRIX.md#homebase-2-inventory).
 
 An unofficial TypeScript library for Eufy security cameras on HomeBase 2 (T8010) or 3 (T8030), with a

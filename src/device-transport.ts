@@ -30,7 +30,8 @@ import type { MegaCloud } from './cloud.js';
 type RecordingService = Pick<MegaCloud, 'canPlayRecording' | 'recordingKey'>;
 import {
   guardModes,
-  observedGuardModes,
+  homeBase2GuardModes,
+  observedGuardMode,
   readGuardMode,
   changeGuardMode,
   KEYPAD_GUARD_MODE,
@@ -328,6 +329,7 @@ export class DeviceTransport extends EventEmitter {
   private readonly enabledRefresh: NodeJS.Timeout;
   private readonly lifetime = new AbortController();
   private readonly recordingService?: RecordingService;
+  private readonly canControlGuard?: (owner: WireDevice) => boolean;
   readonly recordings = new RecordingAccess(
     {
       station: async (id, signal, onProgress, onLookup) => {
@@ -397,6 +399,7 @@ export class DeviceTransport extends EventEmitter {
   };
   constructor(
     options: {
+      canControlGuard?: (owner: WireDevice) => boolean;
       recordingService?: RecordingService;
       maxLiveStreamsPerStation?: number;
       liveUpperBoundMs?: number;
@@ -404,6 +407,7 @@ export class DeviceTransport extends EventEmitter {
     } = {},
   ) {
     super();
+    this.canControlGuard = options.canControlGuard;
     this.recordingService = options.recordingService;
     const limit = options.maxLiveStreamsPerStation ?? 1;
     if (!Number.isInteger(limit) || limit < 1 || limit > 4)
@@ -642,7 +646,7 @@ export class DeviceTransport extends EventEmitter {
       hardware: typeof raw.main_hw_version === 'string' ? raw.main_hw_version : null,
       ...(variantProfile(raw) ? { variant: true as const } : {}),
       ...(isStation(raw) ? customGuardModeNames(raw) : {}),
-      ...(isHomeBase2(raw) ? { guardModeControl: false as const } : {}),
+      ...(isHomeBase2(raw) ? { guardModeControl: this.guardModesFor(id).length > 0 } : {}),
       ...observedDeviceState(raw, camera ? (key) => camera.getRawProperty(key) : undefined),
       ...(exactDeviceProfile(raw)?.light === true ? { light: this.lights.get(id) ?? null } : {}),
       ...(exactDeviceProfile(raw)?.enable ? { enabled: this.enabledState(id) } : {}),
@@ -715,7 +719,12 @@ export class DeviceTransport extends EventEmitter {
   }
   /** ha-eufy-cam#275: Off (6) only on a HomeBase with an admitted keypad. */
   private guardModesFor(id: string): number[] {
-    if (isHomeBase2(this.raw.get(id))) return [];
+    const owner = this.raw.get(id);
+    if (owner && isHomeBase2(owner)) {
+      const station = this.stations.get(id);
+      if (!station || !owner.p2p_did?.trim() || !this.canControlGuard?.(owner)) return [];
+      return homeBase2GuardModes(station, owner);
+    }
     return [
       ...guardModes,
       ...(this.accessories.keypads(id).length ? [KEYPAD_GUARD_MODE] : []),
@@ -1204,9 +1213,9 @@ export class DeviceTransport extends EventEmitter {
       // A standalone camera's own arming state is not admitted on its route.
       if (this.standalone.has(id)) return;
       // ha-eufy-cam#275: 6 (Off) is read on every HomeBase.
-      if (source !== 'p2p' || !observedGuardModes.has(Number(value))) return;
-      const state = this.observedModes.get(id) ?? {},
-        mode = Number(value);
+      const mode = observedGuardMode(value);
+      if (source !== 'p2p' || mode === undefined) return;
+      const state = this.observedModes.get(id) ?? {};
       const field =
         type === CommandType.CMD_SET_ARMING
           ? 'guard'
@@ -2439,6 +2448,12 @@ export class DeviceTransport extends EventEmitter {
       try {
         const before = await readGuardMode(station, abort, bounds.read);
         read = true;
+        if (isHomeBase2(this.raw.get(id))) {
+          if (!this.guardModesFor(id).includes(mode)) throw new EufyError('invalid_guard_mode');
+          const encryption = this.encryption.get(id);
+          if (!station.isConnected() || (encryption !== 'lan-derived' && encryption !== 'cipher'))
+            throw new EufyError('device_disconnected');
+        }
         if (before === mode) return { confirmed: true, commandSent: false, state: this.state(id) };
         if (abort.aborted) throw new EufyError('cancelled');
         // A command is sent only with time left to confirm it.

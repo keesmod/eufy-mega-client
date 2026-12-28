@@ -131,7 +131,7 @@ test('observed T8140-R rows belong to the trailing T8010 without an H3 session',
   );
 });
 
-test('verified HomeBase 2 and H3 owners stay isolated, with read-only modes and preview-only H2 recordings', async () => {
+test('a shared HomeBase 2 stays read-only and isolated from an H3, with preview-only H2 recordings', async () => {
   const rows = activeInventory();
   const f = cloudFixture({ inventory: [...rows, hb3, row('CAM_B', 'T8113', 8, hb3.device_sn)] }),
     client = new EufyMegaClient(f.options);

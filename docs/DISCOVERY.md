@@ -107,6 +107,12 @@ and 5. The device information that the HomeBase sent over P2P had no parameter 1
 - A missing, malformed or oversized list gives no `guardModeNames` and no issue.
 - Names are private text. Keep them out of logs and shared diagnostics.
 
+On HomeBase 2, discovery returns `guardModeControl` for the station. A true
+value means the signed-in owner and local route qualify for further checks.
+Only offer modes in that station's [available modes](API.md#events-and-guard-mode).
+Without a name the corresponding custom slot is unavailable for selection.
+HomeBase 3 keeps its existing mode list and omits the flag.
+
 ## Transport and lifecycle
 
 The adapter loads admitted relationships independently. Camera initialization

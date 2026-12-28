@@ -9,8 +9,8 @@ Discovery advertises `h2-lan` for a T8010/type 0 root on firmware 3.4.2.6
 with at least one T8140-R/type 14 on a unique channel. Other roots remain
 inventory-only. Use the same `connectStation`, `refreshStationState`,
 `snapshot` and bounded `startLive` calls as for HomeBase 3. Check each
-camera's capabilities. Guard mode is read-only (`guardModeControl: false`,
-`availableModes: []`). [Recording previews](#recording-previews) have their own
+camera's capabilities. [Guard Mode](#events-and-guard-mode) is experimental
+for owners. [Recording previews](#recording-previews) have their own
 capability. [Playback](#homebase-2-playback) requires a separate opt-in.
 Deletion, detections and accessory controls remain unavailable on this route.
 
@@ -1013,6 +1013,16 @@ late copy that adds a person name, or a stronger recognition than every match,
 is delivered as its own event. Distinct unmapped event codes stay distinct. Two
 copies over the same transport with neither an identity nor a valid event time
 merge while the first is pending.
+
+For HomeBase 2, require `device.guardModeControl === true` and check
+`(await client.getStationState(stationId)).availableModes` for the selected mode.
+Only the signed-in owner on the admitted `h2-lan` route can change modes.
+Shared accounts remain read-only. Discovery alone cannot authorize a command.
+The client uses the station profile's writable modes, omits Off and includes
+only named custom modes. Configure schedules, geofencing and custom rules in
+the Eufy app first. Selecting a mode changes the station's security behavior.
+This operation is independent of the playback opt-in and uses the existing
+encrypted local session. Writes await hardware confirmation.
 
 `setGuardMode(stationId, mode, signal?)` accepts 0 (Away), 1 (Home), 2 (Schedule),
 3–5 (Custom), 47 (Geofencing) or 63 (Disarmed). Since 0.31.0 it also accepts 6

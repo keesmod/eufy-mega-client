@@ -72,6 +72,13 @@ With the beta.6 correction, a strict JPEG decoder accepted all four at
 640×360 without excess data or premature end of scan. This check used only
 the JPEGs returned through HA, including two preview-only rows.
 
+2026-12-28, [ha-eufy-cam#554](https://github.com/keesmod/ha-eufy-cam/issues/554).
+On the same T8010 profile, the owner can select Away, Home, Disarmed, Schedule,
+Geofencing and up to three named custom modes. Offline tests exercised the
+station adapter, rejection, missing confirmation and loss of owner access.
+Mode changes are experimental, not yet confirmed on hardware. No physical
+alarm or security setting was changed.
+
 Synthetic tests for [client #408](https://github.com/keesmod/eufy-mega-client/issues/408)
 cover T8010/type 0 with empty or self parent, two such roots and T8030/type 18
 in one inventory. A display name, serial prefix or type 0 alone is insufficient.
