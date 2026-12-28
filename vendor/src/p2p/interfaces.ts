@@ -480,6 +480,8 @@ export interface CropPictureInfo {
 }
 
 export interface DatabaseQueryLocal {
+  /** Original history order before merging crop rows by record ID. */
+  historyIndex?: number;
   record_id: number;
   station_sn: string;
   device_sn?: string;

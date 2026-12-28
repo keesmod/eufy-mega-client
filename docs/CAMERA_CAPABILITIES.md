@@ -16,7 +16,7 @@ pushes](API.md#homebase-2-local-media) for the T8140-R (3.0.8.6) on a T8010
 Event delivery and snapshot freshness are not yet confirmed on hardware.
 
 Since 0.31.18, `recordingPreviews` identifies the bounded read-only route
-for an admitted T8140-R on a T8010. It covers the [calendar, newest page
+for an admitted T8140-R on a T8010. It covers the [calendar, paged history
 and JPEG thumbnails](API.md#recording-previews). Check this field separately
 from `recordings`, which stays unavailable with `camera_media_unverified` on
 that pair. The EU account owner can opt into [playback](API.md#homebase-2-playback).

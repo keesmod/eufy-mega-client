@@ -571,14 +571,27 @@ if (caps.recordingPreviews?.available) {
 - Supply a local month (`YYYY-MM`) and day (`YYYY-MM-DD`) in the installation's
   time zone. The calendar indicates days with activity across the station.
   Its values cannot tell how many clips a particular camera recorded.
-- `listRecordingPreviews(stationId, day, cameraIds?, options?)` reads one
-  newest page of up to 20 station records. Omit the camera list for all
-  admitted cameras of that station. A foreign camera fails with
-  `invalid_camera_filter`. Filters apply after the station limit.
+- `listRecordingPreviews(stationId, day, cameraIds?, options?)` reads up to
+  64 station pages of 20 rows, with a 20-second continuation budget inside
+  the 60-second operation. Omit camera IDs for all admitted cameras of that
+  station. A foreign camera fails with `invalid_camera_filter`.
 - `RecordingPreviewPage` contains `recordings` sorted by descending local start
-  time, `returned` before filtering and `truncated`. A full page sets
-  `truncated` even if filtering leaves no previews. A short page makes no
-  completeness guarantee. Only clips that start on the requested day qualify.
+  time and `returned` before filtering. Only starts on the requested day qualify.
+  HomeBase 2 always returns `complete: false` and `truncated: true`. The client
+  keeps contiguous rows through the last valid overlap, including groups with
+  equal local seconds. Rows from removed or unsupported cameras can establish
+  station order and overlap but cannot grant a preview. A change of owner or cancellation rejects the request.
+- `paging.rows` lists answered page sizes and `paging.advances` counts extensions.
+  `paging.end` is `end_reached` for a short page, even an empty marked day.
+  This does not establish completeness. For `changed`, `rejected`, `timeout`
+  or `limit`, the observation also reports a non-null code, except for an
+  intentional single-page summary. A disconnect keeps `device_disconnected`. Non-zero cursors
+  are experimental, not yet confirmed on hardware.
+- `previewFirstPageOnly` skips continuation for summaries. `previewDeadline`
+  can shorten the budget using the local `performance.now()` clock. Each
+  continuation requires five seconds remaining. After a cursor timeout the
+  client skips continuation for this station for 15 minutes. A subsequent
+  day read retries automatically without a new login.
 - Each result has the fields of a `Recording`. Its opaque ID is for
   `recordingThumbnail` only and expires after 15 minutes or earlier on
   eviction, camera removal, a change of owner or client close. Each discovery
