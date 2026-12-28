@@ -106,6 +106,16 @@ Stored camera snapshots from the same station had the same wrong size in
 complete 640×360 picture. Since 0.31.18-beta.7 the client applies it to
 HomeBase 2 snapshots too.
 
+On 2026-12-28, Viewer 0.8.72-beta.8 with bridge 0.8.63-beta.8 and client
+0.31.18-beta.7 served that same snapshot through Home Assistant at 640×360.
+Only the dimensions changed. Read-only switch diagnostics returned reports
+for all three T8140-R cameras. With EU owner playback enabled, eight rows
+across two days offered playback, up from five. All three previously
+preview-only clips decoded as 2304×1296 H.264 with AAC. Each signed range
+matched the corresponding MP4 bytes. The bridge confirmed source cleanup
+and Home Assistant closed all three temporary files. Each check took under
+nine seconds. No further deletion or Guard Mode change was made.
+
 2026-12-28, [ha-eufy-cam#554](https://github.com/keesmod/ha-eufy-cam/issues/554).
 On the same T8010 profile, the owner can select Away, Home, Disarmed, Schedule,
 Geofencing and up to three named custom modes. Offline tests exercised the

@@ -1,23 +1,24 @@
 # Changelog
 
-## 0.31.18 - Unreleased
+## 0.31.18 - 2026-12-28
 
-- Added [Guard Mode for HomeBase 2 owners](https://github.com/keesmod/ha-eufy-cam/issues/554), Home and Disarmed confirmed on one T8010.
-- Added [HomeBase 2 history paging](https://github.com/keesmod/ha-eufy-cam/issues/550), software-verified.
-- Added a HomeBase 2 calendar and [recording previews](https://github.com/keesmod/eufy-mega-client/issues/415) with [640×360 thumbnails](https://github.com/keesmod/ha-eufy-cam/issues/550), confirmed on one T8140-R.
-- Added read-only T8140-R switch diagnostics on HomeBase 2 ([#424](https://github.com/keesmod/eufy-mega-client/pull/424)), not yet confirmed on hardware.
-- Added opt-in HomeBase 2 playback for EU owners ([ha-eufy-cam#550](https://github.com/keesmod/ha-eufy-cam/issues/550)), confirmed on one T8140-R.
-- Allow different recording and file times and [count preview-only clips by reason](https://github.com/keesmod/eufy-mega-client/pull/427) on HomeBase 2, software-verified.
-- Added HomeBase 2 [motion and person pushes](https://github.com/keesmod/ha-eufy-cam/issues/550) for T8140-R, not yet confirmed on hardware.
-- Keep the push connection open when a [message lacks a station](https://github.com/keesmod/eufy-mega-client/pull/421), software-verified.
-- Added opt-in [single recording deletion](https://github.com/keesmod/eufy-mega-client/pull/420) on HomeBase 2, confirmed for one recording on one T8140-R.
-- Added HomeBase 2 status, 640×360 snapshots and live audio/video ([client #412](https://github.com/keesmod/eufy-mega-client/issues/412)), confirmed on one T8140-R.
-- `Device.guardModeNames` gives the names of a HomeBase's custom guard modes from the Eufy app ([ha-eufy-cam#538](https://github.com/keesmod/ha-eufy-cam/issues/538)), read on one HomeBase 3.
-- Added pan and tilt steps for the `T8410C` and 12 more models ([ha-eufy-cam#535](https://github.com/keesmod/ha-eufy-cam/issues/535)), experimental, not yet confirmed on hardware.
-- New model variants of a known camera on a HomeBase 3, such as another `T8142` suffix, now work without waiting for a release: snapshots, live view, recordings and events, marked with `Device.variant` ([#402](https://github.com/keesmod/eufy-mega-client/pull/402)), not yet confirmed on hardware.
-- Updated qs to 6.17.2, strtok3 to 10.9.0 and development tools ([#400](https://github.com/keesmod/eufy-mega-client/pull/400)), software-verified.
+- Added [HomeBase 2 status, snapshots and live audio and video](https://github.com/keesmod/eufy-mega-client/issues/412), confirmed on one T8140-R.
+- Added [recording days and thumbnails](https://github.com/keesmod/eufy-mega-client/issues/415) on HomeBase 2, confirmed on one T8140-R.
+- Added [history paging](https://github.com/keesmod/ha-eufy-cam/issues/550) beyond 20 recordings, software-verified.
+- Added opt-in [HomeBase 2 playback](https://github.com/keesmod/ha-eufy-cam/issues/550) for EU owners, confirmed on one T8140-R.
+- [More local recordings can play](https://github.com/keesmod/eufy-mega-client/pull/427), confirmed on three previously preview-only clips.
+- [Report counts by preview-only reason](https://github.com/keesmod/eufy-mega-client/pull/427), software-verified.
+- Added opt-in [single recording deletion](https://github.com/keesmod/eufy-mega-client/pull/420) on HomeBase 2, confirmed for one clip.
+- Added [Guard Mode control](https://github.com/keesmod/ha-eufy-cam/issues/554) for HomeBase 2 owners, Home and Disarmed confirmed on one T8010.
+- Added [motion and person events](https://github.com/keesmod/ha-eufy-cam/issues/550) on HomeBase 2, not yet confirmed on hardware.
+- [Keep push notifications connected](https://github.com/keesmod/eufy-mega-client/pull/421) after messages without a station, software-verified.
+- Added [read-only switch diagnostics](https://github.com/keesmod/eufy-mega-client/pull/424) on HomeBase 2, observed on three T8140-R cameras.
+- Expose [custom guard mode names](https://github.com/keesmod/ha-eufy-cam/issues/538) from the Eufy app, confirmed on one HomeBase 3.
+- Added [pan and tilt](https://github.com/keesmod/ha-eufy-cam/issues/535) for T8410C and 12 other models, not yet confirmed on hardware.
+- Recognize [variants of known HomeBase 3 cameras](https://github.com/keesmod/eufy-mega-client/pull/402), experimental.
+- Updated [dependencies and development tools](https://github.com/keesmod/eufy-mega-client/pull/401), software-verified.
 
-Upgrade: HomeBase 2 playback defaults to off. Rollback: 0.31.17, which hides these variants again.
+Upgrade to 0.31.18. HomeBase 2 playback and deletion default to off. Roll back to 0.31.17 to restore the previous camera support.
 
 ## 0.31.17 - 2026-12-21
 
