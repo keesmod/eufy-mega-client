@@ -13,6 +13,13 @@ the consuming bridge's migration checks still apply. See the
 [report your camera results](https://github.com/keesmod/ha-eufy-cam/issues/new?template=compatibility.yml).
 For an existing problem, add results to its original issue. Reports are voluntary.
 
+HomeBase 2 T8010 on firmware 3.4.2.6 with a paired T8140-R has an
+experimental [read-only preview route](API.md#recording-previews) in
+0.31.18. One camera returned a month marker, four local rows and the JPEG
+of a known clip. A day is limited to the newest 20 records across the
+station. Playback and deletion remain unavailable. Viewer needs a bridge
+and integration that consume this capability before it can show previews.
+
 Baseline acceptance for version 0.1.0, 2026-09-10. Feature tests and the agreed overnight observation
 passed on the isolated HA VM. The production HA migration and feature acceptance
 also passed, with the same fifteen entity identities and one controlling bridge.

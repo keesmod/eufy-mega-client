@@ -9,6 +9,7 @@ import {
 import {
   deviceProfile,
   isHomeBase2,
+  homeBase2Pair,
   exactDeviceProfile,
   variantProfile,
   type CameraMediaFeature,
@@ -312,11 +313,11 @@ export class DeviceTransport extends EventEmitter {
   readonly recordings = new RecordingAccess(
     {
       station: async (id, signal, onProgress, onLookup) => {
-        if (isHomeBase2(this.raw.get(id))) throw new EufyError('camera_media_unverified');
         await this.connect(id, signal, onProgress, onLookup);
         return this.station(id);
       },
       camera: (id) => this.camera(id, 'recordings'),
+      previewCameras: (id) => this.previewCameras(id),
       knownCamera: (id, station) => this.ownerOf(this.raw.get(id)) === station,
       standalone: (id) => this.standalone.has(id),
       connected: (id) => {
@@ -436,7 +437,7 @@ export class DeviceTransport extends EventEmitter {
       return (
         !after ||
         previousStandalone.has(id) !== standalone.has(id) ||
-        (before &&
+        (before !== undefined &&
           (before.device_model !== after.device_model ||
             before.device_type !== after.device_type ||
             before.parent_sn !== after.parent_sn ||
@@ -446,6 +447,7 @@ export class DeviceTransport extends EventEmitter {
             before.member?.admin_user_id !== after.member?.admin_user_id))
       );
     };
+    this.recordings.invalidatePreviews(changed);
     this.raw = raw;
     this.accountRows = accountRows;
     this.standalone = standalone;
@@ -910,6 +912,23 @@ export class DeviceTransport extends EventEmitter {
       throw new EufyError('operation_outside_hardware_scope');
     return camera;
   }
+  /** Only a preview-only owner returns a set. Discovery already excluded ambiguous channels. */
+  private previewCameras(stationId: string): ReadonlySet<string> | undefined {
+    const owner = this.raw.get(stationId);
+    if (!isHomeBase2(owner)) return undefined;
+    const ids = new Set<string>();
+    for (const [id, camera] of this.cameras) {
+      const row = this.raw.get(id);
+      if (
+        row &&
+        !this.failures.has(id) &&
+        camera.getStationSerial() === stationId &&
+        homeBase2Pair(row, owner)
+      )
+        ids.add(id);
+    }
+    return ids;
+  }
   cameraCapabilities(id: string): import('./types.js').CameraCapabilities {
     const capability = (camera: () => ProtocolDevice) => {
       let reason: string | null = null;
@@ -929,6 +948,12 @@ export class DeviceTransport extends EventEmitter {
       snapshot: media('snapshot'),
       live: media('live'),
       recordings: media('recordings'),
+      recordingPreviews: capability(() => {
+        const camera = this.camera(id);
+        if (!this.previewCameras(camera.getStationSerial())?.has(id))
+          throw new EufyError('operation_outside_hardware_scope');
+        return camera;
+      }),
       presets: capability(() => this.presetCamera(id)),
       panTilt: capability(() => this.panTiltCamera(id)),
       talkback: capability(() => this.talkbackCamera(id)),

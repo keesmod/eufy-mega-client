@@ -364,6 +364,18 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
   ) {
     return (await this.deviceTransport()).recordings.list(stationId, day, cameraIds, options);
   }
+  /**
+   * Read the newest station page for cameras with recordingPreviews. The
+   * returned IDs grant thumbnail access only. Since 0.31.18, see docs/API.md.
+   */
+  async listRecordingPreviews(
+    stationId: string,
+    day: string,
+    cameraIds?: string[],
+    options?: AbortSignal | RecordingOperationOptions,
+  ) {
+    return (await this.deviceTransport()).recordings.previews(stationId, day, cameraIds, options);
+  }
   async recordingCalendar(
     stationId: string,
     month: string,

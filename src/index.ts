@@ -43,6 +43,7 @@ export type {
   StationLookupObservation,
   StationKeySetupObservation,
   Recording,
+  RecordingPreviewPage,
   RecordingOperation,
   RecordingOperationStage,
   RecordingQueryPage,

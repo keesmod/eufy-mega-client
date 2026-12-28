@@ -132,6 +132,13 @@ and a [T8425 owner](https://github.com/keesmod/ha-eufy-cam/issues/430#issuecomme
 reported success with our T8170 payload. The added models still need hardware
 confirmation. A step never tries a second payload after an uncertain result.
 
+## HomeBase 2 history previews
+
+Version 0.31.18 takes the camera and station for a local history record
+from its own history row even when a picture with the same record number
+arrives first. The adapted session rejects duplicate or unsafe history IDs
+before they can collapse into a shorter page.
+
 ## HomeBase 3 history query
 
 The field set of the 10011 history request that `databaseQueryHistory` in

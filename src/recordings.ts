@@ -18,6 +18,7 @@ import { downloadRecording } from './download.js';
 import {
   EufyError,
   type Recording,
+  type RecordingPreviewPage,
   type RecordingObservation,
   type RecordingOperation,
   type RecordingOperationOptions,
@@ -37,6 +38,8 @@ interface Connection {
     onLookup?: (observation: StationLookupObservation) => void,
   ): Promise<Station>;
   camera(id: string): Device;
+  /** A set only for owners limited to a read-only page. */
+  previewCameras?(id: string): ReadonlySet<string> | undefined;
   knownCamera(id: string, stationId: string): boolean;
   busy(id: string): boolean;
   /** Whether the owner is an experimental standalone camera. */
@@ -48,6 +51,19 @@ interface Reference {
   stationId: string;
   row: DatabaseQueryByDate;
   expires: number;
+}
+interface PreviewReference {
+  stationId: string;
+  deviceId: string;
+  path?: string;
+  expires: number;
+}
+const PREVIEW_LIMIT = 20;
+function remember<T extends { expires: number }>(cache: Map<string, T>, additions: Map<string, T>) {
+  const now = Date.now();
+  for (const [id, ref] of cache) if (ref.expires <= now) cache.delete(id);
+  for (const [id, ref] of additions) cache.set(id, ref);
+  while (cache.size > 20000) cache.delete(cache.keys().next().value!);
 }
 const LIMITS = [100, 500, 2000, 10000];
 /**
@@ -556,10 +572,16 @@ class Observation {
   }
 }
 
-/** Recording references originate exclusively from a complete query of the owner's database. */
+/** Only a complete query creates references for playback or deletion. */
 export class RecordingAccess {
   private readonly operations = new Set<string>();
   private references = new Map<string, Reference>();
+  // Separate namespace. Never retain video paths, record IDs or ciphers for previews.
+  private readonly previewReferences = new Map<string, PreviewReference>();
+  invalidatePreviews(changed: (id: string) => boolean): void {
+    for (const [id, ref] of this.previewReferences)
+      if (changed(ref.stationId) || changed(ref.deviceId)) this.previewReferences.delete(id);
+  }
   private transfers = new Set<Promise<unknown>>();
   constructor(
     private readonly connection: Connection,
@@ -732,6 +754,7 @@ export class RecordingAccess {
     observation: Observation,
   ): Promise<{ recordings: Recording[]; complete: true; returned: number }> {
     calendarDate(day);
+    if (this.connection.previewCameras?.(stationId)) throw new EufyError('camera_media_unverified');
     if (cameraIds?.some((id) => !this.connection.knownCamera(id, stationId)))
       throw new EufyError('invalid_camera_filter');
     return this.run(stationId, settings, observation, async (station, abort) => {
@@ -767,11 +790,7 @@ export class RecordingAccess {
           ring: RING_TRIGGERS.includes(row.trigger_type),
         });
       }
-      for (const [id, ref] of this.references)
-        if (ref.expires <= Date.now()) this.references.delete(id);
-      for (const [id, ref] of references) this.references.set(id, ref);
-      while (this.references.size > 20000)
-        this.references.delete(this.references.keys().next().value!);
+      remember(this.references, references);
       return {
         recordings: recordings.sort((a, b) => b.start.localeCompare(a.start)),
         complete: true,
@@ -800,6 +819,8 @@ export class RecordingAccess {
     observation: Observation,
   ): Promise<string[]> {
     if (!/^\d{4}-\d{2}$/.test(month)) throw new EufyError('invalid_recording_date');
+    if (this.connection.previewCameras?.(stationId)?.size === 0)
+      throw new EufyError('camera_media_unverified');
     const start = calendarDate(month + '-01'),
       end = new Date(start);
     end.setMonth(end.getMonth() + 1);
@@ -831,6 +852,106 @@ export class RecordingAccess {
       ].sort();
     });
   }
+  /** Shared wire request for the standalone diagnostic and the read-only preview page. */
+  private newestPage<T>(
+    id: string,
+    day: string,
+    settings: RecordingOperationOptions,
+    observation: Observation,
+    accept: (code: unknown, records: DatabaseQueryLocal[]) => T,
+  ) {
+    const start = calendarDate(day),
+      end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    return this.run(id, settings, observation, (station, abort) =>
+      awaitEvent(
+        station,
+        'database query local',
+        () =>
+          observation.send(
+            CommandType.CMD_DATABASE_QUERY_LOCAL,
+            CommandName.StationDatabaseQueryLocal,
+            PREVIEW_LIMIT,
+            () => station.databaseQueryLocalNewest(start, end),
+          ),
+        (_s, code: unknown, records: DatabaseQueryLocal[]) => {
+          observation.answer(code, records);
+          observation.classify(
+            probeRows(records),
+            (deviceId) => this.connection.knownCamera(deviceId, id),
+            id,
+            day,
+          );
+          return accept(code, records);
+        },
+        abort,
+      ),
+    );
+  }
+  async previews(
+    stationId: string,
+    day: string,
+    cameraIds?: string[],
+    options?: AbortSignal | RecordingOperationOptions,
+  ): Promise<RecordingPreviewPage> {
+    const settings = operationOptions(options);
+    const observation = new Observation(
+      'list',
+      settings.onObservation,
+      [CommandName.StationDatabaseQueryLocal],
+      CommandType.CMD_DATABASE_QUERY_LATEST_INFO,
+    );
+    observation.bind(this.connection, stationId);
+    return this.observed(observation, async () => {
+      const admitted = this.connection.previewCameras?.(stationId);
+      if (!admitted?.size) throw new EufyError('camera_media_unverified');
+      if (cameraIds !== undefined && !Array.isArray(cameraIds))
+        throw new EufyError('invalid_camera_filter');
+      const selected = new Set(cameraIds ?? admitted);
+      for (const id of selected)
+        if (!admitted.has(id)) throw new EufyError('invalid_camera_filter');
+      return this.newestPage(stationId, day, settings, observation, (code, records) => {
+        if (code !== 0 || !Array.isArray(records))
+          throw new EufyError('history_rejected', typeof code === 'number' ? code : undefined);
+        if (records.length > PREVIEW_LIMIT) throw new EufyError('invalid_history_page');
+        const recordings: Recording[] = [];
+        const references = new Map<string, PreviewReference>();
+        const expires = Date.now() + 15 * 60000;
+        for (const record of records) {
+          const deviceId = record?.device_sn;
+          // A picture-only row or an unselected sibling cannot grant a thumbnail.
+          if (!deviceId || !selected.has(deviceId) || !record.history) continue;
+          const row = record.history;
+          if (record.station_sn !== stationId || !validPath(row.storage_path))
+            throw new EufyError('invalid_recording');
+          const start = localTime(row.start_time),
+            end = localTime(row.end_time);
+          if (row.end_time < row.start_time) throw new EufyError('invalid_recording_date');
+          if (start.slice(0, 10) !== day) continue;
+          const id = randomUUID();
+          const path = validPath(row.thumb_path) ? row.thumb_path : undefined;
+          references.set(id, { stationId, deviceId, path, expires });
+          recordings.push({
+            id,
+            stationId,
+            deviceId,
+            start,
+            end,
+            bytes:
+              Number.isSafeInteger(row.folder_size) && row.folder_size > 0 ? row.folder_size : 0,
+            thumbnail: path !== undefined,
+            ring: RING_TRIGGERS.includes(row.trigger_type),
+          });
+        }
+        remember(this.previewReferences, references);
+        return {
+          recordings: recordings.sort((a, b) => b.start.localeCompare(a.start)),
+          returned: records.length,
+          truncated: records.length === PREVIEW_LIMIT,
+        };
+      });
+    });
+  }
   /**
    * ha-eufy-cam#178: sends one read-only 10017 request for the newest page of at
    * most 20 records of today, the process's local date, to an experimental
@@ -859,33 +980,7 @@ export class RecordingAccess {
     observation.bind(this.connection, id);
     try {
       const day = localTime(new Date()).slice(0, 10);
-      const start = calendarDate(day),
-        end = new Date(start);
-      end.setDate(end.getDate() + 1);
-      const answer = await this.run(id, settings, observation, (station, abort) =>
-        awaitEvent(
-          station,
-          'database query local',
-          () =>
-            observation.send(
-              CommandType.CMD_DATABASE_QUERY_LOCAL,
-              CommandName.StationDatabaseQueryLocal,
-              20,
-              () => station.databaseQueryLocalNewest(start, end),
-            ),
-          (_s, code: unknown, records: unknown) => {
-            observation.answer(code, records);
-            observation.classify(
-              probeRows(records),
-              (deviceId) => this.connection.knownCamera(deviceId, id),
-              id,
-              day,
-            );
-            return { code };
-          },
-          abort,
-        ),
-      );
+      const answer = await this.newestPage(id, day, settings, observation, (code) => ({ code }));
       observation.finish(
         answer.code === 0
           ? undefined
@@ -1040,12 +1135,18 @@ export class RecordingAccess {
     settings: RecordingOperationOptions,
     observation: Observation,
   ): Promise<Buffer> {
-    const ref = this.reference(id),
-      path = ref.row.thumb_path;
+    const ref = this.previewReferences.get(id) ?? this.reference(id);
+    if (
+      !('row' in ref) &&
+      (ref.expires <= Date.now() ||
+        !this.connection.previewCameras?.(ref.stationId)?.has(ref.deviceId))
+    )
+      throw new EufyError('recording_expired');
+    const path = 'row' in ref ? ref.row.thumb_path : ref.path;
     observation.bind(this.connection, ref.stationId);
     if (typeof path !== 'string' || !path || path.length > 2048)
       throw new EufyError('thumbnail_unavailable');
-    this.connection.camera(ref.row.device_sn);
+    if ('row' in ref) this.connection.camera(ref.row.device_sn);
     return this.run(ref.stationId, settings, observation, (station, abort) =>
       awaitEvent(
         station,
@@ -1139,6 +1240,7 @@ export class RecordingAccess {
   }
   async close(): Promise<void> {
     this.references.clear();
+    this.previewReferences.clear();
     await Promise.allSettled(this.transfers);
   }
 }

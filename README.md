@@ -6,7 +6,10 @@ or T8030/type 18 root lists its private ID, inventory index, model, numeric
 firmware when available, transport and direct child IDs. Keep IDs private.
 Use `getCameraCapabilities(id)` for media decisions. A T8010 on firmware
 3.4.2.6 with an unambiguous T8140-R/type 14 channel can use `h2-lan` for
-read-only status, stored JPEGs and bounded live video with audio. Other T8010
+read-only status, stored JPEGs and bounded live video with audio. Check
+`recordingPreviews?.available` for the [recording calendar, newest clips
+and thumbnails](docs/API.md#recording-previews). Video playback and deletion
+are unavailable on this route. Other T8010
 configurations remain inventory-only. See [station evidence](docs/MODEL_MATRIX.md#homebase-2-inventory).
 
 An unofficial TypeScript library for Eufy security cameras on a HomeBase 3 (T8030), with a

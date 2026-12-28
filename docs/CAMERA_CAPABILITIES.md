@@ -10,12 +10,13 @@ issues no media command. Unknown cameras, invalid relationships, standalone
 transport, initialization failures, missing credentials and unverified firmware
 profiles retain the same public error code as `reason`. It returns fresh objects.
 
-On a T8140-R paired to a T8010, the public `recordings` capability stays
-unavailable with `camera_media_unverified`. A [hardware probe](MODEL_MATRIX.md#homebase-2-inventory)
-verified a day marker, local history and one thumbnail. The current public
-capability also covers playback, which needs a missing cipher provider for
-the observed clip. [Client #415](https://github.com/keesmod/eufy-mega-client/issues/415)
-tracks independent read-only access.
+Since 0.31.18, `recordingPreviews` identifies the bounded read-only route
+for an admitted T8140-R on a T8010. It covers the [calendar, newest page
+and JPEG thumbnails](API.md#recording-previews). Check this field separately
+from `recordings`, which stays unavailable with `camera_media_unverified` on
+that pair. The [observed clip](MODEL_MATRIX.md#homebase-2-inventory) required
+a cipher unavailable to the current provider. On HomeBase 3, keep using
+`recordings` and its full-day list. Older clients omit `recordingPreviews`.
 
 Since 0.30.1 an [experimental standalone](API.md#experimental-standalone-cameras)
 camera reports `recordings` as `{ available: false, status: 'unsupported',
@@ -26,7 +27,7 @@ thumbnail and download
 fail with the same code before any connection. A download of a record with a
 cipher ID fails with `recording_cipher_unavailable` first, because it would need
 a cloud cipher. Its snapshot and live are unchanged, and cameras under a
-HomeBase keep their recordings capability. List and calendar stay owner-wide
+HomeBase 3 keep their recordings capability. List and calendar stay owner-wide
 metadata calls, as described below.
 
 Since 0.30.3 the result also has an optional `presets` field for
@@ -103,8 +104,7 @@ kind camera and do not become HomeBase alarm entities.
 
 The synthetic capability tests cover all current eufyCam and battery doorbell media
 profiles, owner failure, firmware rejection, result isolation and public standalone
-rejection. Existing media tests retain command and lifecycle evidence. No physical
-hardware was tested. At 0.10.0, model-specific acceptance was in client
+rejection. Existing media tests retain command and lifecycle evidence. At 0.10.0, model-specific acceptance was in client
 #55/#58, SoloCam #56 and camera #10, with migration and legacy retirement in
 camera #20/#24.
 

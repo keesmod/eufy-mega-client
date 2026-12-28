@@ -50,6 +50,14 @@ On HAOS with Viewer 0.8.72-beta.5, bridge 0.8.63-beta.5 and client
 WebRTC video and late audio decoding with a test peer, and JPEG streaming.
 The bridge confirmed stop and reported no remaining viewers.
 
+2026-12-28, [client #415](https://github.com/keesmod/eufy-mega-client/issues/415).
+The 0.31.18 client on Node 24, using the authorized LAN path to the same
+T8010, returned the expected day from a month query. The read-only newest
+page contained four matching T8140-R rows with one exact time match. The
+public thumbnail method returned a JPEG for that match in memory. This
+test covered one camera and day. Full-page truncation, isolation and expiry
+were tested in software. Viewer does not yet consume this route.
+
 Synthetic tests for [client #408](https://github.com/keesmod/eufy-mega-client/issues/408)
 cover T8010/type 0 with empty or self parent, two such roots and T8030/type 18
 in one inventory. A display name, serial prefix or type 0 alone is insufficient.
