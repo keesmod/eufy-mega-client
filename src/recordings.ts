@@ -38,8 +38,8 @@ interface Connection {
     onLookup?: (observation: StationLookupObservation) => void,
   ): Promise<Station>;
   camera(id: string): Device;
-  /** A set only for owners limited to a read-only page. */
-  previewCameras?(id: string): ReadonlySet<string> | undefined;
+  /** Camera IDs and their inventory types for owners limited to a read-only page. */
+  previewCameras?(id: string): ReadonlyMap<string, number> | undefined;
   knownCamera(id: string, stationId: string): boolean;
   busy(id: string): boolean;
   /** Whether the owner is an experimental standalone camera. */
@@ -206,12 +206,17 @@ const operationOptions = (
   options instanceof AbortSignal ? { signal: options } : (options ?? {});
 const elapsed = (from: number, to = performance.now()) =>
   Math.min(3_600_000, Math.max(0, Math.round(to - from)));
+const databaseCode = (value: unknown) =>
+  typeof value === 'number' && Number.isSafeInteger(value) ? value : undefined;
 const bounded = (value: unknown): number | null =>
   typeof value === 'number' && Number.isInteger(value)
     ? Math.min(999_999, Math.max(-999_999, value))
     : null;
 const validPath = (value: unknown) =>
   typeof value === 'string' && value.length > 0 && value.length <= 2048;
+// Only send the observed local JPEG form back to a preview-only owner.
+const previewImage = (value: string) =>
+  validPath(value) && /^\/media\/(?:[A-Za-z0-9_-]+\/)+[A-Za-z0-9_-]+\.jpg$/.test(value);
 interface Page {
   /** The inner database command, such as 10006 or 10011. */
   command: number;
@@ -578,7 +583,13 @@ export class RecordingAccess {
   private references = new Map<string, Reference>();
   // Separate namespace. Never retain video paths, record IDs or ciphers for previews.
   private readonly previewReferences = new Map<string, PreviewReference>();
+  private readonly previewReads = new Map<
+    string,
+    { ids: ReadonlySet<string>; controller: AbortController }
+  >();
   invalidatePreviews(changed: (id: string) => boolean): void {
+    for (const [owner, { ids, controller }] of this.previewReads)
+      if (changed(owner) || [...ids].some(changed)) controller.abort();
     for (const [id, ref] of this.previewReferences)
       if (changed(ref.stationId) || changed(ref.deviceId)) this.previewReferences.delete(id);
   }
@@ -609,10 +620,14 @@ export class RecordingAccess {
     options: RecordingOperationOptions,
     observation: Observation,
     action: (station: Station, abort: AbortSignal) => Promise<T>,
+    previewIds?: ReadonlySet<string>,
   ): Promise<T> {
     if (this.operations.has(id) || this.connection.busy(id)) throw new EufyError('station_busy');
     this.operations.add(id);
+    const controller = previewIds && new AbortController();
+    if (previewIds && controller) this.previewReads.set(id, { ids: previewIds, controller });
     const abort = AbortSignal.any([
+      ...(controller ? [controller.signal] : []),
       this.lifetime,
       AbortSignal.timeout(60000),
       ...(options.signal ? [options.signal] : []),
@@ -628,6 +643,7 @@ export class RecordingAccess {
       await station?.close();
       throw error;
     } finally {
+      this.previewReads.delete(id);
       this.operations.delete(id);
     }
   }
@@ -653,7 +669,8 @@ export class RecordingAccess {
       (_s, code, rows) => {
         observation.answer(code, rows);
         classify(rows);
-        if (code !== 0 || !Array.isArray(rows)) throw new EufyError('history_rejected', code);
+        if (code !== 0 || !Array.isArray(rows))
+          throw new EufyError('history_rejected', databaseCode(code));
         return rows;
       },
       abort,
@@ -682,7 +699,8 @@ export class RecordingAccess {
       (_s, code, rows, meta: DatabaseQueryHistoryMeta | undefined) => {
         observation.answer(code, rows);
         classify(rows);
-        if (code !== 0 || !Array.isArray(rows)) throw new EufyError('history_rejected', code);
+        if (code !== 0 || !Array.isArray(rows))
+          throw new EufyError('history_rejected', databaseCode(code));
         return { rows, endId: meta?.endId };
       },
       abort,
@@ -819,38 +837,45 @@ export class RecordingAccess {
     observation: Observation,
   ): Promise<string[]> {
     if (!/^\d{4}-\d{2}$/.test(month)) throw new EufyError('invalid_recording_date');
-    if (this.connection.previewCameras?.(stationId)?.size === 0)
-      throw new EufyError('camera_media_unverified');
+    const cameras = this.connection.previewCameras?.(stationId);
+    if (cameras?.size === 0) throw new EufyError('camera_media_unverified');
     const start = calendarDate(month + '-01'),
       end = new Date(start);
     end.setMonth(end.getMonth() + 1);
-    return this.run(stationId, settings, observation, async (station, abort) => {
-      const rows = await awaitEvent<DatabaseCountByDate[]>(
-        station,
-        'database count by date',
-        () =>
-          observation.send(
-            CommandType.CMD_DATABASE_COUNT_BY_DATE,
-            CommandName.StationDatabaseCountByDate,
-            0,
-            () => station.databaseCountByDate(start, end),
+    return this.run(
+      stationId,
+      settings,
+      observation,
+      async (station, abort) => {
+        const rows = await awaitEvent<DatabaseCountByDate[]>(
+          station,
+          'database count by date',
+          () =>
+            observation.send(
+              CommandType.CMD_DATABASE_COUNT_BY_DATE,
+              CommandName.StationDatabaseCountByDate,
+              0,
+              () => station.databaseCountByDate(start, end),
+            ),
+          (_s, code, rows) => {
+            observation.answer(code, rows);
+            if (code !== 0 || !Array.isArray(rows))
+              throw new EufyError('calendar_rejected', databaseCode(code));
+            return rows;
+          },
+          abort,
+        );
+        return [
+          ...new Set(
+            rows
+              .filter((r) => r.count > 0)
+              .map((r) => localTime(r.day).slice(0, 10))
+              .filter((day) => day.startsWith(month + '-')),
           ),
-        (_s, code, rows) => {
-          observation.answer(code, rows);
-          if (code !== 0 || !Array.isArray(rows)) throw new EufyError('calendar_rejected', code);
-          return rows;
-        },
-        abort,
-      );
-      return [
-        ...new Set(
-          rows
-            .filter((r) => r.count > 0)
-            .map((r) => localTime(r.day).slice(0, 10))
-            .filter((day) => day.startsWith(month + '-')),
-        ),
-      ].sort();
-    });
+        ].sort();
+      },
+      cameras && new Set(cameras.keys()),
+    );
   }
   /** Shared wire request for the standalone diagnostic and the read-only preview page. */
   private newestPage<T>(
@@ -859,33 +884,39 @@ export class RecordingAccess {
     settings: RecordingOperationOptions,
     observation: Observation,
     accept: (code: unknown, records: DatabaseQueryLocal[]) => T,
+    previewIds?: ReadonlySet<string>,
   ) {
     const start = calendarDate(day),
       end = new Date(start);
     end.setDate(end.getDate() + 1);
-    return this.run(id, settings, observation, (station, abort) =>
-      awaitEvent(
-        station,
-        'database query local',
-        () =>
-          observation.send(
-            CommandType.CMD_DATABASE_QUERY_LOCAL,
-            CommandName.StationDatabaseQueryLocal,
-            PREVIEW_LIMIT,
-            () => station.databaseQueryLocalNewest(start, end),
-          ),
-        (_s, code: unknown, records: DatabaseQueryLocal[]) => {
-          observation.answer(code, records);
-          observation.classify(
-            probeRows(records),
-            (deviceId) => this.connection.knownCamera(deviceId, id),
-            id,
-            day,
-          );
-          return accept(code, records);
-        },
-        abort,
-      ),
+    return this.run(
+      id,
+      settings,
+      observation,
+      (station, abort) =>
+        awaitEvent(
+          station,
+          'database query local',
+          () =>
+            observation.send(
+              CommandType.CMD_DATABASE_QUERY_LOCAL,
+              CommandName.StationDatabaseQueryLocal,
+              PREVIEW_LIMIT,
+              () => station.databaseQueryLocalNewest(start, end),
+            ),
+          (_s, code: unknown, records: DatabaseQueryLocal[]) => {
+            observation.answer(code, records);
+            observation.classify(
+              probeRows(records),
+              (deviceId) => this.connection.knownCamera(deviceId, id),
+              id,
+              day,
+            );
+            return accept(code, records);
+          },
+          abort,
+        ),
+      previewIds,
     );
   }
   async previews(
@@ -907,49 +938,60 @@ export class RecordingAccess {
       if (!admitted?.size) throw new EufyError('camera_media_unverified');
       if (cameraIds !== undefined && !Array.isArray(cameraIds))
         throw new EufyError('invalid_camera_filter');
-      const selected = new Set(cameraIds ?? admitted);
+      const selected = new Set(cameraIds ?? admitted.keys());
       for (const id of selected)
         if (!admitted.has(id)) throw new EufyError('invalid_camera_filter');
-      return this.newestPage(stationId, day, settings, observation, (code, records) => {
-        if (code !== 0 || !Array.isArray(records))
-          throw new EufyError('history_rejected', typeof code === 'number' ? code : undefined);
-        if (records.length > PREVIEW_LIMIT) throw new EufyError('invalid_history_page');
-        const recordings: Recording[] = [];
-        const references = new Map<string, PreviewReference>();
-        const expires = Date.now() + 15 * 60000;
-        for (const record of records) {
-          const deviceId = record?.device_sn;
-          // A picture-only row or an unselected sibling cannot grant a thumbnail.
-          if (!deviceId || !selected.has(deviceId) || !record.history) continue;
-          const row = record.history;
-          if (record.station_sn !== stationId || !validPath(row.storage_path))
-            throw new EufyError('invalid_recording');
-          const start = localTime(row.start_time),
-            end = localTime(row.end_time);
-          if (row.end_time < row.start_time) throw new EufyError('invalid_recording_date');
-          if (start.slice(0, 10) !== day) continue;
-          const id = randomUUID();
-          const path = validPath(row.thumb_path) ? row.thumb_path : undefined;
-          references.set(id, { stationId, deviceId, path, expires });
-          recordings.push({
-            id,
-            stationId,
-            deviceId,
-            start,
-            end,
-            bytes:
-              Number.isSafeInteger(row.folder_size) && row.folder_size > 0 ? row.folder_size : 0,
-            thumbnail: path !== undefined,
-            ring: RING_TRIGGERS.includes(row.trigger_type),
-          });
-        }
-        remember(this.previewReferences, references);
-        return {
-          recordings: recordings.sort((a, b) => b.start.localeCompare(a.start)),
-          returned: records.length,
-          truncated: records.length === PREVIEW_LIMIT,
-        };
-      });
+      return this.newestPage(
+        stationId,
+        day,
+        settings,
+        observation,
+        (code, records) => {
+          if (code !== 0 || !Array.isArray(records))
+            throw new EufyError('history_rejected', databaseCode(code));
+          if (records.length > PREVIEW_LIMIT) throw new EufyError('invalid_history_page');
+          const recordings: Recording[] = [];
+          const references = new Map<string, PreviewReference>();
+          const expires = Date.now() + 15 * 60000;
+          for (const record of records) {
+            const deviceId = record?.device_sn;
+            // A picture-only row or an unselected sibling cannot grant a thumbnail.
+            if (!deviceId || !selected.has(deviceId) || !record.history) continue;
+            const row = record.history;
+            if (
+              record.station_sn !== stationId ||
+              row.device_type !== admitted.get(deviceId) ||
+              !validPath(row.storage_path)
+            )
+              throw new EufyError('invalid_recording');
+            const start = localTime(row.start_time),
+              end = localTime(row.end_time);
+            if (row.end_time < row.start_time) throw new EufyError('invalid_recording_date');
+            if (start.slice(0, 10) !== day) continue;
+            const id = randomUUID();
+            const path = previewImage(row.thumb_path) ? row.thumb_path : undefined;
+            references.set(id, { stationId, deviceId, path, expires });
+            recordings.push({
+              id,
+              stationId,
+              deviceId,
+              start,
+              end,
+              bytes:
+                Number.isSafeInteger(row.folder_size) && row.folder_size > 0 ? row.folder_size : 0,
+              thumbnail: path !== undefined,
+              ring: RING_TRIGGERS.includes(row.trigger_type),
+            });
+          }
+          remember(this.previewReferences, references);
+          return {
+            recordings: recordings.sort((a, b) => b.start.localeCompare(a.start)),
+            returned: records.length,
+            truncated: records.length === PREVIEW_LIMIT,
+          };
+        },
+        selected,
+      );
     });
   }
   /**
@@ -985,10 +1027,7 @@ export class RecordingAccess {
         answer.code === 0
           ? undefined
           : {
-              error: new EufyError(
-                'history_rejected',
-                typeof answer.code === 'number' ? answer.code : undefined,
-              ),
+              error: new EufyError('history_rejected', databaseCode(answer.code)),
             },
       );
     } catch (error) {
@@ -1099,10 +1138,7 @@ export class RecordingAccess {
             (_s, code: unknown, failed: unknown) => {
               observation.answer(code, failed);
               if (code !== 0 || !Array.isArray(failed) || failed.length > 0)
-                throw new EufyError(
-                  'recording_delete_failed',
-                  typeof code === 'number' && Number.isInteger(code) ? code : undefined,
-                );
+                throw new EufyError('recording_delete_failed', databaseCode(code));
               return true;
             },
             abort,
@@ -1147,27 +1183,32 @@ export class RecordingAccess {
     if (typeof path !== 'string' || !path || path.length > 2048)
       throw new EufyError('thumbnail_unavailable');
     if ('row' in ref) this.connection.camera(ref.row.device_sn);
-    return this.run(ref.stationId, settings, observation, (station, abort) =>
-      awaitEvent(
-        station,
-        'image download',
-        () => station.downloadImage(path),
-        (_s, file, data) => {
-          if (file !== path) return undefined;
-          observation.stage = 'validate';
-          if (
-            !Buffer.isBuffer(data) ||
-            data.length < 3 ||
-            data.length > 5_000_000 ||
-            data[0] !== 255 ||
-            data[1] !== 216 ||
-            data[2] !== 255
-          )
-            throw new EufyError('invalid_thumbnail');
-          return data;
-        },
-        abort,
-      ),
+    return this.run(
+      ref.stationId,
+      settings,
+      observation,
+      (station, abort) =>
+        awaitEvent(
+          station,
+          'image download',
+          () => station.downloadImage(path),
+          (_s, file, data) => {
+            if (file !== path) return undefined;
+            observation.stage = 'validate';
+            if (
+              !Buffer.isBuffer(data) ||
+              data.length < 3 ||
+              data.length > 5_000_000 ||
+              data[0] !== 255 ||
+              data[1] !== 216 ||
+              data[2] !== 255
+            )
+              throw new EufyError('invalid_thumbnail');
+            return data;
+          },
+          abort,
+        ),
+      'row' in ref ? undefined : new Set([ref.deviceId]),
     );
   }
   async download(id: string, options?: AbortSignal | RecordingDownloadOptions) {

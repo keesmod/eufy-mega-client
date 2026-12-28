@@ -164,6 +164,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
       experimentalStandalone: this.experimentalStandalone,
     });
     if (this.closed) throw new EufyError('client_closed');
+    this.transport?.reconcileRecordingPreviews(inventory);
     this.inventory = inventory;
     this.devices = inventory.raw;
     return structuredClone(inventory.result);

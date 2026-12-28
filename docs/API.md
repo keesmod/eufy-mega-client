@@ -539,9 +539,13 @@ if (caps.recordingPreviews?.available) {
   completeness guarantee. Only clips that start on the requested day qualify.
 - Each result has the fields of a `Recording`. Its opaque ID is for
   `recordingThumbnail` only and expires after 15 minutes or earlier on
-  eviction, camera removal, a change of owner or client close.
+  eviction, camera removal, a change of owner or client close. Each discovery
+  revokes affected previews and cancels pending reads, even if the device
+  reappears before the next request. A selected history row must match the
+  admitted camera type and station.
   `downloadRecording` and `deleteRecordings` reject preview IDs with
-  `recording_expired` before contacting the station. A missing thumbnail
+  `recording_expired` before contacting the station. Only local JPEG paths under
+  `/media/` with plain directory and file names qualify. A missing or invalid thumbnail
   returns `thumbnail_unavailable`.
 - Use the same abort signal or observation options as for a list. A preview
   request owns the station until it ends, including cancellation. Its
@@ -2397,8 +2401,10 @@ addition to the vendored Station, see [NOTICE.md](../NOTICE.md). The vendored
 `res_unzip: 1`, `start_time` as the day at midnight and no `trigger_type`, the
 shape a standalone E30 answered with an empty page in
 [bropat/eufy-security-client#963](https://github.com/bropat/eufy-security-client/issues/963).
-The answer is read by the vendored 10017 parser, unchanged. It merges the
-history and crop picture rows of each record. Each source of the request and its
+The shared 10017 parser merges history and crop picture rows by record ID.
+Since 0.31.18 the history row supplies its own camera and station even if a
+picture arrived first. An unsafe or duplicate history ID is a parse error
+and cannot produce a page. Each source of the request and its
 kind of claim is listed in the model matrix. Nothing is copied from the
 unlicensed public report.
 

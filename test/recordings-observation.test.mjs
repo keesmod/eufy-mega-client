@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
 import { PassThrough } from 'node:stream';
 import { EufyMegaClient } from '../dist/index.js';
+import { cloudFixture } from './fixtures/mega-cloud.mjs';
 import { activeHomeBase2Inventory } from './fixtures/homebase2.mjs';
 import { discover } from '../dist/discovery.js';
 import { DeviceTransport } from '../dist/device-transport.js';
@@ -177,11 +178,13 @@ const countByDate = (data, mIntRet = 0) => ({
  * message through the session's parser, `ack` the session's result for a sent
  * command through its DATA result handling.
  */
-async function rig(kind, { connected = true } = {}) {
+async function rig(kind, { connected = true, client } = {}) {
   const { rows, owner, camera } = owners[kind];
-  const transport = new DeviceTransport();
-  const inventory = discover(rows, { experimentalStandalone: true });
-  await transport.load(inventory.raw, inventory);
+  const transport = client ? await client.deviceTransport() : new DeviceTransport();
+  if (!client) {
+    const inventory = discover(rows, { experimentalStandalone: true });
+    await transport.load(inventory.raw, inventory);
+  }
   const station = transport.stations.get(owner);
   assert.ok(station instanceof Station);
   const session = station.p2pSession;
@@ -263,7 +266,7 @@ async function rig(kind, { connected = true } = {}) {
     },
     async done() {
       session.connected = false;
-      await transport.close();
+      await (client ?? transport).close();
     },
   };
 }
@@ -4119,7 +4122,16 @@ test('HomeBase 2 marks a full newest page truncated before camera filtering', as
   const access = r.transport.recordings;
   r.respond(() =>
     r.reply(
-      previewReply(Array.from({ length: 20 }, (_, i) => previewRow(r, i, { thumb_path: '' }))),
+      previewReply(
+        Array.from({ length: 20 }, (_, i) =>
+          previewRow(r, i, {
+            thumb_path:
+              ['/media/dir/../other.jpg', '/media/dir/clip.dat', 'https://example.invalid/a.jpg'][
+                i
+              ] ?? '',
+          }),
+        ),
+      ),
     ),
   );
   assert.deepEqual(await access.previews(owner, DAY, ['CAM_1']), {
@@ -4174,6 +4186,7 @@ test('HomeBase 2 rejects malformed pages atomically and invalidates previews on 
       (r) => previewReply([previewRow(r, 1), previewRow(r, 2, { station_sn: homeBase.device_sn })]),
     ],
     ['invalid_recording', (r) => previewReply([previewRow(r, 1, { storage_path: '' })])],
+    ['invalid_recording', (r) => previewReply([previewRow(r, 1, { device_type: 31 })])],
     [
       'invalid_recording_date',
       (r) => previewReply([previewRow(r, 1, { end_time: DAY + ' 00:00:00' })]),
@@ -4235,4 +4248,69 @@ test('ambiguous history IDs cannot collapse a local page into one apparently val
   assert.equal(r.unhandled[0]?.reason, 'parse_error');
   assert.equal(r.transport.recordings.previewReferences.size, 0);
   r.released();
+});
+
+test('public discovery revokes removed cameras even when the next transport load sees them again', async (t) => {
+  const rows = activeHomeBase2Inventory();
+  const client = new EufyMegaClient(cloudFixture({ inventory: rows }).options);
+  await client.connect();
+  await client.discoverDevices();
+  const r = await rig('previews', { client });
+  t.after(() => r.done());
+  r.respond(() => r.reply(previewReply([previewRow(r, 1)])));
+  const page = await client.listRecordingPreviews(r.owner, DAY, [r.camera]);
+  const id = page.recordings[0].id;
+  let reads = 0;
+  r.station.downloadImage = (path) => {
+    reads++;
+    r.station.emit('image download', r.station, path, Buffer.from([255, 216, 255]));
+  };
+  await client.discoverDevices();
+  await client.recordingThumbnail(id);
+  const camera = rows.shift();
+  assert.equal(camera.device_sn, r.camera);
+  await client.discoverDevices();
+  rows.unshift(camera);
+  await client.discoverDevices();
+  await assert.rejects(client.recordingThumbnail(id), { code: 'recording_expired' });
+  assert.equal(reads, 1);
+
+  r.respond(() => {});
+  const pending = settled(client.listRecordingPreviews(r.owner, DAY, [r.camera]));
+  await turns();
+  assert.equal(r.sent.length, 2);
+  rows.shift();
+  await client.discoverDevices();
+  r.reply(previewReply([previewRow(r, 2)]));
+  assert.equal((await pending).code, 'cancelled');
+  assert.equal(r.transport.recordings.previewReferences.size, 0);
+  r.released();
+});
+
+test('preview history and calendar rejections carry only safe integer remote codes', async () => {
+  for (const [result, expected] of [
+    ['SYNTHETIC', undefined],
+    [1.5, undefined],
+    [Number.MAX_SAFE_INTEGER + 1, undefined],
+    [-4, -4],
+  ]) {
+    for (const calendar of [true, false]) {
+      const r = await rig('previews');
+      try {
+        r.respond(() => r.reply(calendar ? countByDate([], result) : previewReply([], result)));
+        const access = r.transport.recordings;
+        const code = calendar ? 'calendar_rejected' : 'history_rejected';
+        await assert.rejects(
+          calendar ? access.calendar(r.owner, '2026-10') : access.previews(r.owner, DAY),
+          {
+            code,
+            remoteCode: expected,
+            message: expected === undefined ? code : code + ' (' + expected + ')',
+          },
+        );
+      } finally {
+        await r.done();
+      }
+    }
+  }
 });
