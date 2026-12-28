@@ -105,6 +105,32 @@ function localBlock(
   if (!clear(row.has_lock)) return 'locked';
   return undefined;
 }
+// A download addresses a file, not a row. Check every reference before filtering
+// the list by camera, including references from unselected devices.
+function playbackBlock(
+  file: DatabaseQueryLocal[],
+  route: PlaybackRoute,
+  allowDifferentTime: boolean,
+): keyof RecordingPreviewOnly | undefined {
+  const first = file[0]!;
+  for (const record of file) {
+    const { station_sn, device_sn, history } = record;
+    if (
+      station_sn !== first.station_sn ||
+      device_sn !== first.device_sn ||
+      history.device_type !== first.history.device_type
+    )
+      return 'path';
+    const reason = localBlock(history, route);
+    if (reason) return reason;
+    if (history.cipher_id !== 0x08000000 + route.cipherId) return 'key';
+    // Unread pages may hide a conflicting reference. Keep the original file
+    // time check until the station returns the end of the list.
+    if (!allowDifferentTime && !history.storage_path.endsWith('/' + stamp(record) + '.dat'))
+      return 'path';
+  }
+  return undefined;
+}
 /** A delete also requires that the station reports no cloud copy. */
 const deletable = (
   row: DatabaseQueryLocal['history'],
@@ -1183,22 +1209,21 @@ export class RecordingAccess {
           const deletions = new Map<string, DeletionReference>();
           // Check all cameras before filtering. Picture-only and adjacent-day
           // rows cannot participate in a reliable before/after comparison.
-          const paths = new Set<string>(),
-            ambiguous = new Set<string>();
-          const eligible =
-            coverage.paging.end === 'end_reached' &&
-            records.every((r) => {
-              if (
-                !r.history ||
-                !Number.isFinite(r.history.start_time?.valueOf()) ||
-                localTime(r.history.start_time).slice(0, 10) !== day
-              )
-                return false;
-              const path = r.history.storage_path;
-              if (paths.has(path)) ambiguous.add(path);
-              paths.add(path);
-              return true;
-            });
+          const files = new Map<string, DatabaseQueryLocal[]>();
+          let eligible = coverage.paging.end === 'end_reached';
+          for (const record of records) {
+            const row = record.history;
+            if (
+              !row ||
+              !Number.isFinite(row.start_time?.valueOf()) ||
+              localTime(row.start_time).slice(0, 10) !== day
+            )
+              eligible = false;
+            if (!row) continue;
+            const file = files.get(row.storage_path);
+            if (file) file.push(record);
+            else files.set(row.storage_path, [record]);
+          }
           const expires = Date.now() + 15 * 60000;
           for (const [index, record] of records.entries()) {
             const deviceId = record?.device_sn;
@@ -1220,10 +1245,8 @@ export class RecordingAccess {
             references.set(id, { stationId, deviceId, path, expires });
             const route = this.connection.playback?.(stationId, deviceId);
             let playbackId: string | undefined;
-            const block =
-              route &&
-              (localBlock(row, route) ??
-                (row.cipher_id === 0x08000000 + route.cipherId ? undefined : 'key'));
+            const file = files.get(row.storage_path)!;
+            const block = route && playbackBlock(file, route, eligible);
             if (route) observation.previewOnly(block);
             if (route && !block) {
               playbackId = randomUUID();
@@ -1242,7 +1265,7 @@ export class RecordingAccess {
             let deletionId: string | undefined;
             if (
               eligible &&
-              !ambiguous.has(row.storage_path) &&
+              file.length === 1 &&
               deletion &&
               Number.isSafeInteger(record.record_id) &&
               record.record_id > 0 &&

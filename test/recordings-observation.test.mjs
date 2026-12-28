@@ -4835,7 +4835,10 @@ test('HomeBase 2 playback requires its own reference, current session, owner, ch
   });
   assert.equal(rows.length, other.length + 1);
   // The station names the file, so another file time or a cloud copy does not block playback.
-  assert.equal(rows.filter((x) => x.playbackId).length, 3);
+  assert.deepEqual(
+    rows.filter((x) => x.playbackId).map((x) => x.start.slice(-2)),
+    ['11', '08', '01'],
+  );
   assert.deepEqual(reports[0].previewOnly, { path: 3, account: 1, storage: 1, locked: 1, key: 4 });
   const selected = rows.at(-1);
   assert.ok(selected.playbackId && selected.id !== selected.playbackId);
@@ -4860,7 +4863,9 @@ for (const scenario of [
 ])
   test('HomeBase 2 selected transfer checks ' + scenario, async (t) => {
     const r = await playbackRig(t);
-    const [selected] = await r.list();
+    // Send the station's path unchanged, even if its file time and row time differ.
+    const source = r.row(1, { storage_path: r.row(2).storage_path, storage_cloud: 1 });
+    const [selected] = await r.list(source);
     const frame = plainFrame();
     const data = r.sample.video(frame);
     const corrupt = scenario !== 'success';
@@ -4880,7 +4885,7 @@ for (const scenario of [
     r.session.sendCommandWithString = (command) => {
       assert.equal(command.commandType, 1024);
       assert.equal(command.channel, 0);
-      assert.equal(command.strValue, r.row(1).storage_path);
+      assert.equal(command.strValue, source.storage_path);
       assert.equal(command.strValueSub, 'fixture-user');
       sent++;
       setImmediate(() => {
@@ -5035,6 +5040,43 @@ test('native recording diagnostics count rejected and late video but never expos
   assert.equal(late.signCode, null);
 });
 
+test('HomeBase 2 rows that share a file with a refused or unread row stay preview-only', async (t) => {
+  const r = await playbackRig(t);
+  const path = '/media/mmcblk0p1/Camera00/20261015100002.dat';
+  const playable = (rows) => rows.filter((x) => x.playbackId).map((x) => x.start.slice(-2));
+  for (const patch of [
+    { has_lock: 1 },
+    { account: 'other' },
+    { storage_type: 2 },
+    { cipher_id: 0x08000014 },
+    { device_sn: 'another-camera' },
+  ])
+    assert.deepEqual(playable(await r.list(r.row(1, { storage_path: path }), r.row(2, patch))), []);
+  assert.deepEqual(playable(await r.list(r.row(1, { storage_path: path }), r.row(2))), [
+    '02',
+    '01',
+  ]);
+  // An interrupted list can hide another row of the same file.
+  const rows = Array.from({ length: 20 }, (_, i) =>
+    r.row(40 - i, i === 5 ? { storage_path: path } : {}),
+  );
+  let reads = 0;
+  r.respond(() => {
+    // The second page does not overlap the first.
+    r.reply(previewReply(++reads === 1 ? rows : [r.row(3)]));
+  });
+  const reports = [];
+  const page = await r.client.listRecordingPreviews(r.owner, DAY, [r.camera], {
+    onObservation: (observation) => reports.push(observation),
+  });
+  assert.equal(reads, 2);
+  assert.equal(page.paging.end, 'changed');
+  assert.equal(page.recordings.length, 20);
+  assert.ok(!playable(page.recordings).includes('35'));
+  assert.equal(playable(page.recordings).length, 19);
+  assert.deepEqual(reports[0].previewOnly, { path: 1, account: 0, storage: 0, locked: 0, key: 0 });
+});
+
 test('T8010 deletion requires its own live owner grant even with playback enabled', async (t) => {
   const off = await playbackRig(t);
   assert.equal((await off.list())[0].deletionId, undefined);
@@ -5064,6 +5106,9 @@ test('T8010 deletion requires its own live owner grant even with playback enable
 });
 for (const [scenario, expected] of Object.entries({
   success: 'confirmed',
+  differentFileTime: 'confirmed',
+  cloudCopy: 'rejected',
+  changedPath: 'rejected',
   duplicate: 'rejected',
   changedId: 'rejected',
   locked: 'rejected',
@@ -5085,9 +5130,12 @@ for (const [scenario, expected] of Object.entries({
 }))
   test('T8010 selected deletion ' + scenario, async (t) => {
     const r = await playbackRig(t, true);
-    const [selected] = await r.list();
-    const target = r.row(1),
+    const target = r.row(
+        1,
+        scenario === 'differentFileTime' ? { storage_path: r.row(9).storage_path } : {},
+      ),
       sibling = r.row(2);
+    const [selected] = await r.list(target);
     let deletes = 0;
     r.respond(({ json, customData }) => {
       const { transaction, cmd, payload } = json.payload;
@@ -5129,6 +5177,8 @@ for (const [scenario, expected] of Object.entries({
       if (scenario === 'pathAlias') sibling.storage_path = target.storage_path;
       if (scenario === 'firmware') r.transport.raw.get(r.camera).main_sw_version = '3.0.8.7';
       const patch = {
+        cloudCopy: { storage_cloud: 1 },
+        changedPath: { storage_path: r.row(9).storage_path },
         changedId: { record_id: 3 },
         locked: { has_lock: 1 },
         changed: { end_time: DAY + ' 10:03:00' },

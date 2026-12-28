@@ -853,10 +853,14 @@ export interface RecordingQueryPage {
 }
 /**
  * The selected preview rows without a `playbackId`, each counted once by the
- * first check it fails. All zero when every row is playable.
+ * first check it, or another row of the same file, fails. All zero when every
+ * row is playable.
  */
 export interface RecordingPreviewOnly {
-  /** The file is not a plain recording file in this camera's directory. */
+  /**
+   * An invalid path, conflicting cameras, or a file time mismatch when
+   * paging stopped early or history is missing or from another day.
+   */
   path: number;
   /** The row names another account than the station owner. */
   account: number;
