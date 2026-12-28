@@ -1,3 +1,7 @@
+import { EventEmitter } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+import { PushNotificationService } from '../dist/vendor/push/service.js';
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EufyMegaClient } from '../dist/index.js';
@@ -148,10 +152,10 @@ test('a shared HomeBase 2 stays read-only and isolated from an H3, with preview-
       const caps = await client.getCameraCapabilities(child.device_sn);
       assert.deepEqual(
         Object.keys(caps).filter((k) => caps[k].available),
-        ['snapshot', 'live', 'recordingPreviews'],
+        ['snapshot', 'live', 'homeBase2Detections', 'recordingPreviews'],
       );
     }
-    for (const event of ['notification', 'motion', 'person'])
+    for (const event of ['motion', 'person'])
       assert.equal(client.transport.supportsEvent('CAM_0', event), false);
     assert.deepEqual((await client.getStationState('T8010_TEST')).availableModes, []);
     await assert.rejects(client.setGuardMode('T8010_TEST', 1), { code: 'invalid_guard_mode' });
@@ -190,5 +194,273 @@ test('empty sibling channel metadata does not shadow a real channel zero', () =>
     const sibling = { ...rows[0], device_sn: 'OTHER', device_model: 'T9999', device_channel };
     const inv = discover([...rows, sibling]);
     assert.equal(inv.raw.has('CAM_0'), device_channel === '' || device_channel === ' ');
+  }
+});
+
+test('H2 security pushes use the SDK decoder, respect ownership and settle once alongside H3', async (t) => {
+  const rows = [
+    ...activeInventory(),
+    {
+      ...hb3,
+      main_sw_version: '3.8.7.4',
+      p2p_did: 'synthetic',
+      member: { admin_user_id: 'synthetic' },
+    },
+    { ...row('CAM_B', 'T8161', 23, hb3.device_sn), device_channel: 1 },
+  ];
+  rows[1].main_sw_version = '3.0.8.7';
+  const client = new EufyMegaClient(cloudFixture({ inventory: rows }).options);
+  const service = Object.assign(new EventEmitter(), {
+    open: async () => {
+      setImmediate(() => service.emit('connect', 'synthetic'));
+      return {};
+    },
+    close() {},
+    getPersistentIds: () => [],
+    setCredentials() {},
+    setPersistentIds() {},
+  });
+  t.mock.method(PushNotificationService, 'initialize', async () => service);
+  const events = [],
+    rejected = [];
+  client.on('event', (e) => events.push(e));
+  client.on('push-unrouted', (e) => rejected.push(e));
+  const push = (session_id, extra = {}) =>
+    PushNotificationService.prototype._normalizePushMessage.call(service, {
+      payload: {
+        type: '14',
+        station_sn: 'T8010_TEST',
+        device_sn: 'CAM_0',
+        event_time: String(Date.now()),
+        push_time: String(Date.now()),
+        payload: { a: 1, session_id, channel: 0, ...extra },
+      },
+    });
+  try {
+    await client.connect();
+    await client.discoverDevices();
+    await client.startEvents();
+    assert.equal(
+      (await client.getCameraCapabilities('CAM_2')).homeBase2Detections.available,
+      false,
+    );
+    const station = client.transport.stations.get('T8010_TEST');
+    const sdk = t.mock.method(station, 'processPushNotification', () => {});
+    const h3sdk = t.mock.method(
+      client.transport.stations.get(hb3.device_sn),
+      'processPushNotification',
+      () => {},
+    );
+    const time = String(Date.now());
+    const decode = (fields, envelope = {}) =>
+      PushNotificationService.prototype._normalizePushMessage.call(service, {
+        payload: {
+          type: '14',
+          station_sn: 'T8010_TEST',
+          device_sn: 'CAM_0',
+          event_time: time,
+          push_time: time,
+          payload: { a: 1, session_id: 'PRIVATE', ...fields },
+          ...envelope,
+        },
+      });
+    for (const [message, reason] of [
+      [decode({ session_id: undefined }, { event_time: undefined }), 'invalid_time'],
+      [decode({}, { event_time: time + 'bad' }), 'invalid_time'],
+      [decode({ session_id: undefined }), 'missing_identity'],
+      [decode({ session_id: undefined, i: '23' }), 'missing_identity'],
+      [decode({ session_id: '  ' }), 'missing_identity'],
+      [decode({ event_type: 3102 }), 'conflicting_event'],
+      [decode({ f: 'PRIVATE' }), 'person_without_fetch_id'],
+      [decode({ nick_name: 'PRIVATE' }), 'person_without_fetch_id'],
+      [decode({}, { type: '14abc' }), 'invalid_type'],
+      [decode({ i: '' }), 'empty_fetch_id'],
+      [decode({ i: null }), 'empty_fetch_id'],
+      [decode({ i: 0 }), 'invalid_fetch_id'],
+      [decode({ i: -2 }), 'invalid_fetch_id'],
+      [decode({ i: 1.5 }), 'invalid_fetch_id'],
+      [decode({ i: Number.MAX_SAFE_INTEGER + 1 }), 'invalid_fetch_id'],
+      [decode({ i: '12abc' }), 'invalid_fetch_id'],
+      [decode({ i: '0' }), 'invalid_fetch_id'],
+      [decode({ i: '-1' }), 'invalid_fetch_id'],
+      [decode({}, { device_sn: '' }), 'missing_camera'],
+      [decode({ a: 999 }, { device_sn: undefined }), 'missing_camera'],
+      [decode({}, { device_sn: undefined, type: '0' }), 'missing_camera'],
+    ]) {
+      service.emit('message', message);
+      assert.equal(rejected.pop()?.rejection, reason);
+    }
+    assert.equal(sdk.mock.callCount(), 0);
+    service.emit('message', decode({ a: 9 }, { device_sn: undefined, type: '0' }));
+    assert.equal(rejected.length, 0);
+    assert.equal(client.transport.refreshTimers.size, 0);
+    const older = decode({ i: '12abc' }, { station_sn: 'T8001_OTHER' });
+    assert.equal(older.fetch_id, 12);
+    assert.equal(older.h2Invalid, undefined);
+    const motion = decode({ session_id: undefined, unique_id: 'motion' });
+    service.emit('message', motion);
+    service.emit('message', motion);
+    const person = decode({ session_id: 'person', i: '12', event_type: 0 });
+    service.emit('message', person);
+    for (const a of [null, 0]) {
+      service.emit(
+        'message',
+        decode({ a, event_type: 1, i: 12, unique_id: '  ', session_id: 'person' }),
+      );
+    }
+    assert.equal(decode({ event_type: null }).h2Invalid, undefined);
+    service.emit('message', { ...person, fetch_id: undefined });
+    service.emit('message', {
+      ...motion,
+      device_sn: 'CAM_B',
+      station_sn: hb3.device_sn,
+      type: 23,
+      event_type: 3101,
+    });
+    for (const patch of [
+      { event_type: 999 },
+      { event_type: 3102 },
+      { type: 18 },
+      { channel: 2 },
+      { fetch_id: NaN },
+      { station_sn: hb3.device_sn },
+      { device_sn: 'CAM_2', channel: 2 },
+    ])
+      service.emit('message', {
+        ...motion,
+        ...patch,
+        person_name: 'PRIVATE',
+        custom_PRIVATE: 'PRIVATE',
+        pic_url: 'PRIVATE',
+      });
+    assert.equal(h3sdk.mock.callCount(), 1);
+    assert.deepEqual([...client.transport.refreshTimers.keys()], ['T8010_TEST', hb3.device_sn]);
+    station.emit('push notification', station, motion);
+    await delay(570);
+    assert.deepEqual(
+      events.map((e) => [e.deviceId, e.type, e.vendorEventType]),
+      [
+        ['CAM_0', 'motion', 1],
+        ['CAM_0', 'person', 1],
+        ['CAM_B', 'motion', 3101],
+      ],
+    );
+    assert.equal(sdk.mock.callCount(), 1, 'only the station mode push reaches the SDK');
+    assert.equal(rejected.length, 8);
+    assert.equal(rejected[0].eventCode, 999);
+    assert.ok(rejected[0].fields.includes('event_type'));
+    assert.doesNotMatch(JSON.stringify(rejected), /PRIVATE|CAM_0|T8010_TEST/);
+    service.emit('close');
+    service.emit('connect', 'synthetic');
+    await delay(10);
+    service.emit('message', motion);
+    // A different timestamp bypasses the exact hash. The companion window must
+    // use the same session fallback as admission, including after reconnect.
+    service.emit(
+      'message',
+      decode(
+        { a: 0, event_type: 1, i: 12, unique_id: 42, session_id: 'person' },
+        { event_time: String(Number(time) + 300) },
+      ),
+    );
+    service.emit('message', push('new'));
+    await delay(550);
+    assert.equal(events.length, 4);
+    service.emit('message', push('pending'));
+    const second = { ...rows[3], device_sn: 'T8010_SECOND' };
+    rows.push(second);
+    rows[0] = { ...rows[0], parent_sn: second.device_sn };
+    await client.discoverDevices();
+    service.emit('message', push('old'));
+    assert.equal((await client.getCameraCapabilities('CAM_0')).homeBase2Detections.available, true);
+    service.emit('message', push('still-old'));
+    service.emit('message', { ...push('current'), station_sn: second.device_sn });
+    await delay(550);
+    assert.equal(events.length, 5);
+    assert.equal(events.at(-1).deviceId, 'CAM_0');
+    assert.equal(rejected.at(-1).reason, 'owner_mismatch');
+  } finally {
+    await client.close();
+  }
+});
+
+test('H2 pushes coalesce stored snapshot refreshes and recheck the owner before querying', async (t) => {
+  const rows = activeInventory();
+  const client = new EufyMegaClient(cloudFixture({ inventory: rows }).options);
+  const pictures = [];
+  client.on('snapshot', (picture) => pictures.push(picture));
+  try {
+    await client.connect();
+    await client.discoverDevices();
+    await client.getCameraCapabilities('CAM_0');
+    const transport = client.transport,
+      id = rows[3].device_sn,
+      station = transport.stations.get(id);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const push = (patch = {}) =>
+      transport.filterPush(
+        {
+          device_sn: 'CAM_0',
+          station_sn: id,
+          type: 14,
+          event_type: 1,
+          event_time: Date.now(),
+          event_session: 'session',
+          ...patch,
+        },
+        'cloud',
+      );
+    let connected = true;
+    t.mock.method(station, 'isConnected', () => connected);
+    const query = t.mock.method(station, 'databaseQueryLatestInfo', () => {
+      station.emit('database query latest', station, 0, [
+        { device_sn: 'CAM_0', crop_local_path: '/synthetic/new', event_count: 1 },
+      ]);
+    });
+    const data = Buffer.from([255, 216, 255, 0, 255, 217]);
+    t.mock.method(station, 'downloadImage', (path) =>
+      station.emit('image download', station, path, data),
+    );
+    assert.equal(push({ event_type: 999 }), false);
+    assert.equal(push({ station_sn: 'foreign' }), false);
+    assert.equal(push({ fetch_id: NaN }), false);
+    transport.processPush({ device_sn: id, station_sn: id, type: 0, event_type: 999 });
+    assert.equal(transport.refreshTimers.size, 0);
+    assert.equal(push(), 'motion');
+    assert.equal(push({ fetch_id: 1 }), 'person');
+    assert.equal(transport.refreshTimers.size, 1);
+    transport.lives.set(id, {});
+    t.mock.timers.tick(2000);
+    transport.lives.delete(id);
+    const busy = t.mock.method(transport.recordings, 'busy', () => true);
+    t.mock.timers.tick(2000);
+    assert.equal(query.mock.callCount(), 0);
+    busy.mock.restore();
+    t.mock.timers.tick(2000);
+    assert.equal(query.mock.callCount(), 1);
+    assert.deepEqual(
+      pictures.map((p) => [p.deviceId, p.data]),
+      [['CAM_0', data]],
+    );
+    push();
+    connected = false;
+    station.emit('close', station);
+    connected = true;
+    t.mock.timers.tick(2000);
+    assert.equal(query.mock.callCount(), 1);
+    push();
+    rows.push({ ...rows[3], device_sn: 'T8010_OTHER' });
+    rows[0] = { ...rows[0], parent_sn: 'T8010_OTHER' };
+    await client.discoverDevices();
+    assert.equal(push(), false);
+    t.mock.timers.tick(2000);
+    assert.equal(query.mock.callCount(), 1);
+    await client.getCameraCapabilities('CAM_0');
+    assert.equal(push({ device_sn: 'CAM_1' }), 'motion');
+    assert.equal(transport.refreshTimers.size, 1);
+    await client.close();
+    assert.equal(transport.refreshTimers.size, 0);
+  } finally {
+    await client.close();
   }
 });

@@ -264,6 +264,7 @@ export interface ServerPushData {
 }
 
 export interface PushMessage {
+  h2Invalid?: "conflicting_event" | "empty_fetch_id" | "invalid_fetch_id" | "invalid_time" | "invalid_type";
   name: string;
   event_time: number;
   type: number;

@@ -788,3 +788,80 @@ test('PushClient caps persistentIds at 2048 and tolerates DataMessageStanza with
   });
   assert.deepEqual(received.at(-1).payload, {});
 });
+
+test('a missing push station leaves the socket open for the next H2 and H3 messages', async () => {
+  const { MessageTag } = await import('../dist/vendor/push/models.js');
+  const client = await PushClient.init({ androidId: '1', securityToken: '2' });
+  const service = Object.assign(new EventEmitter(), {
+    _normalizePushMessage: PushNotificationService.prototype._normalizePushMessage,
+  });
+  const received = [];
+  let destroyed = false;
+  client.client = {
+    destroy() {
+      destroyed = true;
+    },
+  };
+  client.on('message', (raw) => PushNotificationService.prototype.onMessage.call(service, raw));
+  service.on('message', (message) => received.push(message));
+  let first = true;
+  function send(type, station, payload, withDevice = true) {
+    const appData = Object.entries({
+      type,
+      ...(withDevice ? { device_sn: 'CAM' } : {}),
+      ...(station ? { station_sn: station } : {}),
+      event_time: '1800000000',
+      push_time: '1800000000',
+      payload: Buffer.from(JSON.stringify(payload)).toString('base64'),
+    }).map(([key, value]) => ({ key, value }));
+    const bytes = PushClient.proto
+      .lookupType('DataMessageStanza')
+      .encodeDelimited({
+        from: 'fixture',
+        category: 'fixture',
+        appData,
+      })
+      .finish();
+    client.onSocketData(
+      Buffer.concat([Buffer.from([...(first ? [41] : []), MessageTag.DataMessageStanza]), bytes]),
+    );
+    first = false;
+    assert.equal(destroyed, false);
+  }
+  // Both the H3 station prefix and type 14's H2 prefix must tolerate a missing owner.
+  send('23', undefined, { a: 3101 });
+  send('14', undefined, { a: 1 });
+  assert.deepEqual(
+    received.map((m) => m.station_sn),
+    ['', ''],
+  );
+  send('3', undefined, { a: 1 });
+  send('3', undefined, { a: 1 }, false);
+  send('3', 'T8421_TEST', { a: 1 });
+  assert.deepEqual(
+    received.slice(2).map((m) => [m.station_sn, m.device_sn, m.event_type]),
+    [
+      ['', '', 1],
+      ['', '', 1],
+      ['T8421_TEST', 'T8421_TEST', 1],
+    ],
+  );
+  send('14', 'T8010_TEST', { a: 1, session_id: 'h2', i: 12 });
+  send('14', 'T8030_TEST', { a: 3102, session_id: 'h3', nick_name: 'Fixture', i: 'bad' });
+  assert.deepEqual(
+    received
+      .slice(5)
+      .map((m) => [
+        m.station_sn,
+        m.event_type,
+        m.event_session,
+        m.fetch_id,
+        m.person_name,
+        m.h2Invalid,
+      ]),
+    [
+      ['T8010_TEST', 1, 'h2', 12, '', undefined],
+      ['T8030_TEST', 3102, 'h3', undefined, 'Fixture', undefined],
+    ],
+  );
+});

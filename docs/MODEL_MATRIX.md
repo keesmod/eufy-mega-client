@@ -79,6 +79,15 @@ station adapter, rejection, missing confirmation and loss of owner access.
 Mode changes are experimental, not yet confirmed on hardware. No physical
 alarm or security setting was changed.
 
+2026-12-28, [Viewer #550](https://github.com/keesmod/ha-eufy-cam/issues/550).
+Motion and person pushes on the T8010/type 0 (3.4.2.6) with a T8140-R/type 14
+(3.0.8.6) are not yet confirmed on hardware. No usable push was observed in
+the available bridge logs. Synthetic tests use the vendored Mega push decoder
+(`vendor/src/push/service.ts`) and the security event and fetch ID semantics
+of `Camera.processPushNotification` (`vendor/src/http/device.ts`). One person
+event takes precedence over motion for the same settling push. The local
+decoder in `vendor/src/p2p/session.ts` describes HomeBase 3 only.
+
 Synthetic tests for [client #408](https://github.com/keesmod/eufy-mega-client/issues/408)
 cover T8010/type 0 with empty or self parent, two such roots and T8030/type 18
 in one inventory. A display name, serial prefix or type 0 alone is insufficient.

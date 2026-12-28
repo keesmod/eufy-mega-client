@@ -119,7 +119,12 @@ export function personName(value: unknown): string | null {
     ? name
     : null;
 }
-function occurredAt(value: unknown): string | null {
+export function homeBase2Identity(message: PushMessage): string | undefined {
+  return [message.unique_id, message.event_session].find(
+    (value) => typeof value === 'string' && value.trim() !== '',
+  );
+}
+export function occurredAt(value: unknown): string | null {
   const time =
     typeof value === 'number'
       ? value
@@ -164,14 +169,21 @@ export class Detections {
    * is another transport than a relayed copy of the same detection. False when
    * the push names no known camera, true when it was queued or merged.
    */
-  push(message: PushMessage, source: PushSource = 'cloud', routed = false): boolean {
+  push(
+    message: PushMessage,
+    source: PushSource = 'cloud',
+    routed = false,
+    detection?: 'motion' | 'person',
+  ): boolean {
     const serial = message.device_sn || message.station_sn;
     if (!this.known(serial)) return false;
     const now = Date.now();
     for (const [key, expires] of this.seen) if (expires <= now) this.seen.delete(key);
-    const type = pushEventType(message);
+    const type = detection ?? pushEventType(message);
     const occurred_at = occurredAt(message.event_time);
-    const identity = message.unique_id || message.event_session;
+    const identity = detection
+      ? homeBase2Identity(message)
+      : message.unique_id || message.event_session;
     const key =
       identity || occurred_at
         ? createHash('sha256')
@@ -241,7 +253,10 @@ export class Detections {
         occurred_at: event.occurred_at ?? previous.occurred_at,
         ...(code === undefined ? {} : { eufy_event_type: code }),
       };
-      if (type === 'notification' && previous.event_type !== 'notification') {
+      if (
+        (type === 'notification' && previous.event_type !== 'notification') ||
+        (detection === 'motion' && previous.event_type === 'person')
+      ) {
         existing.event.event_type = previous.event_type;
         existing.event.person_name = previous.person_name;
         existing.event.recognition = previous.recognition;
@@ -376,6 +391,15 @@ export class Detections {
     };
     pending.timer.unref();
     this.pending.add(pending);
+  }
+  discard(serial: string): void {
+    for (const p of this.pending)
+      if (p.event.serial === serial) {
+        clearTimeout(p.timer);
+        this.pending.delete(p);
+      }
+    this.delivered = this.delivered.filter((d) => d.serial !== serial);
+    this.lastPush.delete(serial);
   }
   private flush(pending: Pending): void {
     clearTimeout(pending.timer);

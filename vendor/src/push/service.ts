@@ -551,10 +551,10 @@ export class PushNotificationService extends TypedEmitter<PushNotificationServic
             { error: getError(error), message: message }
           );
         }
-        normalizedMessage.station_sn = payload.station_sn;
+        normalizedMessage.station_sn = typeof payload.station_sn === "string" ? payload.station_sn : "";
         normalizedMessage.title = payload.title;
         normalizedMessage.content = payload.content;
-        if (normalizedMessage.type === DeviceType.FLOODLIGHT) normalizedMessage.device_sn = payload.station_sn;
+        if (normalizedMessage.type === DeviceType.FLOODLIGHT) normalizedMessage.device_sn = normalizedMessage.station_sn;
         else normalizedMessage.device_sn = payload.device_sn;
         if (isEmpty(normalizedMessage.device_sn) && !isEmpty(normalizedMessage.station_sn)) {
           normalizedMessage.device_sn = normalizedMessage.station_sn;
@@ -695,6 +695,17 @@ export class PushNotificationService extends TypedEmitter<PushNotificationServic
           normalizedMessage.power = garageDoorPushData.power !== undefined ? garageDoorPushData.power : undefined;
         } else {
           const cusPushData = payload.payload as CusPushData;
+          // Preserve validation outcomes before fallback and parseInt discard evidence.
+          if (normalizedMessage.type === DeviceType.CAMERA2_PRO && normalizedMessage.station_sn.startsWith("T8010")) {
+            if (String(payload.type) !== "14") normalizedMessage.h2Invalid = "invalid_type";
+            else if (cusPushData.a && cusPushData.event_type && cusPushData.a !== cusPushData.event_type)
+              normalizedMessage.h2Invalid = "conflicting_event";
+            else if (cusPushData.i === "" || cusPushData.i === null) normalizedMessage.h2Invalid = "empty_fetch_id";
+            else if (cusPushData.i !== undefined && !Number.isSafeInteger(cusPushData.i) &&
+                     (typeof cusPushData.i !== "string" || !/^\d+$/.test(cusPushData.i)))
+              normalizedMessage.h2Invalid = "invalid_fetch_id";
+            else if (!/^\d{10}(?:\d{3})?$/.test(payload.event_time)) normalizedMessage.h2Invalid = "invalid_time";
+          }
           normalizedMessage.name =
             cusPushData.device_name && cusPushData.device_name !== null && cusPushData.device_name !== ""
               ? cusPushData.device_name

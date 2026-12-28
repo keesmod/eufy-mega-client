@@ -44,6 +44,8 @@ export interface CameraMediaCapability {
   reason: string | null;
 }
 export interface CameraCapabilities {
+  /** Experimental HomeBase 2 motion and person pushes only. Absent on other routes. */
+  readonly homeBase2Detections?: CameraMediaCapability;
   snapshot: CameraMediaCapability;
   live: CameraMediaCapability;
   recordings: CameraMediaCapability;
@@ -1131,6 +1133,23 @@ export interface UnroutedPush {
   station: UnroutedPushStation;
   /** The push `type`: the device type on cloud pushes, the `msg_type` on local pushes. */
   pushType: number | null;
+  /** Allowlisted normalized field names only, for a HomeBase 2 camera. */
+  fields?: string[];
+  /** First failed HomeBase 2 check. Never a payload value. */
+  rejection?:
+    | 'missing_camera'
+    | 'unsupported_source'
+    | 'not_admitted'
+    | 'owner_mismatch'
+    | 'invalid_type'
+    | 'channel_mismatch'
+    | 'unsupported_code'
+    | 'conflicting_event'
+    | 'invalid_time'
+    | 'missing_identity'
+    | 'empty_fetch_id'
+    | 'invalid_fetch_id'
+    | 'person_without_fetch_id';
   eventCode: number | null;
   msgType: number | null;
 }

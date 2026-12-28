@@ -12,7 +12,24 @@ inventory-only. Use the same `connectStation`, `refreshStationState`,
 camera's capabilities. [Guard Mode](#events-and-guard-mode) is experimental
 for owners. [Recording previews](#recording-previews) have their own
 capability. [Playback](#homebase-2-playback) requires a separate opt-in.
-Deletion, detections and accessory controls remain unavailable on this route.
+Deletion and accessory controls remain unavailable on this route.
+
+When `getCameraCapabilities(id).homeBase2Detections?.available` is true,
+`startEvents()` accepts Mega cloud security pushes for this pair with camera
+firmware 3.0.8.6. A valid event time and a session or unique ID are required.
+An unusable unique ID falls back to the session ID for both admission and
+deduplication. Two copies of the same detection can produce two notifications
+when only one has a usable `unique_id`. A positive safe integer fetch ID, numeric or digit text,
+indicates a person. Null and empty fetch IDs are rejected as `empty_fetch_id`. Motion requires both an absent
+fetch ID and no person name. Conflicting codes and malformed IDs are rejected.
+Copies with different classifications can produce another event after the
+two-second companion window, even with the same session ID. Each detection retains vendor code 1. This is
+experimental and not yet confirmed on hardware. As on HomeBase 3, a push
+schedules a stored snapshot check after two seconds on a connected station.
+Live video on the primary session and busy recording operations defer the
+check. Live video on an extra session does not delay it. A new picture is not guaranteed.
+No local station detection
+format has been verified. See the [evidence](MODEL_MATRIX.md#homebase-2-inventory).
 
 ## Camera quick start
 
@@ -1098,6 +1115,11 @@ no serial, DID, address, name, URL, path, timestamp or image:
 | `station`              | how `station_sn` relates: `owner` of that camera, `device` when it equals `device_sn`, another admitted `station`, `unknown` or `missing`   |
 | `pushType`             | the push `type`: the device type on a cloud push, the `msg_type` on a local push                                                            |
 | `eventCode`, `msgType` | the push's `event_type` and `msg_type`                                                                                                      |
+
+For HomeBase 2 cameras, optional `fields` lists only recognized normalized
+field names for routing, timing and classification. It contains no values.
+`rejection` identifies the first failed check. A security or camera push
+naming only the T8010 yields `missing_camera`, never a camera detection.
 
 Each integer is null when absent, not an integer or outside -1..99999. The client
 emits one record per push without a rate limit, so a consumer that logs them

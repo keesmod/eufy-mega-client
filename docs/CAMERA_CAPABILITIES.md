@@ -10,6 +10,11 @@ issues no media command. Unknown cameras, invalid relationships, standalone
 transport, initialization failures, missing credentials and unverified firmware
 profiles retain the same public error code as `reason`. It returns fresh objects.
 
+Since 0.31.18, `homeBase2Detections?.available` admits [Mega motion and person
+pushes](API.md#homebase-2-local-media) for the T8140-R (3.0.8.6) on a T8010
+(3.4.2.6). This experimental capability indicates software admission only.
+Event delivery and snapshot freshness are not yet confirmed on hardware.
+
 Since 0.31.18, `recordingPreviews` identifies the bounded read-only route
 for an admitted T8140-R on a T8010. It covers the [calendar, newest page
 and JPEG thumbnails](API.md#recording-previews). Check this field separately
