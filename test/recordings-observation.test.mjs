@@ -5233,6 +5233,50 @@ for (const change of ['end time', 'file', 'oversized page'])
     assert.deepEqual(r.requests, []);
   });
 
+for (const order of ['deletion preflight', 'new list'])
+  test(
+    'A changed recording time revokes every playback ID for the same file: ' + order,
+    async (t) => {
+      const r = await playbackRig(t, true);
+      const target = r.row(20);
+      const alias = r.row(19, { storage_path: target.storage_path });
+      const [keep] = await r.list(r.row(21));
+      const [first, second] = order === 'deletion preflight' ? [alias, target] : [target, alias];
+      const [before] = await r.list(first);
+      const [after] = await r.list(second);
+      assert.ok(before.playbackId && after.playbackId && after.deletionId);
+      const access = r.transport.recordings;
+      assert.ok(access.playbackReferences.has(before.playbackId));
+      const changed = { ...target, end_time: DAY + ' 11:03:00' };
+      if (order === 'deletion preflight') {
+        let reads = 0;
+        r.respond(({ json }) => {
+          const { transaction, cmd } = json.payload;
+          assert.equal(cmd, 10017);
+          reads++;
+          r.reply({ ...previewReply([changed]), transaction });
+        });
+        const result = await r.client.deleteHomeBase2Recording(after.deletionId);
+        assert.equal(result.reason, 'changed');
+        assert.equal(result.sends, 0);
+        assert.equal(reads, 1);
+      } else {
+        const [fresh] = await r.list(changed);
+        assert.ok(fresh.playbackId && fresh.deletionId);
+      }
+      for (const row of [before, after]) {
+        assert.equal(access.playbackReferences.has(row.playbackId), false);
+        await assert.rejects(r.client.downloadRecording(row.playbackId), {
+          code: 'recording_expired',
+        });
+        assert.ok(access.previewReferences.has(row.id));
+      }
+      assert.ok(access.playbackReferences.has(keep.playbackId));
+      assert.ok(access.deletions.has(keep.deletionId));
+      assert.deepEqual(r.requests, []);
+    },
+  );
+
 test('HomeBase 2 counts a missing station key only with eligible opt-in playback', async (t) => {
   const r = await playbackRig(t);
   const off = await rig('previews');

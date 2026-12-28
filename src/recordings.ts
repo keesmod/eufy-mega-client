@@ -892,20 +892,46 @@ export class RecordingAccess {
       return;
     }
     const { files, byId, conflicts } = indexFiles(rows, earlier);
+    // One file can be selected under different record IDs in different
+    // lists. Collect both paths of any changed identity before removing
+    // grants so that the result does not depend on insertion order.
+    for (const ref of this.playbackReferences.values()) {
+      if (ref.stationId !== stationId) continue;
+      const current = byId.get(ref.recordId);
+      if (
+        current &&
+        (current.history.storage_path !== ref.row.storage_path ||
+          current.history.start_time?.valueOf() !== ref.startMs ||
+          current.history.end_time?.valueOf() !== ref.endMs ||
+          current.station_sn !== ref.stationId ||
+          current.device_sn !== ref.deviceId ||
+          current.history.device_type !== ref.deviceType)
+      ) {
+        conflicts.add(ref.row.storage_path);
+        conflicts.add(current.history.storage_path);
+      }
+    }
+    for (const ref of this.deletions.values()) {
+      if (ref.stationId !== stationId) continue;
+      const current = byId.get(ref.record.record_id);
+      if (
+        current &&
+        (!matches(ref.record, current) ||
+          current.history.device_type !== ref.record.history.device_type)
+      ) {
+        conflicts.add(ref.record.history.storage_path);
+        conflicts.add(current.history.storage_path);
+      }
+    }
     for (const [id, ref] of this.playbackReferences) {
       if (ref.stationId !== stationId) continue;
       const path = ref.row.storage_path;
       const file = files.get(path);
-      const current = byId.get(ref.recordId);
-      if (!file && !current && !conflicts.has(path)) continue;
+      if (!file && !conflicts.has(path)) continue;
       const route = this.connection.playback?.(stationId, ref.deviceId);
       if (
         !file ||
         conflicts.has(path) ||
-        (current &&
-          (current.history.storage_path !== path ||
-            current.history.start_time?.valueOf() !== ref.startMs ||
-            current.history.end_time?.valueOf() !== ref.endMs)) ||
         file[0]!.station_sn !== stationId ||
         file[0]!.device_sn !== ref.deviceId ||
         file[0]!.history.device_type !== ref.deviceType ||
@@ -920,8 +946,7 @@ export class RecordingAccess {
       if (ref.stationId !== stationId) continue;
       const path = ref.record.history.storage_path;
       const file = files.get(path);
-      const current = byId.get(ref.record.record_id);
-      if (!file && !current && !conflicts.has(path)) continue;
+      if (!file && !conflicts.has(path)) continue;
       const route = this.connection.deletion?.(stationId, ref.deviceId);
       if (!file || conflicts.has(path) || !route || !uniqueDelete(ref.record, file, route))
         this.deletions.delete(id);
@@ -1509,6 +1534,8 @@ export class RecordingAccess {
         { signal },
         observation,
         async (station, abort) => {
+          // The selected deletion handle was already consumed at admission.
+          const earlier = new Map([[record.record_id, record]]);
           const read = async () => {
             const tx = transaction();
             return awaitEvent<DatabaseQueryLocal[]>(
@@ -1517,7 +1544,7 @@ export class RecordingAccess {
               () => station.databaseQueryLocalNewest(start, end, cursor, tx),
               (_s, code, rows: DatabaseQueryLocal[], reply, explicit) => {
                 if (reply !== tx) return;
-                this.revokeConflicts(stationId, rows);
+                this.revokeConflicts(stationId, rows, earlier);
                 if (
                   code !== 0 ||
                   !explicit ||
