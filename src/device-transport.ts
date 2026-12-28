@@ -27,7 +27,7 @@ import {
 import { LocalPortPool, hostSubnetContains, lanAddress, validLocalP2pPorts } from './network.js';
 import { RecordingAccess } from './recordings.js';
 import type { MegaCloud } from './cloud.js';
-type RecordingService = Pick<MegaCloud, 'canPlayRecording' | 'recordingKey'>;
+type RecordingService = Pick<MegaCloud, 'canDeleteRecording' | 'canPlayRecording' | 'recordingKey'>;
 import {
   guardModes,
   homeBase2GuardModes,
@@ -346,6 +346,18 @@ export class DeviceTransport extends EventEmitter {
       },
       camera: (id) => this.camera(id, 'recordings'),
       previewCameras: (id) => this.previewCameras(id),
+      deletion: (stationId, deviceId) => {
+        const owner = this.raw.get(stationId),
+          device = this.raw.get(deviceId);
+        if (
+          !owner ||
+          !device ||
+          !this.recordingService?.canDeleteRecording?.(owner, device) ||
+          !this.previewCameras(stationId)?.has(deviceId)
+        )
+          return undefined;
+        return { camera: this.camera(deviceId), account: owner.member.admin_user_id };
+      },
       playback: (stationId, deviceId) => {
         const owner = this.raw.get(stationId),
           device = this.raw.get(deviceId);

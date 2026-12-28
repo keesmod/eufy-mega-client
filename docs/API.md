@@ -12,7 +12,8 @@ inventory-only. Use the same `connectStation`, `refreshStationState`,
 camera's capabilities. [Guard Mode](#events-and-guard-mode) is experimental
 for owners. [Recording previews](#recording-previews) have their own
 capability. [Playback](#homebase-2-playback) requires a separate opt-in.
-Deletion and accessory controls remain unavailable on this route.
+[Single recording deletion](#homebase-2-deletion) has its own opt-in.
+Accessory controls remain unavailable on this route.
 
 When `getCameraCapabilities(id).homeBase2Detections?.available` is true,
 `startEvents()` accepts Mega cloud security pushes for this pair with camera
@@ -538,7 +539,7 @@ default is off. Recreate the client without the option to disable it.
    that selection. Consume both streams and check `completed` as for a
    full-history download. Await `cancel()` if the player closes early.
    Discovery changes and the same expiry rules as for previews revoke
-   access. No HomeBase 2 reference permits a delete.
+   access. Neither reference permits a delete.
 
 Only that call contacts `security-app-eu.eufylife.com`. The signed category
 exchange uses the active EU session and requests one key for the specified
@@ -547,6 +548,21 @@ store entry is created. The client verifies the response and authenticated
 media envelopes in memory. The station supplies the video and audio over
 the existing LAN connection. A refused key or an invalid frame fails this
 download. See [diagnostics](DIAGNOSTICS.md) and [hardware evidence](MODEL_MATRIX.md#homebase-2-inventory).
+
+## HomeBase 2 deletion
+
+Experimental, off by default and [not yet confirmed on hardware](MODEL_MATRIX.md#t8010-recording-deletion-2026-12-28).
+With `homeBase2Deletion: true`, an authenticated owner may receive a separate
+`deletionId` for an unlocked local T8140-R row. Playback is independent.
+Only after explicit confirmation call `deleteHomeBase2Recording(deletionId, signal?)`
+once. Deletion is irreversible. The handle expires within 15 minutes.
+The client reads the page again and checks identity and ownership before
+sending one database delete. It never retries the command.
+
+- `confirmed` requires a matching success reply with an explicit empty failure
+  list and a fresh page missing only that original recording. Refresh the list.
+- `rejected` indicates a failed precondition or explicit refusal.
+- `unknown` means the recording may be gone. Check the app and do not retry.
 
 ## Recording previews
 

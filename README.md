@@ -7,11 +7,12 @@ firmware when available, transport and direct child IDs. Keep IDs private.
 Use `getCameraCapabilities(id)` for media decisions. A T8010 on firmware
 3.4.2.6 with an unambiguous T8140-R/type 14 channel can use `h2-lan` for
 read-only status, stored JPEGs and bounded live video with audio. Check
-`recordingPreviews?.available` for the [recording calendar, newest clips
+`recordingPreviews?.available` for the [recording calendar, paged history
 and thumbnails](docs/API.md#recording-previews). The EU owner can separately
 enable [playback](docs/API.md#homebase-2-playback) with `homeBase2Playback: true`.
 This lets the client request the selected recording's key from
-`security-app-eu.eufylife.com`. Video stays on the LAN. Deletion is unavailable.
+`security-app-eu.eufylife.com`. Video stays on the LAN. [Single recording deletion](docs/API.md#homebase-2-deletion) is experimental and off by default.
+Check `homeBase2Detections?.available` for [motion and person pushes](docs/API.md#homebase-2-local-media).
 Owners can also select [Guard Mode](docs/API.md#events-and-guard-mode) on that
 station when `guardModeControl` is true. Use only its `availableModes`. Mode
 changes are experimental and await hardware confirmation. Other T8010

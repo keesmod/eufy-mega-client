@@ -4735,13 +4735,13 @@ test('discovery that replaces the inventory while loading a transport blocks sta
 
 // #550. The real discovery, local history and binary parsers, with a synthetic
 // recording service and no network or private media.
-async function playbackRig(t) {
+async function playbackRig(t, homeBase2Deletion = false) {
   const inventory = [...activeHomeBase2Inventory(), homeBase, eufyCam];
   const owner = inventory[3];
   owner.member.admin_user_id = 'fixture-user';
   owner.p2p_did = 'SYNTHETIC-000004-ABCDE';
   const f = cloudFixture({ inventory }),
-    client = new EufyMegaClient({ ...f.options, homeBase2Playback: true });
+    client = new EufyMegaClient({ ...f.options, homeBase2Playback: true, homeBase2Deletion });
   await client.connect();
   await client.discoverDevices();
   const r = await rig('previews', { client });
@@ -5007,4 +5007,124 @@ test('native recording diagnostics count rejected and late video but never expos
   const late = session.endTransferCounts();
   assert.equal(late.videoFrames, 1);
   assert.equal(late.signCode, null);
+});
+
+test('T8010 deletion requires its own live owner grant even with playback enabled', async (t) => {
+  const off = await playbackRig(t);
+  assert.equal((await off.list())[0].deletionId, undefined);
+  const r = await playbackRig(t, true);
+  const rows = await r.list(
+    r.row(1),
+    r.row(2, { has_lock: 1 }),
+    r.row(3, { account: 'foreign' }),
+    r.row(4, { storage_path: '/media/mmcblk0p1/Camera01/20261015100004.dat' }),
+  );
+  assert.equal(rows.filter((x) => x.deletionId).length, 1);
+  const selected = rows.find((x) => x.deletionId);
+  for (const id of [selected.id, selected.playbackId, [selected.deletionId]])
+    assert.equal(await r.client.deleteHomeBase2Recording(id), 'rejected');
+  assert.equal(await off.client.deleteHomeBase2Recording(selected.deletionId), 'rejected');
+  r.transport.recordings.deletions.get(selected.deletionId).expires = 0;
+  assert.equal(await r.client.deleteHomeBase2Recording(selected.deletionId), 'rejected');
+  assert.equal(r.sent.length, 1);
+});
+for (const [scenario, expected] of Object.entries({
+  success: 'confirmed',
+  duplicate: 'rejected',
+  changedId: 'rejected',
+  locked: 'rejected',
+  changed: 'rejected',
+  missing: 'rejected',
+  foreign: 'rejected',
+  camera: 'rejected',
+  refused: 'rejected',
+  silent: 'unknown',
+  disconnect: 'unknown',
+  unchanged: 'unknown',
+  shifted: 'unknown',
+  sibling: 'unknown',
+  absent: 'unknown',
+}))
+  test('T8010 selected deletion ' + scenario, async (t) => {
+    const r = await playbackRig(t, true);
+    const [selected] = await r.list();
+    const target = r.row(1),
+      sibling = r.row(2);
+    let deletes = 0;
+    r.respond(({ json, customData }) => {
+      const { transaction, cmd, payload } = json.payload;
+      const reply = (body) => r.reply({ ...body, transaction });
+      if (cmd === 10001) {
+        deletes++;
+        assert.equal(customData.singleDelete, true);
+        assert.deepEqual(payload, [{ id: 1 }]);
+        if (scenario === 'disconnect') return r.station.emit('close', r.station);
+        if (scenario === 'silent') return reply({ ...deleteAnswer(), data: undefined });
+        if (scenario === 'refused') return reply(deleteAnswer([1], -1));
+        return reply(deleteAnswer());
+      }
+      if (deletes) {
+        if (scenario === 'shifted')
+          return reply(previewReply(Array.from({ length: 20 }, (_, i) => r.row(i + 2))));
+        if (scenario === 'absent') return reply({ ...previewReply([]), data: undefined });
+        return reply(
+          previewReply(
+            scenario === 'unchanged'
+              ? [target, sibling]
+              : scenario === 'sibling'
+                ? []
+                : [sibling, r.row(3)],
+          ),
+        );
+      }
+      if (scenario === 'duplicate')
+        return r.station.emit(
+          'database query local',
+          r.station,
+          0,
+          [target, target],
+          transaction,
+          true,
+        );
+      const patch = {
+        changedId: { record_id: 3 },
+        locked: { has_lock: 1 },
+        changed: { end_time: DAY + ' 10:03:00' },
+        foreign: { account: 'foreign' },
+        camera: { device_sn: 'other' },
+      };
+      reply(
+        previewReply(
+          scenario === 'missing' ? [sibling] : [{ ...target, ...patch[scenario] }, sibling],
+        ),
+      );
+    });
+    assert.equal(await r.client.deleteHomeBase2Recording(selected.deletionId), expected);
+    assert.equal(await r.client.deleteHomeBase2Recording(selected.deletionId), 'rejected');
+    assert.equal(deletes, expected === 'rejected' && scenario !== 'refused' ? 0 : 1);
+  });
+test('T8010 single transmission suppresses the timer and 503 resend paths', async (t) => {
+  const r = await playbackRig(t, true);
+  const s = r.session;
+  delete s.sendCommandWithStringPayload;
+  let sends = 0;
+  s.sendMessage = async () => {
+    sends++;
+  };
+  r.station.databaseDelete([1], '1234567890123');
+  const state = [...s.messageStates.values()].find((x) => x.customData?.singleDelete);
+  assert.ok(state);
+  assert.equal(state.retryTimeout, undefined);
+  assert.equal(sends, 1);
+  clearTimeout(state.timeout);
+  state.returnCode = 503;
+  await s._sendCommand(state);
+  assert.equal(sends, 1);
+  assert.equal(s.messageStates.has(state.sequence), false);
+  s.connected = false;
+  assert.throws(() => r.station.databaseDelete([1], '1234567890124'));
+  assert.equal(
+    s.sendQueue.some((x) => x.customData?.singleDelete),
+    false,
+  );
 });

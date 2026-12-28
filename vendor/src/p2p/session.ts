@@ -1135,10 +1135,19 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
       customData: customData,
       p2pCommandType: p2pcommandType,
     };
+    if (customData?.singleDelete && !this.connected) throw new Error("Station disconnected");
     this.sendQueue.push(message);
     if (p2pcommand.commandType !== CommandType.CMD_PING && p2pcommand.commandType !== CommandType.CMD_GET_DEVICE_PING)
       this._clearESDDisconnectTimeout();
     this.sendQueuedMessage();
+    // Never leave a selected recording deletion queued for a later connection.
+    if (customData?.singleDelete) {
+      const index = this.sendQueue.indexOf(message);
+      if (index >= 0) {
+        this.sendQueue.splice(index, 1);
+        throw new Error("Station busy");
+      }
+    }
   }
 
   private resendNotAcknowledgedCommand(sequence: number): void {
@@ -4649,7 +4658,12 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                 this.emit(
                   "database query local",
                   databaseResponse.mIntRet,
-                  Array.from(result.values()) as DatabaseQueryLocal[]
+                  Array.from(result.values()) as DatabaseQueryLocal[],
+                  databaseResponse.transaction,
+                  databaseResponse.table === "history_record_info" &&
+                    ((Array.isArray(databaseResponse.data) &&
+                      (data.length === 0 || data.some(row => row.table_name === "history_record_info"))) ||
+                      (databaseResponse.data as unknown) === "[]")
                 );
                 break;
               }
@@ -4743,7 +4757,9 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                 let failed_delete: Array<unknown> = [];
                 if (databaseResponse.data !== undefined && (data.failed_delete as unknown as string) !== "[]")
                   failed_delete = data.failed_delete;
-                this.emit("database delete", databaseResponse.mIntRet, failed_delete);
+                this.emit("database delete", databaseResponse.mIntRet, failed_delete, databaseResponse.transaction,
+                  databaseResponse.table === "history_record_info" &&
+                    (Array.isArray(data?.failed_delete) || (data?.failed_delete as unknown) === "[]"));
                 break;
               }
               default:

@@ -482,6 +482,7 @@ export interface ClientOptions {
   /** Opt-in, default false. On the EU Mega service, allow a selected HomeBase 2
    * recording to use the app's separate security service for its playback key. */
   homeBase2Playback?: boolean;
+  homeBase2Deletion?: boolean;
   /**
    * Optional local UDP ports for the P2P sessions, whole ports from 1024 to
    * 65535 with at least two in the range, for a HomeBase or camera behind a
@@ -784,6 +785,7 @@ export interface Recording {
   id: string;
   /** For an eligible preview, a separate short-lived ID for downloadRecording only. */
   playbackId?: string;
+  deletionId?: string;
   deviceId: string;
   stationId: string;
   start: string;

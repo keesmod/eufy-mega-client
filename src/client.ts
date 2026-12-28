@@ -432,6 +432,12 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
   ): Promise<{ deleted: number }> {
     return this.useRecordings((access) => access.delete(ids, options));
   }
+  async deleteHomeBase2Recording(
+    deletionId: string,
+    signal?: AbortSignal,
+  ): Promise<'confirmed' | 'rejected' | 'unknown'> {
+    return this.useRecordings((access) => access.deleteSelected(deletionId, signal));
+  }
   /**
    * ha-eufy-cam#178, diagnostic only: sends one read-only 10017 request for the
    * newest page of today's records to an experimental standalone camera and

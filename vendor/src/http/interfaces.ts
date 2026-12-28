@@ -269,7 +269,7 @@ export interface StationEvents {
     returnCode: DatabaseReturnCode,
     data: Array<DatabaseQueryLatestInfo>
   ) => void;
-  "database query local": (station: Station, returnCode: DatabaseReturnCode, data: Array<DatabaseQueryLocal>) => void;
+  "database query local": (station: Station, returnCode: DatabaseReturnCode, data: Array<DatabaseQueryLocal>, transaction?: string, explicit?: boolean) => void;
   "database query by date": (
     station: Station,
     returnCode: DatabaseReturnCode,
@@ -287,7 +287,7 @@ export interface StationEvents {
     returnCode: DatabaseReturnCode,
     data: Array<DatabaseCountByDate>
   ) => void;
-  "database delete": (station: Station, returnCode: DatabaseReturnCode, failedIds: Array<unknown>) => void;
+  "database delete": (station: Station, returnCode: DatabaseReturnCode, failedIds: Array<unknown>, transaction?: string, explicit?: boolean) => void;
   "database unhandled": (station: Station, info: DatabaseUnhandled) => void;
   "sensor status": (station: Station, channel: number, status: number) => void;
   "garage door status": (station: Station, channel: number, doorId: number, status: number) => void;
