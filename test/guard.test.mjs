@@ -65,3 +65,11 @@ test('ha-eufy-cam#275: a state read accepts Off (6), which a keypad sets', async
   f.observe(6);
   assert.equal(await p, 6);
 });
+test('a queue or result timeout is never a HomeBase rejection', async () => {
+  for (const code of [-133, -134]) {
+    const f = fixture();
+    const op = changeGuardMode(f.station, 1, new AbortController().signal);
+    f.ack(code);
+    await assert.rejects(op, { code: 'guard_mode_unconfirmed', remoteCode: code });
+  }
+});

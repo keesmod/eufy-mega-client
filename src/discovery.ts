@@ -53,6 +53,8 @@ export interface ConnectionOwner {
   transport: 'h2-lan' | 'h3-lan' | 'lan-experimental' | 'unsupported';
 }
 export interface DiscoveryOptions {
+  /** Internal, local account check. An offline inventory cannot grant write access. */
+  ownsStation?: (owner: WireDevice) => boolean;
   /** Admit standalone owners whose exact profile allows the experimental route. */
   experimentalStandalone?: boolean;
 }
@@ -377,7 +379,15 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
       hardware: typeof device.main_hw_version === 'string' ? device.main_hw_version : null,
       ...(variantProfile(device) ? { variant: true as const } : {}),
       ...(isStation(device) ? customGuardModeNames(device) : {}),
-      ...(isHomeBase2(device) ? { guardModeControl: false as const } : {}),
+      ...(isHomeBase2(device)
+        ? {
+            guardModeControl:
+              owners.get(id)?.transport === 'h2-lan' &&
+              typeof device.p2p_did === 'string' &&
+              !!device.p2p_did.trim() &&
+              options.ownsStation?.(device) === true,
+          }
+        : {}),
       ...observedDeviceState(device),
       // ha-eufy-cam#388: unknown until the HomeBase reports, never the cloud value.
       ...(exactDeviceProfile(device)?.light === true ? { light: null } : {}),

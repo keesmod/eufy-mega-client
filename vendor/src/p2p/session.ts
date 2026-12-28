@@ -508,6 +508,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   private _clearMessageStateTimeouts(): void {
     for (const message of this.messageStates.values()) {
       this._clearTimeout(message.timeout);
+      this._clearTimeout(message.retryTimeout);
     }
   }
 
@@ -1081,6 +1082,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           // Client addition: nothing leaves while the session decides on a key without an answer (#142).
           if (this.keyWithoutAnswerPending) waitingAcknowledge = true;
           if (!exists && !waitingAcknowledge) {
+            // Client addition (#554). A queued one-shot write may have lost its grant.
+            if (queuedMessage.customData?.dispatchOnce && !queuedMessage.customData.dispatchOnce()) continue;
             this._sendCommand(queuedMessage);
             break;
           } else {
@@ -1140,10 +1143,10 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
 
   private resendNotAcknowledgedCommand(sequence: number): void {
     const messageState = this.messageStates.get(sequence);
-    if (messageState) {
+    if (messageState && !messageState.customData?.dispatchOnce) {
       this._clearTimeout(messageState.retryTimeout);
       messageState.retryTimeout = setTimeout(() => {
-        if (this.connectAddress) {
+        if (this.connectAddress && this.messageStates.get(sequence) === messageState) {
           // Client addition: a resent key request counts in the key setup observation.
           const state = messageState.commandType === CommandType.CMD_GATEWAYINFO ? this.runningKeySetup() : undefined;
           if (state !== undefined) state.requestSends = lookupCount(state.requestSends);
@@ -1264,7 +1267,11 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
         return;
       }
     } else {
-      if (message.retries < this.MAX_RETRIES && message.returnCode !== ErrorCode.ERROR_CONNECT_TIMEOUT) {
+      if (
+        !message.customData?.dispatchOnce &&
+        message.retries < this.MAX_RETRIES &&
+        message.returnCode !== ErrorCode.ERROR_CONNECT_TIMEOUT
+      ) {
         if (message.returnCode === ErrorCode.ERROR_FAILED_TO_REQUEST) {
           this.messageStates.delete(message.sequence);
           message.sequence = this.seqNumber;
@@ -1326,9 +1333,11 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
       this.closeEnergySavingDevice();
     }, this.MAX_AKNOWLEDGE_TIMEOUT);
     this.messageStates.set(messageState.sequence, messageState);
-    messageState.retryTimeout = setTimeout(() => {
-      this.resendNotAcknowledgedCommand(messageState.sequence);
-    }, this.RESEND_NOT_ACKNOWLEDGED_COMMAND);
+    if (!messageState.customData?.dispatchOnce) {
+      messageState.retryTimeout = setTimeout(() => {
+        this.resendNotAcknowledgedCommand(messageState.sequence);
+      }, this.RESEND_NOT_ACKNOWLEDGED_COMMAND);
+    }
 
     if (messageState.commandType !== CommandType.CMD_PING) {
       this.p2pSeqMapping.set(this.p2pDataSeqNumber, message.sequence);
@@ -2440,6 +2449,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
         if (msg_state) {
           if (msg_state.commandType === message.commandId) {
             this._clearTimeout(msg_state.timeout);
+            // A result can arrive before the transport ACK. Never resend it afterwards.
+            this._clearTimeout(msg_state.retryTimeout);
             // Client addition: a result matched to the key request is recorded for
             // diagnostics. Its return code is readable only when it is not encrypted.
             if (keySetup !== undefined && msg_state.commandType === CommandType.CMD_GATEWAYINFO) {
@@ -2468,7 +2479,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
               resultCodeName: error_codeStr,
               resultCode: return_code,
             });
-            if (return_code === ErrorCode.ERROR_FAILED_TO_REQUEST) {
+            if (return_code === ErrorCode.ERROR_FAILED_TO_REQUEST && !msg_state.customData?.dispatchOnce) {
               msg_state.returnCode = return_code;
               this._sendCommand(msg_state);
             } else {

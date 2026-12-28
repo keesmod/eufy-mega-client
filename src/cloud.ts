@@ -340,12 +340,19 @@ export class MegaCloud {
     );
   }
 
-  canPlayRecording(owner: WireDevice, camera: WireDevice): boolean {
+  /** Match the signed-in account locally. A shared inventory alone grants no control. */
+  ownsStation(owner: WireDevice): boolean {
+    const userId = this.session?.userId;
     return (
-      this.homeBase2Playback &&
-      homeBase2Pair(camera, owner) &&
-      owner.member?.admin_user_id === this.session?.userId
+      this.connected &&
+      typeof userId === 'string' &&
+      !!userId.trim() &&
+      owner.member?.admin_user_id === userId
     );
+  }
+
+  canPlayRecording(owner: WireDevice, camera: WireDevice): boolean {
+    return this.homeBase2Playback && homeBase2Pair(camera, owner) && this.ownsStation(owner);
   }
   /** Only the selected camera, station and positive cipher ID from the local history.
    * Keep the category identity and response out of the session store. */

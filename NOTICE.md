@@ -117,6 +117,9 @@ decoding when `appData` is absent. Version 0.31.18 registers `DevicePanAndTilt`
 for the SoloCam E30 and Wired Cam C31 and selects the existing SoloCam step
 payload for the C31 in `Station.panAndTilt`. See the
 [model matrix](docs/MODEL_MATRIX.md#pan-and-tilt-coverage-03118) for sources.
+Version 0.31.18 also adds an optional one-shot dispatch check for HomeBase 2
+Guard Mode writes in the Station and P2P session. Command result and session
+cleanup cancel outstanding retransmission timers.
 Those changes must not be attributed to the original upstream release.
 
 ## Pan and tilt steps

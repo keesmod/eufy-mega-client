@@ -194,8 +194,11 @@ export interface LightReportObservation {
   routes: Record<LightReportRoute, LightReportCounts>;
 }
 export interface Device {
-  /** A read-only station never accepts mode changes, even before connection. */
-  guardModeControl?: false;
+  /**
+   * HomeBase 2 only. False is read-only. True allows only the modes in
+   * StationState.availableModes. Other devices keep their existing contract.
+   */
+  guardModeControl?: boolean;
   id: string;
   stationId: string;
   kind: 'station' | 'camera';
@@ -519,8 +522,8 @@ export interface StationState {
   /**
    * Since 0.31.0, ha-eufy-cam#275: the guard modes `setGuardMode` accepts for
    * this owner, ascending. Mode 6 (Off) only with an admitted keypad on this
-   * HomeBase. Empty for an experimental standalone owner. This client always
-   * sets it.
+   * HomeBase. Empty for a read-only station or an experimental standalone
+   * owner. This client always sets it.
    */
   availableModes?: number[];
 }

@@ -161,12 +161,14 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
       ),
     );
     const inventory = discover(result.devices, {
+      ownsStation: (owner) => this.cloud.ownsStation(owner),
       experimentalStandalone: this.experimentalStandalone,
     });
     if (this.closed) throw new EufyError('client_closed');
     this.transport?.reconcileRecordingPreviews(inventory);
     this.inventory = inventory;
     this.devices = inventory.raw;
+    this.transport?.reconcileGuardModes();
     return structuredClone(inventory.result);
   }
   private deviceTransport(): Promise<DeviceTransport> {
@@ -190,6 +192,16 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     if (this.closed) throw new EufyError('client_closed');
     if (!this.transport) {
       this.transport = new DeviceTransport({
+        // Recheck the live account and current discovery even while a command
+        // is waiting for its initial device read on an older inventory.
+        guardOwner: (id) => {
+          const current = this.inventory?.raw.get(id);
+          return current &&
+            this.inventory?.owners.get(id)?.transport === 'h2-lan' &&
+            this.cloud.ownsStation(current)
+            ? current
+            : undefined;
+        },
         recordingService: this.cloud,
         maxLiveStreamsPerStation: this.liveLimit,
         liveUpperBoundMs: this.liveUpperBound,
