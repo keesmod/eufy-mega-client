@@ -551,8 +551,14 @@ default is off. Recreate the client without the option to disable it.
 1. Check `recordingPreviews?.available` and `recordingPlayback?.available`
    on the paired camera. Read the [bounded day page](#recording-previews).
 2. Let the user select one row. Only a local, unlocked type-8 recording
-   matching the station's current key number, owner, camera channel and
-   local timestamp gets a separate `playbackId`. Never substitute `id`.
+   matching the station's current key number, owner and camera channel
+   gets a separate `playbackId`. When paging ends with `end_reached` and all
+   rows have history for that day, a cloud copy or a different file time is
+   allowed. Conflicting references or a refused row block the file even on
+   overlapping or discarded pages. A conflicting reply, including a change
+   to the selected record's start or end time, revokes earlier grants for
+   that file. An oversized page invalidates the station's playback and
+   deletion grants. Never substitute `id`.
 3. Call `await client.downloadRecording(row.playbackId, { signal })` for
    that selection. Consume both streams and check `completed` as for a
    full-history download. Await `cancel()` if the player closes early.
@@ -572,15 +578,18 @@ download. See [diagnostics](DIAGNOSTICS.md) and [hardware evidence](MODEL_MATRIX
 Experimental, off by default and [confirmed for one recording](MODEL_MATRIX.md#t8010-recording-deletion-2026-12-28).
 With `homeBase2Deletion: true`, an authenticated owner may receive a separate
 `deletionId` for an unlocked local T8140-R row on camera firmware 3.0.8.6. Playback is independent.
-Duplicate storage paths disqualify the affected rows. A picture without
-history or an adjacent-day row prevents deletion from the affected list.
+A file time different from the row start is allowed. A cloud copy or duplicate
+storage path disqualifies the affected row. A picture without history or an
+adjacent-day row prevents deletion from the affected list.
 Deletion is offered only when paging ends with `end_reached`. A timeout
 or page limit can leave a second row with the same storage path unseen.
 Even `end_reached` does not establish full-day coverage.
 Only after explicit confirmation call `deleteHomeBase2Recording(deletionId, signal?)`
 once. Deletion is irreversible. The handle expires within 15 minutes.
 The client reads the page again and checks identity and ownership before
-sending one database delete. It never retries the command.
+sending one database delete. Conflicting replies revoke earlier grants.
+Issuing a delete also retires playback grants for the file. The client
+never retries the command.
 
 The result contains `outcome`, a fixed `reason`, `sends` (0 or 1) and the
 numeric delete `resultCode` when available. Interpret the outcome as follows.
@@ -903,6 +912,7 @@ attaches no listener.
 | `unhandledReason`     | Of the latest such reply: `unknown_cmd` when it has no inner command the session handles, `parse_error` when the session could not parse it. `null` without one                                                                                                                                                                      |
 | `unhandledResultCode` | The database result code (mIntRet) of the latest such reply, `null` when it has none                                                                                                                                                                                                                                                 |
 | `rowClasses`          | A list, probe or, since 0.31.17, the day read of a delete: counts over the rows of the latest answered page, once an answer with a row array arrived. Otherwise `null`                                                                                                                                                               |
+| `previewOnly`         | Since 0.31.18, only on a HomeBase 2 preview list with playback enabled: why rows got no `playbackId`, see below                                                                                                                                                                                                                      |
 | `transfer`            | Since 0.31.12. A download that reached the `transfer` stage: what it saw of its transfer, see below. Otherwise `null`                                                                                                                                                                                                                |
 
 | Stage       | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -931,6 +941,14 @@ across them. A preview list or probe counts each merged 10017 record by its devi
 IDs and its history row's storage path, cipher ID and times. A record with crop
 pictures only has no history row, so one of the owner's cameras counts as
 `stationMismatch` and `invalidTime`.
+
+`previewOnly` counts the rows of a preview list that got no `playbackId`, each
+once by the first check that it or another row of the same file fails. `path`
+covers an invalid recording path, conflicting references, an oversized page
+or a file time mismatch on an unreliable list. `account` indicates another
+owner, `storage` a recording outside local storage or a cloud copy on an
+unreliable list, `locked` a lock and `key` a missing or mismatched station key.
+Interrupted paging, missing history or adjacent-day rows make a list unreliable.
 
 | Field             | Meaning                                                                                                                                                                                                                                                          |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

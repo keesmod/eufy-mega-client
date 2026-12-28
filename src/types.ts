@@ -852,6 +852,26 @@ export interface RecordingQueryPage {
   rows: number | null;
 }
 /**
+ * The selected preview rows without a `playbackId`, each counted once by the
+ * first check it, or another row of the same file, fails. All zero when every
+ * row is playable.
+ */
+export interface RecordingPreviewOnly {
+  /**
+   * An invalid path, conflicting references, an oversized page, or a file
+   * time mismatch on a list with incomplete paging or inconsistent dates.
+   */
+  path: number;
+  /** The row names another account than the station owner. */
+  account: number;
+  /** Non-local storage or a cloud copy on an unreliable list. */
+  storage: number;
+  /** The recording is locked. */
+  locked: number;
+  /** The current station key is missing or its ID does not match. */
+  key: number;
+}
+/**
  * Counts over the rows of the latest answered page of a list or probe, each 0 to 10000.
  * `own`, `otherDevice` and `stationMismatch` divide the rows. `invalidTime`,
  * `otherDay` and `cipherId` count across them.
@@ -994,6 +1014,8 @@ export interface RecordingObservation {
    * with a row array arrived. Otherwise `null`.
    */
   rowClasses: RecordingRowClasses | null;
+  /** Only on a HomeBase 2 preview list with playback enabled. Since 0.31.18. */
+  previewOnly?: RecordingPreviewOnly;
   /** A download that reached the `transfer` stage, otherwise `null`. Since 0.31.12. */
   transfer: RecordingTransferObservation | null;
 }

@@ -27,6 +27,7 @@ import {
   type RecordingOperationOptions,
   type RecordingDownloadOptions,
   type RecordingOperationStage,
+  type RecordingPreviewOnly,
   type RecordingRowClasses,
   type RecordingTransferObservation,
   type StationConnectionProgress,
@@ -53,7 +54,8 @@ interface Connection {
     stationId: string,
     deviceId: string,
   ): Pick<PlaybackRoute, 'camera' | 'account'> | undefined;
-  playback?(stationId: string, deviceId: string): PlaybackRoute | undefined;
+  /** Only report a missing key after verifying owner, camera and playback opt-in. */
+  playback?(stationId: string, deviceId: string): PlaybackRoute | 'key_missing' | undefined;
   knownCamera(id: string, stationId: string): boolean;
   busy(id: string): boolean;
   /** Whether the owner is an experimental standalone camera. */
@@ -75,6 +77,10 @@ interface PreviewReference {
 interface PlaybackReference {
   stationId: string;
   deviceId: string;
+  deviceType: number;
+  recordId: number;
+  startMs: number;
+  endMs: number;
   expires: number;
   row: Pick<DatabaseQueryByDate, 'storage_path' | 'cipher_id' | 'storage_type'>;
 }
@@ -87,23 +93,62 @@ interface DeletionReference extends PreviewReference {
 }
 // Decimal transaction echoed by the database, independent of the public handle.
 const transaction = () => String(randomInt(1000000000000, 9999999999999));
-function localOwner(
+const clear = (value: unknown) => value === false || value === 0;
+/**
+ * The first check a history row fails, undefined for a row of this owner and
+ * camera. The station names the file itself, so its time need not equal the
+ * start of the row (ha-eufy-cam#550). The camera directory must still match.
+ */
+function localBlock(
   row: DatabaseQueryLocal['history'],
-  start: string,
   route: Pick<PlaybackRoute, 'camera' | 'account'>,
-): boolean {
-  const match = /^\/media\/mmcblk0p1\/Camera(\d{2,3})\/(\d{14})\.dat$/.exec(row.storage_path);
-  const clear = (value: unknown) => value === false || value === 0;
-  return (
-    !!match &&
-    match[1] === String(route.camera.getChannel()).padStart(2, '0') &&
-    match[2] === start.replace(/[-T:]/g, '') &&
-    row.account === route.account &&
-    row.storage_type === 1 &&
-    clear(row.storage_cloud) &&
-    clear(row.has_lock)
-  );
+): Exclude<keyof RecordingPreviewOnly, 'key'> | undefined {
+  const match = /^\/media\/mmcblk0p1\/Camera(\d{2,3})\/[A-Za-z0-9_-]+\.dat$/.exec(row.storage_path);
+  if (match?.[1] !== String(route.camera.getChannel()).padStart(2, '0')) return 'path';
+  if (row.account !== route.account) return 'account';
+  if (row.storage_type !== 1) return 'storage';
+  if (!clear(row.has_lock)) return 'locked';
+  return undefined;
 }
+// A download addresses a file, not a row. Check every reference before filtering
+// the list by camera, including references from unselected devices.
+function playbackBlock(
+  file: DatabaseQueryLocal[],
+  route: PlaybackRoute,
+  reliableList: boolean,
+): keyof RecordingPreviewOnly | undefined {
+  const first = file[0]!;
+  for (const record of file) {
+    const { station_sn, device_sn, history } = record;
+    if (
+      station_sn !== first.station_sn ||
+      device_sn !== first.device_sn ||
+      history.device_type !== first.history.device_type
+    )
+      return 'path';
+    const reason = localBlock(history, route);
+    if (reason) return reason;
+    if (history.cipher_id !== 0x08000000 + route.cipherId) return 'key';
+  }
+  // An incomplete list may hide a conflicting reference. Keep both original
+  // checks until every page has been read and every row belongs to this day.
+  if (!reliableList) {
+    for (const record of file) {
+      if (!clear(record.history.storage_cloud)) return 'storage';
+      if (
+        !Number.isFinite(record.history.start_time?.valueOf()) ||
+        !record.history.storage_path.endsWith('/' + stamp(record) + '.dat')
+      )
+        return 'path';
+    }
+  }
+  return undefined;
+}
+/** A delete also requires that the station reports no cloud copy. */
+const deletable = (
+  row: DatabaseQueryLocal['history'],
+  route: Pick<PlaybackRoute, 'camera' | 'account'>,
+) => localBlock(row, route) === undefined && clear(row.storage_cloud);
 const PREVIEW_LIMIT = 20;
 // The local parser merges pictures by record ID. Recover history wire order
 // before checking a time cursor. Never infer that order from record IDs.
@@ -124,12 +169,51 @@ const matches = (
   sameTime(a.history.start_time, b.history.start_time) &&
   sameTime(a.history.end_time, b.history.end_time);
 
+// Keep every version of a file or record seen on this read. Repeated
+// rows agree only when their identity stays the same, even across cameras.
+function indexFiles(rows: DatabaseQueryLocal[], earlier?: Map<number, DatabaseQueryLocal>) {
+  const files = new Map<string, DatabaseQueryLocal[]>();
+  const byId = new Map<number, DatabaseQueryLocal>();
+  const conflicts = new Set<string>();
+  for (const record of rows) {
+    if (!record?.history) continue;
+    const path = record.history.storage_path;
+    const previous = byId.get(record.record_id) ?? earlier?.get(record.record_id);
+    if (previous && !matches(previous, record)) {
+      conflicts.add(previous.history.storage_path);
+      conflicts.add(path);
+    }
+    byId.set(record.record_id, record);
+    earlier?.set(record.record_id, record);
+    const file = files.get(path);
+    if (file) file.push(record);
+    else files.set(path, [record]);
+  }
+  return { files, byId, conflicts };
+}
+
+const uniqueDelete = (
+  record: DatabaseQueryLocal,
+  file: DatabaseQueryLocal[],
+  route: Pick<PlaybackRoute, 'camera' | 'account'>,
+) =>
+  file.every(
+    (r) =>
+      matches(record, r) &&
+      r.history.device_type === record.history.device_type &&
+      deletable(r.history, route),
+  );
+
+interface PreviewReply {
+  code: unknown;
+  records: DatabaseQueryLocal[];
+}
 const continuationTimeout = 5000;
 async function previewHistory(
   stationId: string,
   day: string,
   first: DatabaseQueryLocal[],
-  read: (cursor: string, timeout: number) => Promise<DatabaseQueryLocal[]>,
+  read: (cursor: string, timeout: number) => Promise<PreviewReply>,
   abort: AbortSignal,
   close: () => Promise<void>,
   admitted: ReadonlyMap<string, number>,
@@ -142,10 +226,20 @@ async function previewHistory(
     end: 'end_reached',
   };
   const records = wireOrder(first);
+  // Only accepted rows can grant a reference. All bounded answers can veto
+  // one, including repeated overlap and rows after a broken cursor.
+  const observed = [...first];
   const seen = new Set(records.map((r) => r.record_id));
   const result = (end: RecordingPreviewPage['paging']['end'], failure?: EufyError) => {
     paging.end = end;
-    return { records, failure, complete: false as const, truncated: true as const, paging };
+    return {
+      records,
+      observed,
+      failure,
+      complete: false as const,
+      truncated: true as const,
+      paging,
+    };
   };
   const valid = (r: DatabaseQueryLocal, index: number) =>
     r.station_sn === stationId &&
@@ -179,7 +273,14 @@ async function previewHistory(
     previous = cursor;
     let next: DatabaseQueryLocal[];
     try {
-      next = wireOrder(await read(cursor, continuationTimeout));
+      const reply = await read(cursor, continuationTimeout);
+      if (Array.isArray(reply.records)) {
+        if (reply.records.length > PREVIEW_LIMIT) throw new EufyError('invalid_history_page');
+        observed.push(...reply.records);
+      }
+      if (reply.code !== 0 || !Array.isArray(reply.records))
+        throw new EufyError('history_rejected', databaseCode(reply.code));
+      next = wireOrder(reply.records);
     } catch (error) {
       const code = error instanceof EufyError ? error.code : '';
       if (
@@ -522,6 +623,7 @@ class Observation {
   private unhandledResultCode: number | null = null;
   private classes: RecordingRowClasses | null = null;
   private transfer: Transfer | null = null;
+  private blocks: RecordingPreviewOnly | undefined;
   private station: Station | undefined;
   private release = () => {};
   private reported = false;
@@ -685,6 +787,12 @@ class Observation {
       // Observation only.
     }
   }
+  /** Counts why a preview row has no playback. Without a reason the row is playable. */
+  previewOnly(reason: keyof RecordingPreviewOnly | undefined): void {
+    if (!this.enabled) return;
+    this.blocks ??= { path: 0, account: 0, storage: 0, locked: 0, key: 0 };
+    if (reason) this.blocks[reason] = Math.min(10000, this.blocks[reason] + 1);
+  }
   /** Reports the operation once, with the error it failed with, if any. */
   finish(failure?: { error: unknown }): void {
     if (this.reported) return;
@@ -731,6 +839,7 @@ class Observation {
       unhandledReason: this.unhandledReason,
       unhandledResultCode: this.unhandledResultCode,
       rowClasses: this.classes && { ...this.classes },
+      ...(this.blocks ? { previewOnly: { ...this.blocks } } : {}),
       transfer: this.transfer && transferFields(this.transfer, now, received),
     };
     try {
@@ -761,6 +870,87 @@ export class RecordingAccess {
     for (const cache of [this.previewReferences, this.playbackReferences, this.deletions])
       for (const [id, ref] of cache)
         if (changed(ref.stationId) || changed(ref.deviceId)) cache.delete(id);
+  }
+  // Cards can keep a previous list open. A later reply (even one discarded
+  // during paging) can revoke its grants, never create them. A different
+  // camera can refer to the same file, so consider rows before filtering.
+  private revokeConflicts(
+    stationId: string,
+    rows: DatabaseQueryLocal[],
+    earlier?: Map<number, DatabaseQueryLocal>,
+  ): void {
+    if (
+      !Array.isArray(rows) ||
+      !rows.length ||
+      (!this.playbackReferences.size && !this.deletions.size)
+    )
+      return;
+    // The rejected page may name any file. Don't index an unbounded reply.
+    if (rows.length > PREVIEW_LIMIT) {
+      for (const cache of [this.playbackReferences, this.deletions])
+        for (const [id, ref] of cache) if (ref.stationId === stationId) cache.delete(id);
+      return;
+    }
+    const { files, byId, conflicts } = indexFiles(rows, earlier);
+    // One file can be selected under different record IDs in different
+    // lists. Collect both paths of any changed identity before removing
+    // grants so that the result does not depend on insertion order.
+    for (const ref of this.playbackReferences.values()) {
+      if (ref.stationId !== stationId) continue;
+      const current = byId.get(ref.recordId);
+      if (
+        current &&
+        (current.history.storage_path !== ref.row.storage_path ||
+          current.history.start_time?.valueOf() !== ref.startMs ||
+          current.history.end_time?.valueOf() !== ref.endMs ||
+          current.station_sn !== ref.stationId ||
+          current.device_sn !== ref.deviceId ||
+          current.history.device_type !== ref.deviceType)
+      ) {
+        conflicts.add(ref.row.storage_path);
+        conflicts.add(current.history.storage_path);
+      }
+    }
+    for (const ref of this.deletions.values()) {
+      if (ref.stationId !== stationId) continue;
+      const current = byId.get(ref.record.record_id);
+      if (
+        current &&
+        (!matches(ref.record, current) ||
+          current.history.device_type !== ref.record.history.device_type)
+      ) {
+        conflicts.add(ref.record.history.storage_path);
+        conflicts.add(current.history.storage_path);
+      }
+    }
+    for (const [id, ref] of this.playbackReferences) {
+      if (ref.stationId !== stationId) continue;
+      const path = ref.row.storage_path;
+      const file = files.get(path);
+      if (!file && !conflicts.has(path)) continue;
+      const route = this.connection.playback?.(stationId, ref.deviceId);
+      if (
+        !file ||
+        conflicts.has(path) ||
+        file[0]!.station_sn !== stationId ||
+        file[0]!.device_sn !== ref.deviceId ||
+        file[0]!.history.device_type !== ref.deviceType ||
+        !route ||
+        route === 'key_missing' ||
+        route.cipherId !== ref.row.cipher_id ||
+        playbackBlock(file, route, true)
+      )
+        this.playbackReferences.delete(id);
+    }
+    for (const [id, ref] of this.deletions) {
+      if (ref.stationId !== stationId) continue;
+      const path = ref.record.history.storage_path;
+      const file = files.get(path);
+      if (!file && !conflicts.has(path)) continue;
+      const route = this.connection.deletion?.(stationId, ref.deviceId);
+      if (!file || conflicts.has(path) || !route || !uniqueDelete(ref.record, file, route))
+        this.deletions.delete(id);
+    }
   }
   private transfers = new Set<Promise<unknown>>();
   constructor(
@@ -1055,7 +1245,7 @@ export class RecordingAccess {
     accept: (
       code: unknown,
       records: DatabaseQueryLocal[],
-      read: (cursor: string, timeout: number) => Promise<DatabaseQueryLocal[]>,
+      read: (cursor: string, timeout: number) => Promise<PreviewReply>,
       abort: AbortSignal,
       close: () => Promise<void>,
     ) => T,
@@ -1069,8 +1259,11 @@ export class RecordingAccess {
       settings,
       observation,
       async (station, abort) => {
+        // Preserve the record identities across replies even if paging is
+        // interrupted before the caller can process the completed list.
+        const earlier = new Map<number, DatabaseQueryLocal>();
         const request = (cursor: string, timeout?: number) =>
-          awaitEvent<{ code: unknown; records: DatabaseQueryLocal[] }>(
+          awaitEvent<PreviewReply>(
             station,
             'database query local',
             () =>
@@ -1081,6 +1274,7 @@ export class RecordingAccess {
                 () => station.databaseQueryLocalNewest(start, end, cursor),
               ),
             (_s, code: unknown, records: DatabaseQueryLocal[]) => {
+              this.revokeConflicts(id, records, earlier);
               observation.answer(code, records);
               observation.classify(
                 probeRows(records),
@@ -1095,21 +1289,9 @@ export class RecordingAccess {
           );
         const first = await request('0');
         if (abort.aborted) throw new EufyError('cancelled');
-        return accept(
-          first.code,
-          first.records,
-          async (cursor, timeout) => {
-            const { code, records } = await request(cursor, timeout);
-            if (code !== 0 || !Array.isArray(records))
-              throw new EufyError('history_rejected', databaseCode(code));
-            if (records.length > PREVIEW_LIMIT) throw new EufyError('invalid_history_page');
-            return records;
-          },
-          abort,
-          async () => {
-            await station.close();
-          },
-        );
+        return accept(first.code, first.records, request, abort, async () => {
+          await station.close();
+        });
       },
       previewIds,
     );
@@ -1145,7 +1327,7 @@ export class RecordingAccess {
           if (code !== 0 || !Array.isArray(first))
             throw new EufyError('history_rejected', databaseCode(code));
           if (first.length > PREVIEW_LIMIT) throw new EufyError('invalid_history_page');
-          const { records, failure, ...coverage } = await previewHistory(
+          const { records, observed, failure, ...coverage } = await previewHistory(
             stationId,
             day,
             first,
@@ -1169,22 +1351,15 @@ export class RecordingAccess {
           const deletions = new Map<string, DeletionReference>();
           // Check all cameras before filtering. Picture-only and adjacent-day
           // rows cannot participate in a reliable before/after comparison.
-          const paths = new Set<string>(),
-            ambiguous = new Set<string>();
+          const { files, conflicts } = indexFiles(observed);
           const eligible =
             coverage.paging.end === 'end_reached' &&
-            records.every((r) => {
-              if (
-                !r.history ||
-                !Number.isFinite(r.history.start_time?.valueOf()) ||
-                localTime(r.history.start_time).slice(0, 10) !== day
-              )
-                return false;
-              const path = r.history.storage_path;
-              if (paths.has(path)) ambiguous.add(path);
-              paths.add(path);
-              return true;
-            });
+            observed.every(
+              (r) =>
+                r?.history &&
+                Number.isFinite(r.history.start_time?.valueOf()) &&
+                localTime(r.history.start_time).slice(0, 10) === day,
+            );
           const expires = Date.now() + 15 * 60000;
           for (const [index, record] of records.entries()) {
             const deviceId = record?.device_sn;
@@ -1204,17 +1379,23 @@ export class RecordingAccess {
             const id = randomUUID();
             const path = previewImage(row.thumb_path) ? row.thumb_path : undefined;
             references.set(id, { stationId, deviceId, path, expires });
-            const route = this.connection.playback?.(stationId, deviceId);
+            const access = this.connection.playback?.(stationId, deviceId);
+            const route = access === 'key_missing' ? undefined : access;
             let playbackId: string | undefined;
-            if (
-              route &&
-              localOwner(row, start, route) &&
-              row.cipher_id === 0x08000000 + route.cipherId
-            ) {
+            const file = files.get(row.storage_path)!;
+            const conflict =
+              failure?.code === 'invalid_history_page' || conflicts.has(row.storage_path);
+            const block = route && (conflict ? 'path' : playbackBlock(file, route, eligible));
+            if (access) observation.previewOnly(access === 'key_missing' ? 'key' : block);
+            if (route && !block) {
               playbackId = randomUUID();
               playback.set(playbackId, {
                 stationId,
                 deviceId,
+                deviceType: row.device_type,
+                recordId: record.record_id,
+                startMs: row.start_time.valueOf(),
+                endMs: row.end_time.valueOf(),
                 expires,
                 row: {
                   storage_path: row.storage_path,
@@ -1227,11 +1408,11 @@ export class RecordingAccess {
             let deletionId: string | undefined;
             if (
               eligible &&
-              !ambiguous.has(row.storage_path) &&
               deletion &&
+              !conflict &&
               Number.isSafeInteger(record.record_id) &&
               record.record_id > 0 &&
-              localOwner(row, start, deletion)
+              uniqueDelete(record, file, deletion)
             ) {
               const cursor = index < PREVIEW_LIMIT ? '0' : stamp(records[index - 1]!);
               deletionId = randomUUID();
@@ -1353,6 +1534,8 @@ export class RecordingAccess {
         { signal },
         observation,
         async (station, abort) => {
+          // The selected deletion handle was already consumed at admission.
+          const earlier = new Map([[record.record_id, record]]);
           const read = async () => {
             const tx = transaction();
             return awaitEvent<DatabaseQueryLocal[]>(
@@ -1361,6 +1544,7 @@ export class RecordingAccess {
               () => station.databaseQueryLocalNewest(start, end, cursor, tx),
               (_s, code, rows: DatabaseQueryLocal[], reply, explicit) => {
                 if (reply !== tx) return;
+                this.revokeConflicts(stationId, rows, earlier);
                 if (
                   code !== 0 ||
                   !explicit ||
@@ -1393,7 +1577,7 @@ export class RecordingAccess {
               !abort.aborted &&
               ref.expires > Date.now() &&
               current.history.account === record.history.account &&
-              localOwner(current.history, localTime(current.history.start_time), route)
+              deletable(current.history, route)
             );
           };
           const route = this.connection.deletion?.(stationId, deviceId);
@@ -1414,6 +1598,12 @@ export class RecordingAccess {
             'database delete',
             () => {
               issued = true;
+              for (const [key, value] of this.playbackReferences)
+                if (
+                  value.stationId === stationId &&
+                  value.row.storage_path === record.history.storage_path
+                )
+                  this.playbackReferences.delete(key);
               for (const [key, value] of this.deletions)
                 if (value.stationId === stationId && value.record.record_id === record.record_id)
                   this.deletions.delete(key);
@@ -1725,6 +1915,7 @@ export class RecordingAccess {
           const route = this.connection.playback?.(stationId, ref.deviceId);
           if (
             !route ||
+            route === 'key_missing' ||
             route.cipherId !== ref.row.cipher_id ||
             route.camera.getStationSerial() !== stationId ||
             this.playbackReferences.get(id) !== ref ||

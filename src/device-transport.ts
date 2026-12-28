@@ -386,10 +386,10 @@ export class DeviceTransport extends EventEmitter {
           !owner ||
           !device ||
           !service?.canPlayRecording(owner, device) ||
-          !this.previewCameras(stationId)?.has(deviceId) ||
-          !cipherId
+          !this.previewCameras(stationId)?.has(deviceId)
         )
           return undefined;
+        if (!cipherId) return 'key_missing';
         return {
           camera: this.camera(deviceId),
           account: owner.member.admin_user_id,
