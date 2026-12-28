@@ -89,11 +89,23 @@ const panTiltCamera = (
 ): DeviceProfile =>
   Object.freeze({ ...camera(type, family, topology, h3Media), panTilt: routes('h3') });
 
+// Inventory recognition is independent of permission to construct a station session.
+const homeBase2 = { model: 'T8010', type: 0, transport: 'unsupported' } as const;
+
 // Existing additional-H3 software boundary, not a measured minimum for every model.
 export const h3MediaOwner = Object.freeze({
   model: 'T8030',
+  type: 18,
+  transport: 'h3-lan' as const,
   minimumFirmware: Object.freeze([2, 0, 9, 7]),
 });
+
+const stationProfiles = [homeBase2, h3MediaOwner];
+export const stationModel = (model: unknown) => stationProfiles.some((p) => p.model === model);
+export const stationProfile = (row: WireDevice) =>
+  stationProfiles.find(
+    (profile) => profile.model === row.device_model && profile.type === row.device_type,
+  );
 
 // Exact existing discovery and media policy. A camera outside this table is admitted only as
 // a variant under a HomeBase 3, see variantProfile.
@@ -158,8 +170,8 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
     ...camera(314, 'indoor', 'h3-or-standalone', h3Media),
     selfNamedPushes: true,
   }),
-  T8030: Object.freeze({
-    type: 18,
+  [h3MediaOwner.model]: Object.freeze({
+    type: h3MediaOwner.type,
     kind: 'station',
     family: 'homebase',
     topology: 'owner',
@@ -338,6 +350,7 @@ export function variantProfile(raw: WireDevice): DeviceProfile | undefined {
     parent: unknown = raw.parent_sn;
   if (
     !receivedModel(model) ||
+    stationModel(model) ||
     modelProfile(model) ||
     Object.hasOwn(accessoryProfiles, model) ||
     typeof parent !== 'string' ||

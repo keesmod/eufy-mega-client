@@ -5,6 +5,8 @@ import {
   exactDeviceProfile,
   modelProfile,
   receivedModel,
+  stationProfile,
+  stationModel,
   variantProfile,
   type AccessoryProfile,
 } from './device-profiles.js';
@@ -221,12 +223,36 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
     }
     raw.set(item.device_sn, item as WireDevice);
   });
+  const stationInventory: NonNullable<DiscoveryResult['stationInventory']> = [];
+  for (const row of accountRows) {
+    const profile = stationProfile(row);
+    if (!profile || (row.parent_sn !== '' && row.parent_sn !== row.device_sn)) continue;
+    stationInventory.push({
+      id: row.device_sn,
+      index: items.indexOf(row),
+      model: profile.model,
+      firmware: diagnosticVersion(row.main_sw_version) ?? null,
+      transport: profile.transport,
+      childIds: accountRows
+        .filter(
+          (child) =>
+            child !== row &&
+            child.parent_sn === row.device_sn &&
+            Number.isInteger(child.device_type) &&
+            !stationModel(child.device_model),
+        )
+        .map((child) => child.device_sn),
+    });
+  }
   const owners = new Map<string, ConnectionOwner>();
   const relationships = new Map<string, DeviceRelationship>();
   for (const [id, device] of raw) {
     const profile = deviceProfile(device)!;
     if (profile.kind === 'station') {
-      if (device.parent_sn && device.parent_sn !== id) {
+      if (
+        stationProfile(device)?.transport !== 'h3-lan' ||
+        (device.parent_sn && device.parent_sn !== id)
+      ) {
         relationships.set(id, { kind: 'unsupported', reason: 'invalid_device_relationship' });
       } else {
         owners.set(id, { id, kind: 'station', transport: 'h3-lan' });
@@ -281,12 +307,7 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
       if (row.parent_sn !== id)
         code = row.parent_sn === '' ? 'invalid_device_relationship' : 'unsupported_station';
     } else if (row.parent_sn === '' || row.parent_sn === id) code = 'invalid_device_relationship';
-    else if (
-      owner?.kind === 'station' &&
-      owner.transport === 'h3-lan' &&
-      raw.get(owner.id)?.device_model === 'T8030'
-    )
-      stationId = owner.id;
+    else if (owner?.kind === 'station' && owner.transport === 'h3-lan') stationId = owner.id;
     else code = 'unsupported_station';
     if (code) {
       issues.push({ index, deviceId: id, code, context: context(row), ...received(row) });
@@ -319,6 +340,7 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
   }
   return {
     result: {
+      stationInventory,
       devices,
       relationships: [...relationships].map(([deviceId, relationship]) => ({
         deviceId,
