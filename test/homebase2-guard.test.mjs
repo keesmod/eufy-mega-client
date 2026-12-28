@@ -456,12 +456,15 @@ for (const timing of ['older request', 'download timeout', 'lost reply']) {
       assert.equal(command.commandType, CommandType.CMD_CAMERA_INFO);
       state.reads++;
     };
-    const reply = (mode) =>
+    let replies = 0;
+    const reply = (mode) => {
+      replies++;
       station.p2pSession.emit('camera info', {
         params: [
           { dev_type: 255, param_type: CommandType.CMD_SET_ARMING, param_value: String(mode) },
         ],
       });
+    };
     if (timing === 'older request') station.getCameraInfo();
     else t.mock.timers.enable({ apis: ['setTimeout'] });
     const read = client.refreshStationState(id, undefined, { diagnosticsOnly: true });
@@ -490,6 +493,15 @@ for (const timing of ['older request', 'download timeout', 'lost reply']) {
     assert.equal((await change).commandSent, true);
     assert.equal(state.connected, true);
     assert.deepEqual(state.sent, [0]);
+    // Unanswered requests keep the protection. The last answer ends it without a close.
+    assert.ok(replies < state.reads);
+    assert.equal(transport.cameraInfoOutstanding.get(station), state.reads - replies);
+    assert.equal(transport.pendingDiagnosticReply.has(station), true);
+    if (timing !== 'lost reply') {
+      while (replies < state.reads) reply(0);
+      assert.equal(transport.cameraInfoOutstanding.has(station), false);
+      assert.equal(transport.pendingDiagnosticReply.has(station), false);
+    }
     station.emit('close', station);
     assert.equal(transport.pendingDiagnosticReply.has(station), false);
     assert.equal(transport.cameraInfoOutstanding.has(station), false);
