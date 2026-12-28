@@ -546,7 +546,9 @@ if (caps.recordingPreviews?.available) {
   `downloadRecording` and `deleteRecordings` reject preview IDs with
   `recording_expired` before contacting the station. Only local JPEG paths under
   `/media/` with plain directory and file names qualify. A missing or rejected path
-  returns `thumbnail_unavailable`. Invalid image bytes return `invalid_thumbnail`.
+  returns `thumbnail_unavailable`. The client checks that the response is a
+  buffer of 3 to 5,000,000 bytes starting with the JPEG signature `FF D8 FF`.
+  Failure returns `invalid_thumbnail`. The client does not decode the image.
 - Use the same abort signal or observation options as for a list. A preview
   request owns the station until it ends, including cancellation. Its
   observation reports a `list` with command 10017 and limit 20.
