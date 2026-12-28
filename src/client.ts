@@ -164,6 +164,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
       experimentalStandalone: this.experimentalStandalone,
     });
     if (this.closed) throw new EufyError('client_closed');
+    this.transport?.reconcileRecordingPreviews(inventory);
     this.inventory = inventory;
     this.devices = inventory.raw;
     return structuredClone(inventory.result);
@@ -351,6 +352,16 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
   ): Promise<EnableSwitchResult> {
     return (await this.deviceTransport()).setEnabled(cameraId, enabled, signal);
   }
+  /** Discovery can replace the inventory while the transport loads. Admit synchronously
+   * after the freshness check, before another discovery can invalidate the selection. */
+  private async useRecordings<T>(
+    start: (access: DeviceTransport['recordings']) => Promise<T>,
+  ): Promise<T> {
+    const transport = await this.deviceTransport();
+    if (this.closed) throw new EufyError('client_closed');
+    if (this.loaded !== this.devices) throw new EufyError('devices_busy');
+    return start(transport.recordings);
+  }
   /**
    * `options` is an abort signal or {@link RecordingOperationOptions}, which can
    * also observe the operation and its connection. The same holds for the
@@ -362,23 +373,35 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     cameraIds?: string[],
     options?: AbortSignal | RecordingOperationOptions,
   ) {
-    return (await this.deviceTransport()).recordings.list(stationId, day, cameraIds, options);
+    return this.useRecordings((access) => access.list(stationId, day, cameraIds, options));
+  }
+  /**
+   * Read the newest station page for cameras with recordingPreviews. The
+   * returned IDs grant thumbnail access only. Since 0.31.18, see docs/API.md.
+   */
+  async listRecordingPreviews(
+    stationId: string,
+    day: string,
+    cameraIds?: string[],
+    options?: AbortSignal | RecordingOperationOptions,
+  ) {
+    return this.useRecordings((access) => access.previews(stationId, day, cameraIds, options));
   }
   async recordingCalendar(
     stationId: string,
     month: string,
     options?: AbortSignal | RecordingOperationOptions,
   ): Promise<string[]> {
-    return (await this.deviceTransport()).recordings.calendar(stationId, month, options);
+    return this.useRecordings((access) => access.calendar(stationId, month, options));
   }
   async recordingThumbnail(
     id: string,
     options?: AbortSignal | RecordingOperationOptions,
   ): Promise<Buffer> {
-    return (await this.deviceTransport()).recordings.thumbnail(id, options);
+    return this.useRecordings((access) => access.thumbnail(id, options));
   }
   async downloadRecording(id: string, options?: AbortSignal | RecordingDownloadOptions) {
-    return (await this.deviceTransport()).recordings.download(id, options);
+    return this.useRecordings((access) => access.download(id, options));
   }
   /**
    * ha-eufy-cam#499: deletes 1 to 100 listed recordings of one HomeBase from its
@@ -393,7 +416,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     ids: string[],
     options?: AbortSignal | RecordingOperationOptions,
   ): Promise<{ deleted: number }> {
-    return (await this.deviceTransport()).recordings.delete(ids, options);
+    return this.useRecordings((access) => access.delete(ids, options));
   }
   /**
    * ha-eufy-cam#178, diagnostic only: sends one read-only 10017 request for the
@@ -407,7 +430,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     id: string,
     options?: Omit<RecordingOperationOptions, 'onObservation'>,
   ): Promise<RecordingObservation> {
-    return (await this.deviceTransport()).recordings.probe(id, options);
+    return this.useRecordings((access) => access.probe(id, options));
   }
   async snapshot(id: string, signal?: AbortSignal): Promise<Snapshot> {
     return (await this.deviceTransport()).snapshot(id, signal);

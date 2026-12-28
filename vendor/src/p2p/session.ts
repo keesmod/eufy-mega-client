@@ -4500,6 +4500,12 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                       };
                     }
                     if (record.table_name === "history_record_info") {
+                      // #415: the first wrapper may be a picture with the same record number.
+                      // Only the history row can establish ownership of its thumbnail.
+                      if (!Number.isSafeInteger(tableRecord.record_id) || tmpRecord.history !== undefined)
+                        throw new Error("Ambiguous local history record");
+                      tmpRecord.device_sn = tableRecord.device_sn;
+                      tmpRecord.station_sn = tableRecord.station_sn;
                       tmpRecord.history = {
                         device_type: (tableRecord as P2PDatabaseQueryLocalHistoryRecordInfo).device_type,
                         account: (tableRecord as P2PDatabaseQueryLocalHistoryRecordInfo).account,

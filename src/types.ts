@@ -47,6 +47,8 @@ export interface CameraCapabilities {
   snapshot: CameraMediaCapability;
   live: CameraMediaCapability;
   recordings: CameraMediaCapability;
+  /** Since 0.31.18. Bounded history and thumbnails without playback or deletion. */
+  readonly recordingPreviews?: CameraMediaCapability;
   /**
    * Since 0.30.3, ha-eufy-cam#229: moves to a saved preset. This client always
    * sets it. Available only for an admitted T8170, and since 0.31.14
@@ -752,6 +754,17 @@ export interface StationConnectOptions {
    */
   onKeySetup?: (observation: StationKeySetupObservation) => void;
 }
+/**
+ * The newest station page, filtered to the requested cameras. At the station
+ * limit, older rows may exist even when the filtered list is empty.
+ */
+export interface RecordingPreviewPage {
+  recordings: Recording[];
+  /** Station rows before filtering. */
+  returned: number;
+  /** True when the station filled the page. */
+  truncated: boolean;
+}
 export interface Recording {
   id: string;
   deviceId: string;
@@ -784,13 +797,13 @@ export interface RecordingQueryPage {
   /**
    * The inner database command of the page: 10006 for a list, and since 0.31.10
    * also 10011 for a list page of the HomeBase 3 history fallback, 10008 for a
-   * calendar and 10017 for a probe. Since 0.31.17 also 10001 for a delete
+   * calendar and 10017 for a preview list or probe. Since 0.31.17 also 10001 for a delete
    * command. Since 0.31.10.
    */
   command: number;
   /**
    * Rows requested: 100, 500, 2000 or 10000 for a 10006 list page, 50 for a 10011
-   * list page, 0 for a calendar, 20 for a probe. For a delete command the
+   * list page, 0 for a calendar, 20 for a preview list or probe. For a delete command the
    * records it carried, 1 to 20.
    */
   limit: number;

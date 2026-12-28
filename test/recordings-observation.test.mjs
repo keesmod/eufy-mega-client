@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
 import { PassThrough } from 'node:stream';
 import { EufyMegaClient } from '../dist/index.js';
+import { cloudFixture } from './fixtures/mega-cloud.mjs';
+import { activeHomeBase2Inventory } from './fixtures/homebase2.mjs';
 import { discover } from '../dist/discovery.js';
 import { DeviceTransport } from '../dist/device-transport.js';
 import { Station } from '../dist/vendor/http/index.js';
@@ -51,6 +53,11 @@ const eufyCam = {
   params: [],
 };
 const owners = {
+  previews: {
+    rows: [...activeHomeBase2Inventory(), homeBase, eufyCam],
+    owner: 'T8010_TEST',
+    camera: 'CAM_0',
+  },
   standalone: { rows: [t8410], owner: 'T8410_FIXTURE', camera: 'T8410_FIXTURE' },
   station: { rows: [homeBase, eufyCam], owner: 'T8030_OWNER', camera: 'T8161_FIXTURE' },
 };
@@ -90,7 +97,7 @@ const pageLimits = (operation, command) =>
   ({
     probe: { 10017: [20] },
     calendar: { 10008: [0] },
-    list: { 10006: [100, 500, 2000, 10000], 10011: [50] },
+    list: { 10006: [100, 500, 2000, 10000], 10011: [50], 10017: [20] },
     delete: {
       10006: [100, 500, 2000, 10000],
       10011: [50],
@@ -171,11 +178,13 @@ const countByDate = (data, mIntRet = 0) => ({
  * message through the session's parser, `ack` the session's result for a sent
  * command through its DATA result handling.
  */
-async function rig(kind, { connected = true } = {}) {
+async function rig(kind, { connected = true, client } = {}) {
   const { rows, owner, camera } = owners[kind];
-  const transport = new DeviceTransport();
-  const inventory = discover(rows, { experimentalStandalone: true });
-  await transport.load(inventory.raw, inventory);
+  const transport = client ? await client.deviceTransport() : new DeviceTransport();
+  if (!client) {
+    const inventory = discover(rows, { experimentalStandalone: true });
+    await transport.load(inventory.raw, inventory);
+  }
   const station = transport.stations.get(owner);
   assert.ok(station instanceof Station);
   const session = station.p2pSession;
@@ -257,7 +266,7 @@ async function rig(kind, { connected = true } = {}) {
     },
     async done() {
       session.connected = false;
-      await transport.close();
+      await (client ?? transport).close();
     },
   };
 }
@@ -922,7 +931,9 @@ test('the client passes a signal or recording options through unchanged', async 
       async (...args) => calls.push([name, ...args]),
     ]),
   );
-  const client = { deviceTransport: async () => ({ recordings }) };
+  const client = Object.assign(Object.create(EufyMegaClient.prototype), {
+    deviceTransport: async () => ({ recordings }),
+  });
   const signal = new AbortController().signal;
   const options = { signal, onObservation() {}, onProgress() {}, onLookup() {} };
   const { prototype } = EufyMegaClient;
@@ -1868,7 +1879,9 @@ test('a probe refuses every owner but an experimental standalone camera before a
 test('the client passes the probe and its options through unchanged', async () => {
   const calls = [];
   const recordings = { probe: async (...args) => (calls.push(args), { operation: 'probe' }) };
-  const client = { deviceTransport: async () => ({ recordings }) };
+  const client = Object.assign(Object.create(EufyMegaClient.prototype), {
+    deviceTransport: async () => ({ recordings }),
+  });
   const options = { signal: new AbortController().signal, onProgress() {}, onLookup() {} };
   const { prototype } = EufyMegaClient;
   assert.deepEqual(await prototype.probeStandaloneRecordings.call(client, 'S'), {
@@ -4002,11 +4015,11 @@ test('a delete on a busy owner, or on one whose station has no delete command, s
 
 test('the client passes deleteRecordings to the recordings of its transport unchanged', async () => {
   const calls = [];
-  const client = {
+  const client = Object.assign(Object.create(EufyMegaClient.prototype), {
     deviceTransport: async () => ({
       recordings: { delete: async (...args) => (calls.push(args), { deleted: 1 }) },
     }),
-  };
+  });
   const signal = new AbortController().signal;
   const options = { signal, onObservation() {}, onProgress() {}, onLookup() {} };
   const { prototype } = EufyMegaClient;
@@ -4016,4 +4029,325 @@ test('the client passes deleteRecordings to the recordings of its transport unch
     [['a'], signal],
     [['a', 'b'], options],
   ]);
+});
+
+// #415: real 10017 parser, preview IDs and the same mixed-account transport as the public API.
+const previewRow = (r, id, patch) =>
+  history(r.owner, r.camera, id, { device_type: 14, cipher_id: 7, ...patch });
+const previewReply = (rows, code = 0) =>
+  local([{ table_name: 'history_record_info', payload: rows }], code);
+
+test('HomeBase 2 month markers, bounded local history and JPEG never grant playback or deletion', async (t) => {
+  const r = await rig('previews');
+  t.after(() => r.done());
+  const client = Object.assign(Object.create(EufyMegaClient.prototype), {
+    deviceTransport: async () => r.transport,
+  });
+  const api = EufyMegaClient.prototype;
+  const reports = [];
+  const { owner, camera } = r;
+  r.respond((entry) => {
+    r.ack(entry, 0);
+    if (entry.json.payload.cmd === 10008) {
+      r.reply(
+        countByDate([
+          { days: '20261015', count: 1 },
+          { days: '20261016', count: 0 },
+          { days: '20261101', count: 3 },
+        ]),
+      );
+    } else {
+      r.reply(
+        previewReply([
+          previewRow(r, 1, { start_time: DAY + ' 00:00:00' }),
+          previewRow(r, 2, { start_time: DAY + ' 23:59:52', end_time: '2026-10-16 00:00:02' }),
+          previewRow(r, 3, { device_sn: 'CAM_1' }),
+          previewRow(r, 4, { device_sn: eufyCam.device_sn, station_sn: homeBase.device_sn }),
+          previewRow(r, 5, { start_time: '2026-10-14 23:59:55' }),
+          previewRow(r, 6, { start_time: '2026-10-16 00:00:00', end_time: '2026-10-16 00:00:20' }),
+        ]),
+      );
+    }
+  });
+  assert.deepEqual(await api.recordingCalendar.call(client, owner, '2026-10'), [DAY]);
+  const page = await api.listRecordingPreviews.call(client, owner, DAY, [camera], {
+    onObservation: (o) => reports.push(o),
+  });
+  assert.equal(page.returned, 6);
+  assert.equal(page.truncated, false);
+  assert.deepEqual(
+    page.recordings.map((x) => [x.stationId, x.deviceId, x.start, x.thumbnail]),
+    [
+      [owner, camera, DAY + 'T23:59:52', true],
+      [owner, camera, DAY + 'T00:00:00', true],
+    ],
+  );
+  assert.doesNotMatch(JSON.stringify(page), /cipher|storage_path|thumb_path|media\/|record_id/);
+  const report = only(reports);
+  assert.equal(report.operation, 'list');
+  assert.equal(report.pages[0].command, 10017);
+  assert.equal(report.rowClasses.cipherId, 6);
+  assert.deepEqual(
+    r.sent.map(
+      ({
+        json: {
+          payload: { cmd, payload: p },
+        },
+      }) => [cmd, p.start_date, p.end_date, p.start_time],
+    ),
+    [
+      [10008, '20261001', '20261101', undefined],
+      [10017, '20261015', '20261016', '0'],
+    ],
+  );
+  const id = page.recordings[0].id;
+  const jpeg = Buffer.from([255, 216, 255, 1, 255, 217]);
+  let images = 0;
+  r.station.downloadImage = (path) => {
+    images++;
+    assert.equal(path, previewRow(r, 2).thumb_path);
+    r.station.emit('image download', r.station, 'other', Buffer.from([0]));
+    r.station.emit('image download', r.station, path, jpeg);
+  };
+  assert.deepEqual(await api.recordingThumbnail.call(client, id), jpeg);
+  await assert.rejects(api.downloadRecording.call(client, id), { code: 'recording_expired' });
+  await assert.rejects(api.deleteRecordings.call(client, [id]), { code: 'recording_expired' });
+  assert.equal(r.transport.recordings.references.size, 0);
+  assert.equal(r.sent.length, 2);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  t.mock.timers.tick(15 * 60000);
+  await assert.rejects(r.transport.recordings.thumbnail(id), { code: 'recording_expired' });
+  assert.equal(images, 1);
+  r.released();
+});
+
+test('HomeBase 2 marks a full newest page truncated before camera filtering', async (t) => {
+  const r = await rig('previews');
+  t.after(() => r.done());
+  const { owner, camera } = r;
+  const access = r.transport.recordings;
+  r.respond(() =>
+    r.reply(
+      previewReply(
+        Array.from({ length: 20 }, (_, i) =>
+          previewRow(r, i, {
+            thumb_path:
+              ['/media/dir/../other.jpg', '/media/dir/clip.dat', 'https://example.invalid/a.jpg'][
+                i
+              ] ?? '',
+          }),
+        ),
+      ),
+    ),
+  );
+  assert.deepEqual(await access.previews(owner, DAY, ['CAM_1']), {
+    recordings: [],
+    returned: 20,
+    truncated: true,
+  });
+  const all = await access.previews(owner, DAY);
+  assert.equal(all.recordings.length, 20);
+  assert.equal(all.truncated, true);
+  assert.ok(all.recordings.every((x) => x.deviceId === camera && !x.thumbnail));
+  await assert.rejects(access.thumbnail(all.recordings[0].id), { code: 'thumbnail_unavailable' });
+  assert.equal(r.sent.length, 2);
+});
+
+test('preview admission rejects mixed owners, full lists, invalid days and concurrent work before sending', async (t) => {
+  const r = await rig('previews');
+  t.after(() => r.done());
+  const { owner, camera } = r;
+  const access = r.transport.recordings;
+  assert.equal(r.transport.cameraCapabilities(eufyCam.device_sn).recordings.available, true);
+  assert.equal(
+    r.transport.cameraCapabilities(eufyCam.device_sn).recordingPreviews.available,
+    false,
+  );
+  await assert.rejects(access.previews(owner, DAY, [camera, eufyCam.device_sn]), {
+    code: 'invalid_camera_filter',
+  });
+  await assert.rejects(access.previews(homeBase.device_sn, DAY), {
+    code: 'camera_media_unverified',
+  });
+  await assert.rejects(access.previews(owner, '2026-02-29'), { code: 'invalid_recording_date' });
+  await assert.rejects(access.list(owner, DAY), { code: 'camera_media_unverified' });
+  assert.equal(r.sent.length, 0);
+  const signal = new AbortController();
+  const waiting = access.previews(owner, DAY, undefined, signal.signal);
+  await turns();
+  await assert.rejects(access.calendar(owner, '2026-10'), { code: 'station_busy' });
+  await assert.rejects(access.previews(owner, DAY), { code: 'station_busy' });
+  assert.equal(r.sent.length, 1);
+  signal.abort();
+  await assert.rejects(waiting, { code: 'cancelled' });
+  assert.equal(access.busy(owner), false);
+  assert.equal(r.closes(), 1);
+  r.released();
+});
+
+test('HomeBase 2 rejects malformed pages atomically and invalidates previews on camera removal', async (t) => {
+  for (const [code, build] of [
+    [
+      'invalid_recording',
+      (r) => previewReply([previewRow(r, 1), previewRow(r, 2, { station_sn: homeBase.device_sn })]),
+    ],
+    ['invalid_recording', (r) => previewReply([previewRow(r, 1, { storage_path: '' })])],
+    ['invalid_recording', (r) => previewReply([previewRow(r, 1, { device_type: 31 })])],
+    [
+      'invalid_recording_date',
+      (r) => previewReply([previewRow(r, 1, { end_time: DAY + ' 00:00:00' })]),
+    ],
+    [
+      'invalid_history_page',
+      (r) => previewReply(Array.from({ length: 21 }, (_, i) => previewRow(r, i))),
+    ],
+    ['history_rejected', () => previewReply([], -1)],
+  ]) {
+    const r = await rig('previews');
+    try {
+      r.respond(() => r.reply(build(r)));
+      await assert.rejects(r.transport.recordings.previews(r.owner, DAY), { code });
+      assert.equal(r.transport.recordings.previewReferences.size, 0);
+      assert.equal(r.transport.recordings.busy(r.owner), false);
+    } finally {
+      await r.done();
+    }
+  }
+  const r = await rig('previews');
+  t.after(() => r.done());
+  r.respond(() => r.reply(previewReply([previewRow(r, 1)])));
+  const access = r.transport.recordings;
+  const page = await access.previews(r.owner, DAY);
+  const inventory = discover(owners.previews.rows.filter((d) => d.device_sn !== r.camera));
+  await r.transport.load(inventory.raw, inventory);
+  assert.equal(access.previewReferences.size, 0);
+  await assert.rejects(access.thumbnail(page.recordings[0].id), { code: 'recording_expired' });
+});
+
+test('a picture with the same record number cannot relabel a foreign history row', async (t) => {
+  const r = await rig('previews');
+  t.after(() => r.done());
+  r.respond(() =>
+    r.reply(
+      local([
+        { table_name: 'record_crop_picture_info', payload: [picture(r.owner, r.camera, 1)] },
+        { table_name: 'history_record_info', payload: [previewRow(r, 1, { device_sn: 'CAM_1' })] },
+      ]),
+    ),
+  );
+  const page = await r.transport.recordings.previews(r.owner, DAY, [r.camera]);
+  assert.equal(page.recordings.length, 0);
+  assert.equal(r.transport.recordings.previewReferences.size, 0);
+});
+
+test('ambiguous history IDs cannot collapse a local page into one apparently valid preview', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const r = await rig('previews');
+  t.after(() => r.done());
+  r.respond(() =>
+    r.reply(previewReply([previewRow(r, 1), previewRow(r, 1, { device_sn: 'CAM_1' })])),
+  );
+  const waiting = settled(r.transport.recordings.previews(r.owner, DAY));
+  await turns();
+  t.mock.timers.tick(15001);
+  assert.equal((await waiting).code, 'device_request_timeout');
+  assert.equal(r.unhandled[0]?.reason, 'parse_error');
+  assert.equal(r.transport.recordings.previewReferences.size, 0);
+  r.released();
+});
+
+test('public discovery revokes removed cameras even when the next transport load sees them again', async (t) => {
+  const rows = activeHomeBase2Inventory();
+  const client = new EufyMegaClient(cloudFixture({ inventory: rows }).options);
+  await client.connect();
+  await client.discoverDevices();
+  const r = await rig('previews', { client });
+  t.after(() => r.done());
+  r.respond(() => r.reply(previewReply([previewRow(r, 1)])));
+  const page = await client.listRecordingPreviews(r.owner, DAY, [r.camera]);
+  const id = page.recordings[0].id;
+  let reads = 0;
+  r.station.downloadImage = (path) => {
+    reads++;
+    r.station.emit('image download', r.station, path, Buffer.from([255, 216, 255]));
+  };
+  await client.discoverDevices();
+  await client.recordingThumbnail(id);
+  const camera = rows.shift();
+  assert.equal(camera.device_sn, r.camera);
+  await client.discoverDevices();
+  rows.unshift(camera);
+  await client.discoverDevices();
+  await assert.rejects(client.recordingThumbnail(id), { code: 'recording_expired' });
+  assert.equal(reads, 1);
+
+  r.respond(() => {});
+  const pending = settled(client.listRecordingPreviews(r.owner, DAY, [r.camera]));
+  await turns();
+  assert.equal(r.sent.length, 2);
+  rows.shift();
+  await client.discoverDevices();
+  r.reply(previewReply([previewRow(r, 2)]));
+  assert.equal((await pending).code, 'cancelled');
+  assert.equal(r.transport.recordings.previewReferences.size, 0);
+  r.released();
+});
+
+test('preview history and calendar rejections carry only safe integer remote codes', async () => {
+  for (const [result, expected] of [
+    ['SYNTHETIC', undefined],
+    [1.5, undefined],
+    [Number.MAX_SAFE_INTEGER + 1, undefined],
+    [-4, -4],
+  ]) {
+    for (const calendar of [true, false]) {
+      const r = await rig('previews');
+      try {
+        r.respond(() => r.reply(calendar ? countByDate([], result) : previewReply([], result)));
+        const access = r.transport.recordings;
+        const code = calendar ? 'calendar_rejected' : 'history_rejected';
+        await assert.rejects(
+          calendar ? access.calendar(r.owner, '2026-10') : access.previews(r.owner, DAY),
+          {
+            code,
+            remoteCode: expected,
+            message: expected === undefined ? code : code + ' (' + expected + ')',
+          },
+        );
+      } finally {
+        await r.done();
+      }
+    }
+  }
+});
+
+test('discovery that replaces the inventory while loading a transport blocks stale preview admission', async (t) => {
+  const rows = activeHomeBase2Inventory();
+  const client = new EufyMegaClient(cloudFixture({ inventory: rows }).options);
+  await client.connect();
+  await client.discoverDevices();
+  const r = await rig('previews', { client });
+  t.after(() => r.done());
+  r.respond(() => r.reply(previewReply([previewRow(r, 1)])));
+  await client.discoverDevices();
+  const load = r.transport.load.bind(r.transport);
+  t.mock.method(
+    r.transport,
+    'load',
+    async (...args) => {
+      await load(...args);
+      assert.equal(rows.shift().device_sn, r.camera);
+      await client.discoverDevices();
+    },
+    { times: 1 },
+  );
+  await assert.rejects(client.listRecordingPreviews(r.owner, DAY, [r.camera]), {
+    code: 'devices_busy',
+  });
+  assert.equal(r.sent.length, 0);
+  assert.equal(r.transport.recordings.previewReferences.size, 0);
+  await assert.rejects(client.listRecordingPreviews(r.owner, DAY, [r.camera]), {
+    code: 'invalid_camera_filter',
+  });
+  assert.equal(r.sent.length, 0);
 });

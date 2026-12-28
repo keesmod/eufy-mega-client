@@ -1281,6 +1281,11 @@ test('capabilities preserve individual feature failures and operation policy sel
       snapshot: { available: true, status: 'experimental', reason: null },
       live: { available: false, status: 'unsupported', reason: 'camera_media_unverified' },
       recordings: { available: true, status: 'experimental', reason: null },
+      recordingPreviews: {
+        available: false,
+        status: 'unsupported',
+        reason: 'operation_outside_hardware_scope',
+      },
       presets: {
         available: false,
         status: 'unsupported',
@@ -1335,6 +1340,7 @@ test('capabilities preserve individual feature failures and operation policy sel
         'invalid_connection_credentials',
         'invalid_connection_credentials',
         'camera_media_unverified',
+        'operation_outside_hardware_scope', // recordingPreviews
         'operation_outside_hardware_scope',
         'operation_outside_hardware_scope',
         'operation_outside_hardware_scope',

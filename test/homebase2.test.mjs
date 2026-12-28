@@ -4,7 +4,10 @@ import { EufyMegaClient } from '../dist/index.js';
 import { discover } from '../dist/discovery.js';
 import { CommandType } from '../dist/vendor/p2p/types.js';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
-import { homeBase2Inventory } from './fixtures/homebase2.mjs';
+import {
+  homeBase2Inventory,
+  activeHomeBase2Inventory as activeInventory,
+} from './fixtures/homebase2.mjs';
 
 // Synthetic Mega descriptors. Only the T8010 model was observed via HomeKit.
 const row = (device_sn, device_model, device_type, parent_sn = '') => ({
@@ -128,24 +131,7 @@ test('observed T8140-R rows belong to the trailing T8010 without an H3 session',
   );
 });
 
-function activeInventory() {
-  const rows = homeBase2Inventory();
-  const owner = rows.at(-1);
-  Object.assign(owner, {
-    device_sn: 'T8010_TEST',
-    main_sw_version: '3.4.2.6',
-    p2p_did: 'synthetic',
-    member: { admin_user_id: 'synthetic' },
-    params: [],
-  });
-  for (const c of rows.slice(0, 3)) {
-    c.parent_sn = owner.device_sn;
-    c.params = [];
-  }
-  return rows;
-}
-
-test('verified HomeBase 2 and H3 owners stay isolated, with read-only modes and no H2 recordings', async () => {
+test('verified HomeBase 2 and H3 owners stay isolated, with read-only modes and preview-only H2 recordings', async () => {
   const rows = activeInventory();
   const f = cloudFixture({ inventory: [...rows, hb3, row('CAM_B', 'T8113', 8, hb3.device_sn)] }),
     client = new EufyMegaClient(f.options);
@@ -162,7 +148,7 @@ test('verified HomeBase 2 and H3 owners stay isolated, with read-only modes and 
       const caps = await client.getCameraCapabilities(child.device_sn);
       assert.deepEqual(
         Object.keys(caps).filter((k) => caps[k].available),
-        ['snapshot', 'live'],
+        ['snapshot', 'live', 'recordingPreviews'],
       );
     }
     for (const event of ['notification', 'motion', 'person'])

@@ -10,7 +10,8 @@ with at least one T8140-R/type 14 on a unique channel. Other roots remain
 inventory-only. Use the same `connectStation`, `refreshStationState`,
 `snapshot` and bounded `startLive` calls as for HomeBase 3. Check each
 camera's capabilities. Guard mode is read-only (`guardModeControl: false`,
-`availableModes: []`). Recordings, detections and accessory controls are
+`availableModes: []`). [Recording previews](#recording-previews) have their own
+capability. Playback, deletion, detections and accessory controls remain
 unavailable on this route.
 
 ## Camera quick start
@@ -505,7 +506,58 @@ except `connection_busy`, which leaves another caller's attempt alone. From the
 renewal it follows a confirmed STOP, while another caller opens the fresh
 session. An old stream handle cannot stop a newer stream.
 
+## Recording previews
+
+Since 0.31.18, check the camera's optional `recordingPreviews` capability
+for the experimental, read-only HomeBase 2 route. Use the existing
+[`recordings` workflow](#recordings) for HomeBase 3. Older clients omit
+`recordingPreviews`. Treat a missing field as unavailable.
+
+```ts
+const caps = await client.getCameraCapabilities(cameraId);
+if (caps.recordingPreviews?.available) {
+  const days = await client.recordingCalendar(stationId, month);
+  if (days.includes(day)) {
+    const page = await client.listRecordingPreviews(stationId, day, [cameraId]);
+    const preview = page.recordings.find((row) => row.thumbnail);
+    if (preview) await client.recordingThumbnail(preview.id);
+    // When page.truncated is true, tell the user earlier clips may be missing.
+  }
+}
+```
+
+- Supply a local month (`YYYY-MM`) and day (`YYYY-MM-DD`) in the installation's
+  time zone. The calendar indicates days with activity across the station.
+  Its values cannot tell how many clips a particular camera recorded.
+- `listRecordingPreviews(stationId, day, cameraIds?, options?)` reads one
+  newest page of up to 20 station records. Omit the camera list for all
+  admitted cameras of that station. A foreign camera fails with
+  `invalid_camera_filter`. Filters apply after the station limit.
+- `RecordingPreviewPage` contains `recordings` sorted by descending local start
+  time, `returned` before filtering and `truncated`. A full page sets
+  `truncated` even if filtering leaves no previews. A short page makes no
+  completeness guarantee. Only clips that start on the requested day qualify.
+- Each result has the fields of a `Recording`. Its opaque ID is for
+  `recordingThumbnail` only and expires after 15 minutes or earlier on
+  eviction, camera removal, a change of owner or client close. Each discovery
+  revokes affected previews and cancels pending reads, even if the device
+  reappears before the next request. A selected history row must match the
+  admitted camera type and station.
+  `downloadRecording` and `deleteRecordings` reject preview IDs with
+  `recording_expired` before contacting the station. Only local JPEG paths under
+  `/media/` with plain directory and file names qualify. A missing or rejected path
+  returns `thumbnail_unavailable`. The client checks that the response is a
+  buffer of 3 to 5,000,000 bytes starting with the JPEG signature `FF D8 FF`.
+  Failure returns `invalid_thumbnail`. The client does not decode the image.
+- Use the same abort signal or observation options as for a list. A preview
+  request owns the station until it ends, including cancellation. Its
+  observation reports a `list` with command 10017 and limit 20.
+
 ## Recordings
+
+If discovery replaces the inventory while the transport loads, the recording
+operation fails with `devices_busy` before sending a request. Start again with
+the current inventory.
 
 - `recordingCalendar(stationId, 'YYYY-MM', signal?)` returns presence dates for
   the HomeBase. Calendar markers are not camera-specific counts.
@@ -712,7 +764,7 @@ settlement of `completed`.
 
 ### Recording operation observation, 0.30.1
 
-`listRecordings`, `recordingCalendar`, `recordingThumbnail`,
+`listRecordings`, `listRecordingPreviews`, `recordingCalendar`, `recordingThumbnail`,
 `downloadRecording` and `deleteRecordings` accept `RecordingOperationOptions`
 in place of the signal:
 `{ signal?, onObservation?, onProgress?, onLookup? }`. A plain signal works as
@@ -742,7 +794,7 @@ attaches no listener.
 | `elapsedMs`           | Milliseconds since the operation started                                                                                                                                                                                                                                                                                             |
 | `pages`               | A list: one entry per query page sent, at most 4, the first two and the last two when more were sent. A calendar: one entry with `limit: 0`. A probe: one entry with `limit: 20`. A delete: one entry per page of the days it read again, then one per delete command, with the same bound as a list. A thumbnail or download: empty |
 | `historyPages`        | Since 0.31.10. The 10011 pages a list, or since 0.31.17 the day read of a delete, sent after a capped 10006 answer of a HomeBase 3, see [HomeBase 3 history pages](#homebase-3-history-pages-03110), 0 to 200. 0 when that did not happen and for every other operation                                                              |
-| `unhandledReplies`    | Database replies the owner's session could not dispatch during the operation, 0 to 99. A probe does not count those with inner command 10013                                                                                                                                                                                         |
+| `unhandledReplies`    | Database replies the owner's session could not dispatch during the operation, 0 to 99. Preview lists and probes ignore inner command 10013                                                                                                                                                                                           |
 | `unhandledReason`     | Of the latest such reply: `unknown_cmd` when it has no inner command the session handles, `parse_error` when the session could not parse it. `null` without one                                                                                                                                                                      |
 | `unhandledResultCode` | The database result code (mIntRet) of the latest such reply, `null` when it has none                                                                                                                                                                                                                                                 |
 | `rowClasses`          | A list, probe or, since 0.31.17, the day read of a delete: counts over the rows of the latest answered page, once an answer with a row array arrived. Otherwise `null`                                                                                                                                                               |
@@ -760,8 +812,8 @@ Each entry of `pages`:
 
 | Field        | Meaning                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `command`    | Since 0.31.10. The page's inner database command: 10006 for a list, or 10011 for a list page of the HomeBase 3 history pages, 10008 for a calendar, 10017 for a probe and 10001 for a delete command                                                                                                                                                                                       |
-| `limit`      | Rows requested: 100, 500, 2000 or 10000 for a 10006 list page, 50 for a 10011 list page, 0 for a calendar, 20 for a probe and the records of a delete command, 1 to 20                                                                                                                                                                                                                     |
+| `command`    | Since 0.31.10. The page's inner database command: 10006 for a list, or 10011 for a list page of the HomeBase 3 history pages, 10008 for a calendar, 10017 for a preview list or probe and 10001 for a delete command                                                                                                                                                                       |
+| `limit`      | Rows requested: 100, 500, 2000 or 10000 for a 10006 list page, 50 for a 10011 list page, 0 for a calendar, 20 for a preview list or probe and the records of a delete command, 1 to 20                                                                                                                                                                                                     |
 | `elapsedMs`  | From sending the page until its answer, or until the operation ended without one                                                                                                                                                                                                                                                                                                           |
 | `answered`   | Whether the answer for this page arrived                                                                                                                                                                                                                                                                                                                                                   |
 | `ackCode`    | The return code of the command result for this query, matched by the query's command name and in send order. A 10006 result never counts for a 10011 page, nor the other way round. Results of commands that were still pending when the operation began are not counted. A result that arrives after the operation ended is not counted. A probe ends with its answer. `null` without one |
@@ -770,7 +822,7 @@ Each entry of `pages`:
 
 `rowClasses` counts the rows the way the list checks them. `own`,
 `otherDevice` and `stationMismatch` divide the rows. The other three count
-across them. A probe counts each merged 10017 record by its device and station
+across them. A preview list or probe counts each merged 10017 record by its device and station
 IDs and its history row's storage path, cipher ID and times. A record with crop
 pictures only has no history row, so one of the owner's cameras counts as
 `stationMismatch` and `invalidTime`.
@@ -2355,8 +2407,10 @@ addition to the vendored Station, see [NOTICE.md](../NOTICE.md). The vendored
 `res_unzip: 1`, `start_time` as the day at midnight and no `trigger_type`, the
 shape a standalone E30 answered with an empty page in
 [bropat/eufy-security-client#963](https://github.com/bropat/eufy-security-client/issues/963).
-The answer is read by the vendored 10017 parser, unchanged. It merges the
-history and crop picture rows of each record. Each source of the request and its
+The shared 10017 parser merges history and crop picture rows by record ID.
+Since 0.31.18 the history row supplies its own camera and station even if a
+picture arrived first. An unsafe or duplicate history ID is a parse error
+and cannot produce a page. Each source of the request and its
 kind of claim is listed in the model matrix. Nothing is copied from the
 unlicensed public report.
 
