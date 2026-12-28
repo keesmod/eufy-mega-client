@@ -239,6 +239,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   private transferCounts: TransferCounts | undefined;
   // The primary and additional live sessions can announce different key numbers.
   private recordingKeyId?: number;
+  private gatewayReport = 0;
+  private redactTransferSign = false;
   public getRecordingKeyId(): number | undefined {
     return this.connected && !this.terminating ? this.recordingKeyId : undefined;
   }
@@ -252,6 +254,10 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   }
   public setRecordingDecoder(decoder?: RecordingDecoder): void {
     this.recordingDecoder = decoder;
+    if (decoder && this.transferCounts) {
+      this.redactTransferSign = true;
+      this.transferCounts.signCode = null;
+    }
   }
   private downloadReceivedBytes = 0;
 
@@ -420,6 +426,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     this.continuedWithoutKey = false;
     this.keyWithoutAnswerPending = false;
     this.keyAnswerReceived = false;
+    this.gatewayReport++;
     this.recordingKeyId = undefined;
 
     this._clearMessageStateTimeouts();
@@ -1653,6 +1660,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
         this.lastPong = null;
         this.lastPongData = undefined;
         this.connectionGeneration++;
+        this.recordingKeyId = undefined;
         // Client addition: every handshake starts a new key setup observation.
         this.keySetupObservation = {
           requestSends: 0,
@@ -2726,15 +2734,18 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
       message.dataType === P2PDataType.BINARY && (message.commandId !== 0 || message.data.length > 0)
         ? this.transferCounts
         : undefined;
-    if (transfer !== undefined) transfer.binaryMessages = transferCount(transfer.binaryMessages);
+    if (transfer) {
+      transfer.binaryMessages = transferCount(transfer.binaryMessages);
+      if (message.commandId === CommandType.CMD_VIDEO_FRAME) {
+        transfer.videoFrames = transferCount(transfer.videoFrames);
+        // The native sign byte is a key number. Keep it private through late
+        // packets after the decoder is released, up to the end of observation.
+        if (!this.redactTransferSign && transfer.signCode === null) transfer.signCode = message.signCode;
+      }
+    }
     if (!this.currentMessageState[message.dataType].invalidStream) {
       // ha-eufy-cam#550: authenticate native recording frames before the shared media parser.
       const decoder = message.dataType === P2PDataType.BINARY && this.recordingDecoder;
-      if (transfer && message.commandId === CommandType.CMD_VIDEO_FRAME) {
-        transfer.videoFrames = transferCount(transfer.videoFrames);
-        // The native sign byte is the owner's key number. Never expose it in diagnostics.
-        if (!decoder && transfer.signCode === null) transfer.signCode = message.signCode;
-      }
       if (decoder && (message.commandId === CommandType.CMD_VIDEO_FRAME || message.commandId === CommandType.CMD_AUDIO_FRAME)) {
         if (this.wrongRecordingChannel(message.channel)) return;
         try {
@@ -3118,6 +3129,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
 
   /** Client addition (ha-eufy-cam#403): starts the counts of a recording transfer. Observation only. */
   public beginTransferCounts(): void {
+    this.redactTransferSign = this.recordingDecoder !== undefined;
     this.transferCounts = {
       binaryDatagrams: 0,
       videoDatagrams: 0,
@@ -4757,8 +4769,12 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           // Client addition: a key answer counts in the key setup observation.
           const keySetup = this.runningKeySetup();
           if (keySetup !== undefined) keySetup.answers = lookupCount(keySetup.answers);
-          const cipherID = data.subarray(0, 2).readUInt16LE();
+          // A single datagram can drain several queued replies before credential
+          // callbacks run. Only the newest reply on this connection can grant playback.
+          const generation = this.connectionGeneration;
+          const report = ++this.gatewayReport;
           this.recordingKeyId = undefined;
+          const cipherID = data.subarray(0, 2).readUInt16LE();
           //const unknownNumber = data.subarray(2, 2).readUInt16LE();
           rootP2PLogger.debug(`Handle DATA ${P2PDataType[message.dataType]} - CMD_GATEWAYINFO - cipherID`, {
             stationSN: this.rawStation.station_sn,
@@ -4797,7 +4813,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
               this.p2pDataSeqNumber--;
               this.messageStates.delete(message.seqNo);
               this.keyWithoutAnswerPending = false;
-              if (credentials.mode === 'lan-derived' && cipherID > 0 && cipherID <= 255)
+              if (generation === this.connectionGeneration && report === this.gatewayReport &&
+                  credentials.mode === 'lan-derived' && cipherID > 0 && cipherID <= 255)
                 this.recordingKeyId = cipherID;
               this.emit('encryption ready', credentials.mode);
               this.sendQueuedMessage();

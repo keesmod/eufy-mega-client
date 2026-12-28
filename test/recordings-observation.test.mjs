@@ -4374,7 +4374,7 @@ async function playbackRig(t) {
   const sample = sampleFrames(),
     requests = [];
   r.station.getCameraInfo = () => r.station.emit('camera info params', r.station, []);
-  const credentials = async (id, station = r.station) => {
+  const reportKey = (id, station = r.station) => {
     const session = station.p2pSession;
     session.setConnectionType(P2PConnectionType.ONLY_LOCAL);
     const data = Buffer.alloc(20);
@@ -4388,6 +4388,9 @@ async function playbackRig(t) {
       dataType: P2PDataType.CONTROL,
       data,
     });
+  };
+  const credentials = async (id, station = r.station) => {
+    reportKey(id, station);
     await turns();
     assert.equal(station.getRecordingKeyId(), id);
   };
@@ -4407,7 +4410,7 @@ async function playbackRig(t) {
     requests.push([station.device_sn, camera.device_sn, key, signal.aborted]);
     return sample.owner;
   };
-  return { ...r, client, inventory, sample, requests, credentials, row, list };
+  return { ...r, client, inventory, sample, requests, credentials, reportKey, row, list };
 }
 
 test('HomeBase 2 playback requires its own reference, current session, owner, channel and exact local history', async (t) => {
@@ -4580,3 +4583,53 @@ for (const reason of ['expiry', 'key change', 'disconnect'])
     });
     assert.equal(requests, 0);
   });
+
+test('HomeBase 2 ignores superseded gateway replies and callbacks from an earlier connection', async (t) => {
+  const r = await playbackRig(t);
+  for (const latest of [0, 256]) {
+    r.reportKey(19);
+    r.reportKey(latest);
+    await turns();
+    assert.equal(r.station.getRecordingKeyId(), undefined);
+    assert.equal((await r.list())[0].playbackId, undefined);
+  }
+  r.reportKey(19);
+  r.session.connectionGeneration++;
+  await turns();
+  assert.equal(r.station.getRecordingKeyId(), undefined);
+  assert.deepEqual(r.requests, []);
+});
+
+test('native recording diagnostics count rejected and late video but never expose its sign byte', async (t) => {
+  const r = await playbackRig(t),
+    session = r.session;
+  const send = () =>
+    session.handleDataBinaryAndVideo({
+      dataType: P2PDataType.BINARY,
+      commandId: CommandType.CMD_VIDEO_FRAME,
+      channel: 1,
+      mediaVersion: 8,
+      signCode: 19,
+      data: plainFrame(),
+    });
+  session.beginTransferCounts();
+  let failures = 0;
+  session.setRecordingDecoder({
+    channel: 0,
+    decode: () => assert.fail('wrong channel'),
+    failed: () => failures++,
+  });
+  send();
+  send();
+  assert.equal(failures, 1);
+  const rejected = session.endTransferCounts();
+  assert.equal(rejected.videoFrames, 2);
+  assert.equal(rejected.binaryMessages, 2);
+  session.beginTransferCounts();
+  session.setRecordingDecoder();
+  session.currentMessageState[P2PDataType.BINARY].invalidStream = false;
+  send();
+  const late = session.endTransferCounts();
+  assert.equal(late.videoFrames, 1);
+  assert.equal(late.signCode, null);
+});
