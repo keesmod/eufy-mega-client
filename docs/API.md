@@ -579,17 +579,19 @@ if (caps.recordingPreviews?.available) {
   time and `returned` before filtering. Only starts on the requested day qualify.
   HomeBase 2 always returns `complete: false` and `truncated: true`. The client
   keeps contiguous rows through the last valid overlap, including groups with
-  equal local seconds. A change of owner or cancellation rejects the request.
+  equal local seconds. Rows from removed or unsupported cameras can establish
+  station order and overlap but cannot grant a preview. A change of owner or cancellation rejects the request.
 - `paging.rows` lists answered page sizes and `paging.advances` counts extensions.
   `paging.end` is `end_reached` for a short page, even an empty marked day.
   This does not establish completeness. For `changed`, `rejected`, `timeout`
-  or `limit`, the observation also reports a non-null code. Non-zero cursors
+  or `limit`, the observation also reports a non-null code, except for an
+  intentional single-page summary. A disconnect keeps `device_disconnected`. Non-zero cursors
   are experimental, not yet confirmed on hardware.
 - `previewFirstPageOnly` skips continuation for summaries. `previewDeadline`
   can shorten the budget using the local `performance.now()` clock. Each
   continuation requires five seconds remaining. After a cursor timeout the
-  client skips continuation for this station until owner invalidation or a
-  new client connection.
+  client skips continuation for this station for 15 minutes. A subsequent
+  day read retries automatically without a new login.
 - Each result has the fields of a `Recording`. Its opaque ID is for
   `recordingThumbnail` only and expires after 15 minutes or earlier on
   eviction, camera removal, a change of owner or client close. Each discovery
