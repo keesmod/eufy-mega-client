@@ -8,6 +8,7 @@ import { EufyMegaClient } from '../dist/index.js';
 import { discover } from '../dist/discovery.js';
 import { CommandType } from '../dist/vendor/p2p/types.js';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
+import { grayPreview } from './fixtures/recording-thumbnail.mjs';
 import {
   homeBase2Inventory,
   activeHomeBase2Inventory as activeInventory,
@@ -417,7 +418,8 @@ test('H2 pushes coalesce stored snapshot refreshes and recheck the owner before 
         { device_sn: 'CAM_0', crop_local_path: '/synthetic/new', event_count: 1 },
       ]);
     });
-    const data = Buffer.from([255, 216, 255, 0, 255, 217]);
+    // The station sends a 640x360 picture with the size fields of a smaller one.
+    const data = grayPreview();
     t.mock.method(station, 'downloadImage', (path) =>
       station.emit('image download', station, path, data),
     );
@@ -440,7 +442,7 @@ test('H2 pushes coalesce stored snapshot refreshes and recheck the owner before 
     assert.equal(query.mock.callCount(), 1);
     assert.deepEqual(
       pictures.map((p) => [p.deviceId, p.data]),
-      [['CAM_0', data]],
+      [['CAM_0', grayPreview({ width: 640, height: 360 })]],
     );
     push();
     connected = false;

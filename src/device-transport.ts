@@ -88,6 +88,7 @@ import type { CommandResult } from './vendor/p2p/models.js';
 import { LocalPortUnavailableError } from './vendor/p2p/error.js';
 import type { PushMessage } from './vendor/push/models.js';
 import { detectionEvents, homeBase2Identity, occurredAt, pushEventType } from './detections.js';
+import { previewThumbnail } from './recording-thumbnail.js';
 import {
   decideStandalonePush,
   StandalonePushCounter,
@@ -1583,7 +1584,8 @@ export class DeviceTransport extends EventEmitter {
         if (cover === path && this.ownerOf(this.raw.get(cameraId)) === id) {
           const snapshot: Snapshot = {
             deviceId: cameraId,
-            data,
+            // ha-eufy-cam#550: the T8010 also sends snapshots with the size of a smaller picture.
+            data: isHomeBase2(this.raw.get(id)) ? previewThumbnail(data) : data,
             mime: 'image/jpeg',
             receivedAt: new Date().toISOString(),
           };
