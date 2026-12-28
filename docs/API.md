@@ -12,7 +12,14 @@ inventory-only. Use the same `connectStation`, `refreshStationState`,
 camera's capabilities. [Guard Mode](#events-and-guard-mode) is experimental
 for owners. [Recording previews](#recording-previews) have their own
 capability. [Playback](#homebase-2-playback) requires a separate opt-in.
-Deletion, detections and accessory controls remain unavailable on this route.
+Deletion and accessory controls remain unavailable on this route.
+
+When `getCameraCapabilities(id).homeBase2Detections?.available` is true,
+`startEvents()` accepts Mega cloud security pushes for this pair with camera
+firmware 3.0.8.6. A valid fetch ID indicates a person, otherwise an absent
+fetch ID indicates motion. Each detection retains vendor code 1. This is
+experimental and not yet confirmed on hardware. No local station detection
+format has been verified. See the [evidence](MODEL_MATRIX.md#homebase-2-inventory).
 
 ## Camera quick start
 
@@ -1098,6 +1105,9 @@ no serial, DID, address, name, URL, path, timestamp or image:
 | `station`              | how `station_sn` relates: `owner` of that camera, `device` when it equals `device_sn`, another admitted `station`, `unknown` or `missing`   |
 | `pushType`             | the push `type`: the device type on a cloud push, the `msg_type` on a local push                                                            |
 | `eventCode`, `msgType` | the push's `event_type` and `msg_type`                                                                                                      |
+
+For HomeBase 2 cameras, optional `fields` lists only recognized normalized
+field names for routing, timing and classification. It contains no values.
 
 Each integer is null when absent, not an integer or outside -1..99999. The client
 emits one record per push without a rate limit, so a consumer that logs them

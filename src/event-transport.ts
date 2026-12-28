@@ -18,7 +18,10 @@ export class EventTransport extends EventEmitter {
     private readonly cloud: MegaCloud,
     known: (id: string) => boolean,
     private readonly devicePush: (message: PushMessage) => void,
-    private readonly acceptPush: (message: PushMessage, source: PushSource) => boolean = () => true,
+    private readonly acceptPush: (
+      message: PushMessage,
+      source: PushSource,
+    ) => boolean | 'motion' | 'person' = () => true,
     /** ha-eufy-cam#283: runs before acceptPush and may name the push's actual owner. */
     private readonly route: (message: PushMessage) => PushMessage = (message) => message,
     /** ha-eufy-cam#283: a push that acceptPush refused or that named no known camera. */
@@ -60,6 +63,9 @@ export class EventTransport extends EventEmitter {
       lastReceivedAt: m.last_received_at,
     };
   }
+  discard(id: string): void {
+    this.detections.discard(id);
+  }
   device(id: string, type: string, name?: string, stranger = false): void {
     if (!this.closed) this.detections.device(id, type, name, stranger);
   }
@@ -68,12 +74,22 @@ export class EventTransport extends EventEmitter {
     if (this.closed) return;
     try {
       const routed = this.route(message);
-      if (!this.acceptPush(routed, source)) {
+      const decision = this.acceptPush(routed, source);
+      if (!decision) {
         this.report(routed, source);
         return;
       }
-      if (!this.detections.push(routed, source, routed !== message)) this.report(routed, source);
-      this.devicePush(routed);
+      if (
+        !this.detections.push(
+          routed,
+          source,
+          routed !== message,
+          decision === true ? undefined : decision,
+        )
+      )
+        this.report(routed, source);
+      // A classified H2 push must never enter the SDK image or command handlers.
+      if (decision === true) this.devicePush(routed);
     } catch {
       this.emit('fault', new EufyError('invalid_event'));
     }

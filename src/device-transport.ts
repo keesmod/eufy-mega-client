@@ -503,6 +503,7 @@ export class DeviceTransport extends EventEmitter {
       previousStandalone.has(id) !== standalone.has(id) ||
       connectionChanged(previous.get(id), raw.get(id));
     this.recordings.invalidatePreviews(changed);
+    this.staleDetections.clear();
     this.raw = raw;
     this.accountRows = accountRows;
     this.standalone = standalone;
@@ -991,6 +992,43 @@ export class DeviceTransport extends EventEmitter {
     }
     return types;
   }
+  private readonly staleDetections = new Set<string>();
+  // Discovery precedes lazy transport reload. Drop settling pushes on reparenting,
+  // even when an intermediate inventory disappears before the next load.
+  reconcileDetections(inventory: Inventory, discard: (id: string) => void): void {
+    for (const [id, before] of this.raw) {
+      const after = inventory.raw.get(id);
+      const owner = this.raw.get(before.parent_sn);
+      if (
+        isStation(before) ||
+        (!isHomeBase2(owner) &&
+          inventory.owners.get(after?.parent_sn ?? '')?.transport !== 'h2-lan')
+      )
+        continue;
+      if (
+        inventory.relationships.get(id)?.kind !== 'station' ||
+        connectionChanged(before, after) ||
+        before.main_sw_version !== after?.main_sw_version ||
+        connectionChanged(owner, inventory.raw.get(before.parent_sn))
+      ) {
+        this.staleDetections.add(id);
+        discard(id);
+      }
+    }
+  }
+  private homeBase2Detections(id: string): boolean {
+    const row = this.raw.get(id);
+    const owner = row && this.raw.get(row.parent_sn);
+    return (
+      !!row &&
+      homeBase2Pair(row, owner) &&
+      row.main_sw_version === '3.0.8.6' &&
+      this.cameras.get(id)?.getStationSerial() === row.parent_sn &&
+      this.stations.has(row.parent_sn) &&
+      !this.failures.has(id) &&
+      !this.failures.has(row.parent_sn)
+    );
+  }
   cameraCapabilities(id: string): import('./types.js').CameraCapabilities {
     const capability = (camera: () => ProtocolDevice) => {
       let reason: string | null = null;
@@ -1010,6 +1048,15 @@ export class DeviceTransport extends EventEmitter {
       snapshot: media('snapshot'),
       live: media('live'),
       recordings: media('recordings'),
+      ...(isHomeBase2(this.raw.get(this.raw.get(id)?.parent_sn ?? ''))
+        ? {
+            homeBase2Detections: capability(() => {
+              if (!this.homeBase2Detections(id))
+                throw new EufyError('operation_outside_hardware_scope');
+              return this.camera(id);
+            }),
+          }
+        : {}),
       recordingPreviews: capability(() => {
         const camera = this.camera(id);
         if (!this.previewCameras(camera.getStationSerial())?.has(id))
@@ -1039,10 +1086,16 @@ export class DeviceTransport extends EventEmitter {
   }
   supportsEvent(id: string, type: string): boolean {
     const camera = this.cameras.get(id);
-    if (!camera || this.failures.has(id) || this.failures.has(camera.getStationSerial()))
+    if (
+      !camera ||
+      this.staleDetections.has(id) ||
+      this.failures.has(id) ||
+      this.failures.has(camera.getStationSerial())
+    )
       return false;
-    // #412: a media session alone is no evidence for relayed detections.
-    if (isHomeBase2(this.raw.get(camera.getStationSerial()))) return false;
+    // H2 uses only classified pushes, never generic SDK device events.
+    if (isHomeBase2(this.raw.get(camera.getStationSerial())))
+      return type === 'notification' && this.homeBase2Detections(id);
     if (type === 'notification') return true;
     // Integrated products expose camera detections only, not lock/lid or parcel state.
     if (isIntegratedCamera(this.raw.get(id)!) && !['motion', 'person', 'ring'].includes(type))
@@ -1095,7 +1148,23 @@ export class DeviceTransport extends EventEmitter {
    * and counted here, and only its motion and person detections pass, to
    * Detections. Every other push gets acceptPush, uncounted.
    */
-  filterPush(message: PushMessage, source: PushSource): boolean {
+  filterPush(message: PushMessage, source: PushSource): boolean | 'motion' | 'person' {
+    const child = this.raw.get(message.device_sn);
+    if (child && !isStation(child) && isHomeBase2(this.raw.get(child.parent_sn))) {
+      // vendor/src/http/device.ts Camera.processPushNotification and push/service.ts.
+      // Keep the original SECURITY code and emit just the most specific detection.
+      if (
+        source !== 'cloud' ||
+        !this.homeBase2Detections(message.device_sn) ||
+        message.station_sn !== child.parent_sn ||
+        message.type !== child.device_type ||
+        (message.channel !== undefined && message.channel !== child.device_channel) ||
+        message.event_type !== CusPushEvent.SECURITY
+      )
+        return false;
+      if (message.fetch_id === undefined) return 'motion';
+      return Number.isSafeInteger(message.fetch_id) && message.fetch_id >= 0 ? 'person' : false;
+    }
     if (typeof message.device_sn === 'string' && this.accessories.has(message.device_sn)) {
       this.accessoryPush(message);
       return false;
@@ -1118,6 +1187,7 @@ export class DeviceTransport extends EventEmitter {
     if (this.standalone.has(message.station_sn) || this.standalone.has(message.device_sn))
       return false;
     const raw = this.raw.get(message.device_sn);
+    if (raw && !isStation(raw) && isHomeBase2(this.raw.get(raw.parent_sn))) return false;
     if (raw && isIntegratedCamera(raw) && pushEventType(message) === 'notification') return false;
     if (
       (!message.device_sn || message.device_sn === message.station_sn) &&
@@ -1202,6 +1272,22 @@ export class DeviceTransport extends EventEmitter {
               : this.stations.has(station)
                 ? 'station'
                 : 'unknown',
+      ...(camera && owner && isHomeBase2(this.raw.get(owner))
+        ? {
+            fields: (
+              [
+                'type',
+                'event_type',
+                'msg_type',
+                'channel',
+                'event_time',
+                'event_session',
+                'unique_id',
+                'fetch_id',
+              ] as const
+            ).filter((key) => message[key] !== undefined),
+          }
+        : {}),
       pushType: pushInteger(message.type),
       eventCode: pushInteger(message.event_type),
       msgType: pushInteger(message.msg_type),

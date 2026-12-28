@@ -44,6 +44,8 @@ export interface CameraMediaCapability {
   reason: string | null;
 }
 export interface CameraCapabilities {
+  /** Experimental HomeBase 2 motion and person pushes only. Absent on other routes. */
+  readonly homeBase2Detections?: CameraMediaCapability;
   snapshot: CameraMediaCapability;
   live: CameraMediaCapability;
   recordings: CameraMediaCapability;
@@ -1131,6 +1133,8 @@ export interface UnroutedPush {
   station: UnroutedPushStation;
   /** The push `type`: the device type on cloud pushes, the `msg_type` on local pushes. */
   pushType: number | null;
+  /** Allowlisted normalized field names only, for a HomeBase 2 camera. */
+  fields?: string[];
   eventCode: number | null;
   msgType: number | null;
 }
