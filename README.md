@@ -15,7 +15,7 @@ This lets the client request the selected recording's key from
 Check `homeBase2Detections?.available` for [motion and person pushes](docs/API.md#homebase-2-local-media).
 Owners can also select [Guard Mode](docs/API.md#events-and-guard-mode) on that
 station when `guardModeControl` is true. Use only its `availableModes`. Mode
-changes are experimental and await hardware confirmation. Other T8010
+changes are experimental. Home and Disarmed are confirmed on one T8010. Other T8010
 configurations remain inventory-only. See [station evidence](docs/MODEL_MATRIX.md#homebase-2-inventory).
 
 An unofficial TypeScript library for Eufy security cameras on HomeBase 2 (T8010) or 3 (T8030), with a

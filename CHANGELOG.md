@@ -10,7 +10,6 @@
 - Added HomeBase 2 [motion and person pushes](https://github.com/keesmod/ha-eufy-cam/issues/550) for T8140-R, not yet confirmed on hardware.
 - Keep the push connection open when a [message lacks a station](https://github.com/keesmod/eufy-mega-client/pull/421), software-verified.
 - Added opt-in [single recording deletion](https://github.com/keesmod/eufy-mega-client/pull/420) on HomeBase 2, confirmed for one recording on one T8140-R.
-- Fixed HomeBase 2 [snapshots that appeared as strips](https://github.com/keesmod/ha-eufy-cam/issues/550), checked with one real T8140-R picture.
 - Added HomeBase 2 status, snapshots and live audio/video ([client #412](https://github.com/keesmod/eufy-mega-client/issues/412)), confirmed on one T8140-R.
 - `Device.guardModeNames` gives the names of a HomeBase's custom guard modes from the Eufy app ([ha-eufy-cam#538](https://github.com/keesmod/ha-eufy-cam/issues/538)), read on one HomeBase 3.
 - Added pan and tilt steps for the `T8410C` and 12 more models ([ha-eufy-cam#535](https://github.com/keesmod/ha-eufy-cam/issues/535)), experimental, not yet confirmed on hardware.
