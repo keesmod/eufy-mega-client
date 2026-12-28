@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EufyMegaClient } from '../dist/index.js';
 import { setImmediate as turn } from 'node:timers/promises';
+import { readGuardMode } from '../dist/guard.js';
 import { CommandType, ErrorCode, P2PDataType } from '../dist/vendor/p2p/types.js';
 import { PropertyName } from '../dist/vendor/http/types.js';
 import { activeHomeBase2Inventory } from './fixtures/homebase2.mjs';
@@ -79,6 +80,54 @@ async function fixture(t, custom = []) {
   };
   return { client, station, transport, state, owner, rows, observe, f };
 }
+
+test('T8030 in a mixed account reads every guard and current mode as a number and decimal text', async (t) => {
+  const { client, transport, f } = await fixture(t);
+  const station = transport.stations.get(h3);
+  const modes = [0, 1, 2, 3, 4, 5, 6, 47, 63];
+  const calls = f.calls.length;
+  for (const encode of [Number, String]) {
+    for (const [index, guard] of modes.entries()) {
+      // Independent values expose swapped parameters and stale cached observations.
+      const current = modes[(index + 1) % modes.length];
+      station.getCameraInfo = () => {
+        station.emit(
+          'parameter observed',
+          station,
+          CommandType.CMD_SET_ARMING,
+          encode(guard),
+          'p2p',
+        );
+        station.emit(
+          'parameter observed',
+          station,
+          CommandType.CMD_GET_ALARM_MODE,
+          encode(current),
+          'p2p',
+        );
+      };
+      assert.equal(await readGuardMode(station, new AbortController().signal, 500), guard);
+      const row = await client.getStationState(h3);
+      assert.deepEqual([row.guardMode, row.currentMode], [guard, current]);
+    }
+  }
+  const other = await client.getStationState(id);
+  assert.deepEqual([other.guardMode, other.currentMode], [null, null]);
+  assert.equal(f.calls.length, calls);
+});
+
+test('an expired owner session prevents a T8010 change even with a connected local station', async (t) => {
+  const { client, transport, state, f } = await fixture(t);
+  const calls = f.calls.length;
+  assert.ok(transport.state(id).availableModes.includes(63));
+  client.cloud.session.expiresAt = 0;
+  assert.equal(transport.state(id).connected, true);
+  assert.deepEqual(transport.state(id).availableModes, []);
+  await assert.rejects(client.setGuardMode(id, 63), { code: 'authentication_required' });
+  assert.equal(state.reads, 0);
+  assert.deepEqual(state.sent, []);
+  assert.equal(f.calls.length, calls);
+});
 
 test('T8010 owner selects standard and configured modes with one matching ACK and read each', async (t) => {
   const { client, state, observe, f } = await fixture(t, [3, 4, 5]);

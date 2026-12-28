@@ -1035,6 +1035,13 @@ For HomeBase 2, require `device.guardModeControl === true` and check
 `(await client.getStationState(stationId)).availableModes` for the selected mode.
 Only the signed-in owner on the admitted `h2-lan` route can change modes.
 Shared accounts remain read-only. Discovery alone cannot authorize a command.
+An expired Eufy account session prevents a change even if the HomeBase
+is still connected locally. A new call fails with `authentication_required`.
+If the session expires while the command is queued, the final permission
+check refuses it with `invalid_guard_mode` before transmission. Neither
+case starts a new login. After a send, a missing confirmation is still
+`guard_mode_unconfirmed` and the station may have changed mode.
+
 The client uses the station profile's writable modes, omits Off and includes
 only named custom modes. Configure schedules, geofencing and custom rules in
 the Eufy app first. Selecting a mode changes the station's security behavior.
