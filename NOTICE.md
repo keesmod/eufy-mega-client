@@ -17,16 +17,16 @@ MIT-licensed protocol code and research are reused from bropat/eufy-security-cli
 
 Source: https://github.com/bropat/eufy-security-client/tree/d75e7996d4cbce3839a6075bed95b752ccc3ee43
 
-HomeBase 2 switch diagnostics use the three parameter identifiers from the
-MIT source above (ParamType in http/types and CommandType in p2p/types).
-A separate T8010 scan leaves the shared parameter parser unchanged.
-
 The independent HomeBase 2 playback implementation used the public
 [media](https://github.com/alaraun/python-eufy-home-security/blob/main/docs/protocol/media.md),
 [session](https://github.com/alaraun/python-eufy-home-security/blob/main/docs/protocol/session-crypto.md)
 and [cloud](https://github.com/alaraun/python-eufy-home-security/blob/main/docs/protocol/cloud.md)
 protocol notes of alaraun/python-eufy-home-security (MIT) and an authorized
 hardware interoperability test. No recordings or account keys are distributed.
+
+HomeBase 2 switch diagnostics use the three parameter identifiers from the
+MIT bropat source above (ParamType in http/types and CommandType in p2p/types).
+A separate T8010 scan leaves the shared parameter parser unchanged.
 
 The inherited Firebase client API key used by the FCM transport is documented
 in [Firebase key provenance and security assessment](docs/FIREBASE_KEY.md).

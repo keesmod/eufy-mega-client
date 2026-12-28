@@ -4637,6 +4637,23 @@ test('ambiguous history IDs cannot collapse a local page into one apparently val
   r.released();
 });
 
+test('a pending HomeBase 2 diagnostic read never reserves recording history', async (t) => {
+  const client = new EufyMegaClient(
+    cloudFixture({ inventory: activeHomeBase2Inventory() }).options,
+  );
+  await client.connect();
+  await client.discoverDevices();
+  const r = await rig('previews', { client });
+  t.after(() => r.done());
+  r.station.getCameraInfo = () => {};
+  const read = client.refreshStationState(r.owner, undefined, { diagnosticsOnly: true });
+  r.respond(() => r.reply(previewReply([previewRow(r, 1)])));
+  const page = await client.listRecordingPreviews(r.owner, DAY, [r.camera]);
+  assert.equal(page.recordings.length, 1);
+  r.station.p2pSession.emit('camera info', { params: [] });
+  await read;
+});
+
 test('public discovery revokes removed cameras even when the next transport load sees them again', async (t) => {
   const rows = activeHomeBase2Inventory();
   const client = new EufyMegaClient(cloudFixture({ inventory: rows }).options);
@@ -5007,21 +5024,4 @@ test('native recording diagnostics count rejected and late video but never expos
   const late = session.endTransferCounts();
   assert.equal(late.videoFrames, 1);
   assert.equal(late.signCode, null);
-});
-
-test('a pending HomeBase 2 diagnostic read never reserves recording history', async (t) => {
-  const client = new EufyMegaClient(
-    cloudFixture({ inventory: activeHomeBase2Inventory() }).options,
-  );
-  await client.connect();
-  await client.discoverDevices();
-  const r = await rig('previews', { client });
-  t.after(() => r.done());
-  r.station.getCameraInfo = () => {};
-  const read = client.refreshStationState(r.owner, undefined, { diagnosticsOnly: true });
-  r.respond(() => r.reply(previewReply([previewRow(r, 1)])));
-  const page = await client.listRecordingPreviews(r.owner, DAY, [r.camera]);
-  assert.equal(page.recordings.length, 1);
-  r.station.p2pSession.emit('camera info', { params: [] });
-  await read;
 });
