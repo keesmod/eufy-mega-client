@@ -4,6 +4,7 @@ import { setImmediate as turn } from 'node:timers/promises';
 import { PassThrough } from 'node:stream';
 import { EufyMegaClient } from '../dist/index.js';
 import { sampleFrames } from './fixtures/recording-frames.mjs';
+import { grayPreview } from './fixtures/recording-thumbnail.mjs';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
 import { activeHomeBase2Inventory } from './fixtures/homebase2.mjs';
 import { discover } from '../dist/discovery.js';
@@ -4042,6 +4043,28 @@ const previewRow = (r, id, patch) =>
   history(r.owner, r.camera, id, { device_type: 14, cipher_id: 7, ...patch });
 const previewReply = (rows, code = 0) =>
   local([{ table_name: 'history_record_info', payload: rows }], code);
+
+test('only preview references correct the T8010 JPEG geometry, without changing shared image bytes', async (t) => {
+  const source = grayPreview();
+  for (const kind of ['previews', 'station']) {
+    const r = await rig(kind);
+    t.after(() => r.done());
+    const access = r.transport.recordings;
+    const preview = kind === 'previews';
+    r.respond(() =>
+      r.reply(preview ? previewReply([previewRow(r, 1)]) : byDate([record(r.owner, r.camera, 1)])),
+    );
+    const { recordings } = await (preview
+      ? access.previews(r.owner, DAY)
+      : access.list(r.owner, DAY));
+    r.station.downloadImage = (path) => r.station.emit('image download', r.station, path, source);
+    const result = await access.thumbnail(recordings[0].id);
+    if (preview) assert.deepEqual(result, grayPreview({ width: 640, height: 360 }));
+    else assert.equal(result, source);
+    assert.deepEqual(source, grayPreview());
+    r.released();
+  }
+});
 
 test('HomeBase 2 month markers, bounded local history and JPEG never grant playback or deletion', async (t) => {
   const r = await rig('previews');

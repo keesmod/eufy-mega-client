@@ -66,6 +66,12 @@ H.264 frames at 2304×1296 and 138 AAC frames. The HomeBase acknowledged a
 separate early cancellation. Media stayed in memory. This evidence covers
 one owner's clip. No PIN, other region, other camera or delete was tested.
 
+On the same pairing, four preview JPEGs in 0.31.18-beta.5 appeared as strips
+in Viewer. Their declared 288×176 size left excess data in all four scans.
+With the beta.6 correction, a strict JPEG decoder accepted all four at
+640×360 without excess data or premature end of scan. This check used only
+the JPEGs returned through HA, including two preview-only rows.
+
 Synthetic tests for [client #408](https://github.com/keesmod/eufy-mega-client/issues/408)
 cover T8010/type 0 with empty or self parent, two such roots and T8030/type 18
 in one inventory. A display name, serial prefix or type 0 alone is insufficient.

@@ -573,7 +573,10 @@ if (caps.recordingPreviews?.available) {
   `/media/` with plain directory and file names qualify. A missing or rejected path
   returns `thumbnail_unavailable`. The client checks that the response is a
   buffer of 3 to 5,000,000 bytes starting with the JPEG signature `FF D8 FF`.
-  Failure returns `invalid_thumbnail`. The client does not decode the image.
+  Failure returns `invalid_thumbnail`. On the T8010 preview route only,
+  the client corrects a JPEG marked 288×176 when its baseline scan fits
+  the verified 640×360 layout exactly. It preserves the compressed data.
+  Other layouts pass through unchanged. No video or recording key is needed.
 - Use the same abort signal or observation options as for a list. A preview
   request owns the station until it ends, including cancellation. Its
   observation reports a `list` with command 10017 and limit 20.

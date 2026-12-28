@@ -1,6 +1,7 @@
 import { h3MediaOwner } from './device-profiles.js';
 import { randomUUID, type ECDH } from 'node:crypto';
 import { recordingFrames } from './recording-frames.js';
+import { previewThumbnail } from './recording-thumbnail.js';
 import type { Station } from './vendor/http/station.js';
 import type { Device } from './vendor/http/device.js';
 import type {
@@ -1258,7 +1259,7 @@ export class RecordingAccess {
               data[2] !== 255
             )
               throw new EufyError('invalid_thumbnail');
-            return data;
+            return 'row' in ref ? data : previewThumbnail(data);
           },
           abort,
         ),
