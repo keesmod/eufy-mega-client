@@ -805,10 +805,10 @@ test('a missing push station leaves the socket open for the next H2 and H3 messa
   client.on('message', (raw) => PushNotificationService.prototype.onMessage.call(service, raw));
   service.on('message', (message) => received.push(message));
   let first = true;
-  function send(type, station, payload) {
+  function send(type, station, payload, withDevice = true) {
     const appData = Object.entries({
       type,
-      device_sn: 'CAM',
+      ...(withDevice ? { device_sn: 'CAM' } : {}),
       ...(station ? { station_sn: station } : {}),
       event_time: '1800000000',
       push_time: '1800000000',
@@ -835,11 +835,22 @@ test('a missing push station leaves the socket open for the next H2 and H3 messa
     received.map((m) => m.station_sn),
     ['', ''],
   );
+  send('3', undefined, { a: 1 });
+  send('3', undefined, { a: 1 }, false);
+  send('3', 'T8421_TEST', { a: 1 });
+  assert.deepEqual(
+    received.slice(2).map((m) => [m.station_sn, m.device_sn, m.event_type]),
+    [
+      ['', '', 1],
+      ['', '', 1],
+      ['T8421_TEST', 'T8421_TEST', 1],
+    ],
+  );
   send('14', 'T8010_TEST', { a: 1, session_id: 'h2', i: 12 });
   send('14', 'T8030_TEST', { a: 3102, session_id: 'h3', nick_name: 'Fixture', i: 'bad' });
   assert.deepEqual(
     received
-      .slice(2)
+      .slice(5)
       .map((m) => [
         m.station_sn,
         m.event_type,

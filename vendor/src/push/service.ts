@@ -554,7 +554,7 @@ export class PushNotificationService extends TypedEmitter<PushNotificationServic
         normalizedMessage.station_sn = typeof payload.station_sn === "string" ? payload.station_sn : "";
         normalizedMessage.title = payload.title;
         normalizedMessage.content = payload.content;
-        if (normalizedMessage.type === DeviceType.FLOODLIGHT) normalizedMessage.device_sn = payload.station_sn;
+        if (normalizedMessage.type === DeviceType.FLOODLIGHT) normalizedMessage.device_sn = normalizedMessage.station_sn;
         else normalizedMessage.device_sn = payload.device_sn;
         if (isEmpty(normalizedMessage.device_sn) && !isEmpty(normalizedMessage.station_sn)) {
           normalizedMessage.device_sn = normalizedMessage.station_sn;
