@@ -5258,6 +5258,26 @@ test('rediscovery during delete preflight replaces firmware without mutating tra
   assert.equal(r.sent.length, 2);
 });
 
+test('rediscovery during delete preflight replaces an admitted HomeBase firmware', async (t) => {
+  const r = await playbackRig(t, true);
+  const [row] = await r.list();
+  let authorized;
+  r.respond(async ({ json }) => {
+    if (json.payload.cmd === 10001) return r.station.emit('close', r.station);
+    // A suffixed build stays admitted, so only the changed version can refuse it.
+    r.inventory.find((d) => d.device_sn === r.owner).main_sw_version = '3.4.2.6b';
+    await r.client.discoverDevices();
+    assert.equal(r.transport.raw.get(r.owner).main_sw_version, '3.4.2.6');
+    authorized = !!r.transport.recordings.connection.deletion(r.owner, r.camera);
+    r.reply({ ...previewReply([r.row(1)]), transaction: json.payload.transaction });
+  });
+  const result = await r.client.deleteHomeBase2Recording(row.deletionId);
+  assert.equal(authorized, false);
+  assert.equal(result.outcome, 'rejected');
+  assert.equal(result.sends, 0);
+  assert.equal(r.sent.length, 2);
+});
+
 test('rediscovery during delete preflight replaces the station owner', async (t) => {
   const r = await playbackRig(t, true);
   const [row] = await r.list();
