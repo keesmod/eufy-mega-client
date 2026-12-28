@@ -1265,3 +1265,14 @@ export interface ClientEvents {
   /** Since 0.31.3, ha-eufy-cam#283: a push produced no detection event. See docs/API.md for the pushes left out. */
   'push-unrouted': [push: UnroutedPush];
 }
+
+/** One HomeBase 2 channel. Only observed rows distinguish absent parameters. */
+export interface HomeBase2SwitchReport {
+  channel: number;
+  status: 'observed' | 'no_reply' | 'other_firmware';
+  receivedAt: number | null;
+  sample: number | null;
+  99904: 0 | 1 | 'other' | null;
+  1035: 0 | 1 | 'other' | null;
+  2001: 0 | 1 | 'other' | null;
+}

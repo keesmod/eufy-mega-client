@@ -19,6 +19,7 @@ export type {
   LightReportRoute,
   LightReportTarget,
   LightReportCounts,
+  HomeBase2SwitchReport,
   LightReportObservation,
   DeviceRelationship,
   StandaloneDescriptor,

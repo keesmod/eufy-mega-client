@@ -39,6 +39,7 @@ import {
 import { customGuardModeNames } from './guard-mode-names.js';
 import { AccessoryStore, readingName, readingValue } from './accessories.js';
 import type { AccessoryRow } from './discovery.js';
+import type { CmdCameraInfoResponse } from './vendor/p2p/models.js';
 import type { ParamReport } from './vendor/p2p/param-report.js';
 import { CusPushEvent } from './vendor/push/types.js';
 import { movePreset } from './preset.js';
@@ -122,6 +123,7 @@ import {
   type TalkbackStop,
   type LightSwitchResult,
   type EnableSwitchResult,
+  type HomeBase2SwitchReport,
   type LightReportObservation,
   type LightReportRoute,
   type LightReportTarget,
@@ -273,6 +275,8 @@ export class DeviceTransport extends EventEmitter {
   private latestQueries = new Map<string, { trigger: SnapshotQueryTrigger; at: number }[]>();
   /** ha-eufy-cam#293: numbers-only counts of the snapshot refresh. */
   private readonly snapshotRefresh = new SnapshotRefreshCounter();
+  private readonly switchReports = new Map<string, Map<string, HomeBase2SwitchReport>>();
+  private switchSample = 0;
   /** ha-eufy-cam#360: numbers-only counts of P2P light reports. */
   private readonly lightReports = new LightReportCounter();
   /**
@@ -502,6 +506,9 @@ export class DeviceTransport extends EventEmitter {
     const changed = (id: string) =>
       previousStandalone.has(id) !== standalone.has(id) ||
       connectionChanged(previous.get(id), raw.get(id));
+    for (const [owner, reports] of this.switchReports)
+      for (const id of reports.keys())
+        if (changed(id) || raw.get(id)?.main_sw_version !== '3.0.8.6') reports.delete(id);
     this.recordings.invalidatePreviews(changed);
     this.staleDetections.clear();
     this.raw = raw;
@@ -528,6 +535,7 @@ export class DeviceTransport extends EventEmitter {
         station.removeAllListeners();
         // Removed first, so a pending session check skips it (ha-eufy-cam#349).
         this.stations.delete(id);
+        this.switchReports.delete(id);
         await station.dispose();
         this.stationAddresses.delete(id);
         this.sessionAddresses.delete(id);
@@ -626,6 +634,7 @@ export class DeviceTransport extends EventEmitter {
           const station = this.stations.get(device.device_sn);
           // Removed first, so a pending session check skips it (ha-eufy-cam#349).
           this.stations.delete(device.device_sn);
+          this.switchReports.delete(device.device_sn);
           if (station) {
             station.removeAllListeners();
             await station.dispose();
@@ -974,6 +983,102 @@ export class DeviceTransport extends EventEmitter {
     )
       throw new EufyError('operation_outside_hardware_scope');
     return camera;
+  }
+  private switchCameras(stationId: string): Map<string, HomeBase2SwitchReport> {
+    const rows = new Map<string, HomeBase2SwitchReport>();
+    const owner = this.raw.get(stationId);
+    if (!isHomeBase2(owner) || !this.stations.has(stationId)) return rows;
+    for (const [id, camera] of this.cameras) {
+      const row = this.raw.get(id);
+      if (
+        !row ||
+        !homeBase2Pair(row, owner) ||
+        camera.getStationSerial() !== stationId ||
+        this.failures.has(id)
+      )
+        continue;
+      rows.set(id, {
+        channel: row.device_channel,
+        sample: null,
+        receivedAt: null,
+        status: row.main_sw_version === '3.0.8.6' ? 'no_reply' : 'other_firmware',
+        99904: null,
+        1035: null,
+        2001: null,
+      });
+    }
+    return rows;
+  }
+  /** Scan the full reply independently of the bounded general parameter list.
+   * Keep only the three candidates. Encoded values follow plain values. */
+  private observeHomeBase2Switches(stationId: string, info: CmdCameraInfoResponse): void {
+    const rows = this.switchCameras(stationId);
+    const channels = new Map<number, HomeBase2SwitchReport>();
+    const sample = ++this.switchSample,
+      receivedAt = Date.now();
+    for (const [id, row] of rows) {
+      if (row.status === 'other_firmware') {
+        rows.delete(id);
+        continue;
+      }
+      Object.assign(row, { sample, receivedAt, status: 'observed' });
+      channels.set(row.channel, row);
+    }
+    const add = (channel: number, type: number, value: unknown, encoded: boolean) => {
+      const row = channels.get(channel);
+      if (!row || (type !== 99904 && type !== 1035 && type !== 2001)) return;
+      row[type] = encoded
+        ? value === 'MA=='
+          ? 0
+          : value === 'MQ=='
+            ? 1
+            : 'other'
+        : value === '0' || value === 0
+          ? 0
+          : value === '1' || value === 1
+            ? 1
+            : 'other';
+    };
+    for (const p of info.params) if (p) add(p.dev_type, p.param_type, p.param_value, false);
+    if (Array.isArray(info.db_bypass_str))
+      for (const p of info.db_bypass_str) if (p) add(p.channel, p.param_type, p.param_value, true);
+    this.switchReports.set(stationId, rows);
+  }
+  homeBase2SwitchReports(stationId: string): HomeBase2SwitchReport[] {
+    const latest = this.switchReports.get(stationId);
+    return [...this.switchCameras(stationId)].map(([id, row]) => ({ ...(latest?.get(id) ?? row) }));
+  }
+  /** A diagnostic download must never open or tear down a session. */
+  async refreshHomeBase2Diagnostics(id: string, signal?: AbortSignal): Promise<StationState> {
+    if (!this.homeBase2SwitchReports(id).some((row) => row.status !== 'other_firmware'))
+      throw new EufyError('operation_outside_hardware_scope');
+    const station = this.station(id);
+    if (!station.isConnected() || !this.encryption.has(id))
+      throw new EufyError('device_disconnected');
+    if (
+      this.commands.has(id) ||
+      this.lives.has(id) ||
+      this.starting.has(id) ||
+      this.extraBusy(id) ||
+      this.recordings.busy(id) ||
+      this.connecting.has(id) ||
+      this.guardRequests.has(id)
+    )
+      throw new EufyError('station_busy');
+    this.commands.add(id);
+    try {
+      await awaitEvent(
+        station,
+        'homebase2 camera info',
+        () => station.getCameraInfo(),
+        () => true,
+        AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]),
+        2500,
+      );
+      return this.state(id);
+    } finally {
+      this.commands.delete(id);
+    }
   }
   /** Only a preview-only owner returns camera IDs and types. Discovery already excluded ambiguous channels. */
   private previewCameras(stationId: string): ReadonlyMap<string, number> | undefined {
@@ -1332,7 +1437,9 @@ export class DeviceTransport extends EventEmitter {
       this.checkSession(id, station);
       this.emit('station', this.state(id));
     });
+    station.on('homebase2 camera info', (info) => this.observeHomeBase2Switches(id, info));
     station.on('close', () => {
+      this.switchReports.delete(id);
       this.encryption.delete(id);
       const refresh = this.refreshTimers.get(id);
       if (refresh?.cameras) {
@@ -3010,6 +3117,7 @@ export class DeviceTransport extends EventEmitter {
     this.snapshots.clear();
     this.lights.clear();
     this.lightReportedAt.clear();
+    this.switchReports.clear();
     this.removeAllListeners();
   }
 }

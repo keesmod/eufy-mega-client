@@ -33,6 +33,26 @@ and the station differed. Read-only guard and current modes were present.
 The calendar and local queries returned no rows. No recording playback,
 push events, mode changes, alarm tests or HA installation were validated.
 
+**Camera controls, [Viewer #550](https://github.com/keesmod/ha-eufy-cam/issues/550).**
+Switching and Talk remain unavailable, not yet confirmed on hardware.
+The MIT client sends 1035 for type 14 with 0 for on and 1 for off. Its
+CAMERA2_PRO metadata points to PRIVATE_MODE (99904). We have no paired
+station reports identifying the parameter or its polarity on this T8010.
+A T8160 on HomeBase 3 cannot establish either. The vendored Talk route
+starts and stops locally and emits its own success. Neither a station-confirmed
+stop nor the microphone uplink codec and framing are established for this pair.
+Live AAC reception does not establish speaker playback.
+
+After the joint beta, obtain explicit permission and arrange alternative
+coverage. Close live view and recordings. Wait at least 30 seconds after
+any prior diagnostic download. The owner turns one camera off in the Eufy
+app, downloads HA diagnostics and immediately turns it back on even if the
+download fails. Verify live view, close it and download again at least 30
+seconds after the first download. Compare [switch diagnostics](API.md#homebase-2-local-media)
+for the same owner reference and channel only with two successful refreshes
+and distinct receipt times. Never restart the bridge for this check.
+Talk needs separate permission and protocol evidence before a sound test.
+
 2026-12-28, [client #414](https://github.com/keesmod/eufy-mega-client/issues/414).
 On the same T8010 and online T8140-R, the owner confirmed a playable clip
 in the Eufy app. A local probe used the clip's calendar day up to the next
