@@ -10,6 +10,13 @@ issues no media command. Unknown cameras, invalid relationships, standalone
 transport, initialization failures, missing credentials and unverified firmware
 profiles retain the same public error code as `reason`. It returns fresh objects.
 
+On a T8140-R paired to a T8010, the public `recordings` capability stays
+unavailable with `camera_media_unverified`. A [hardware probe](MODEL_MATRIX.md#homebase-2-inventory)
+verified a day marker, local history and one thumbnail. The current public
+capability also covers playback, which needs a missing cipher provider for
+the observed clip. [Client #415](https://github.com/keesmod/eufy-mega-client/issues/415)
+tracks independent read-only access.
+
 Since 0.30.1 an [experimental standalone](API.md#experimental-standalone-cameras)
 camera reports `recordings` as `{ available: false, status: 'unsupported',
 reason: 'standalone_recordings_unverified' }` for
