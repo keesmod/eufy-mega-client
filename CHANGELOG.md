@@ -2,7 +2,7 @@
 
 ## 0.31.18 - Unreleased
 
-- Added a HomeBase 2 recording calendar and up to 20 previews per day ([#415](https://github.com/keesmod/eufy-mega-client/issues/415)), confirmed on one T8140-R.
+- Added a HomeBase 2 calendar and up to 20 [recording previews](https://github.com/keesmod/eufy-mega-client/issues/415) a day with [640×360 thumbnails](https://github.com/keesmod/ha-eufy-cam/issues/550), confirmed on one T8140-R.
 - Added opt-in HomeBase 2 playback for EU owners ([ha-eufy-cam#550](https://github.com/keesmod/ha-eufy-cam/issues/550)), confirmed on one T8140-R.
 - HomeBase 2 recording deletion remains unavailable ([ha-eufy-cam#550](https://github.com/keesmod/ha-eufy-cam/issues/550)).
 - Added HomeBase 2 status, snapshots and live audio/video ([client #412](https://github.com/keesmod/eufy-mega-client/issues/412)), confirmed on one T8140-R.
