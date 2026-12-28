@@ -11,8 +11,8 @@ inventory-only. Use the same `connectStation`, `refreshStationState`,
 `snapshot` and bounded `startLive` calls as for HomeBase 3. Check each
 camera's capabilities. Guard mode is read-only (`guardModeControl: false`,
 `availableModes: []`). [Recording previews](#recording-previews) have their own
-capability. Playback, deletion, detections and accessory controls remain
-unavailable on this route.
+capability. [Playback](#homebase-2-playback) requires a separate opt-in.
+Deletion, detections and accessory controls remain unavailable on this route.
 
 ## Camera quick start
 
@@ -505,6 +505,31 @@ the station. A failure after the connection was requested closes the session,
 except `connection_busy`, which leaves another caller's attempt alone. From the
 renewal it follows a confirmed STOP, while another caller opens the fresh
 session. An old stream handle cannot stop a newer stream.
+
+## HomeBase 2 playback
+
+Since 0.31.18, an owner using the EU Mega service can opt in at construction
+with `new EufyMegaClient({ ...options, homeBase2Playback: true })`. The
+default is off. Recreate the client without the option to disable it.
+
+1. Check `recordingPreviews?.available` and `recordingPlayback?.available`
+   on the paired camera. Read the [bounded day page](#recording-previews).
+2. Let the user select one row. Only a local, unlocked type-8 recording
+   matching the station's current key number, owner, camera channel and
+   local timestamp gets a separate `playbackId`. Never substitute `id`.
+3. Call `await client.downloadRecording(row.playbackId, { signal })` for
+   that selection. Consume both streams and check `completed` as for a
+   full-history download. Await `cancel()` if the player closes early.
+   Discovery changes and the same expiry rules as for previews revoke
+   access. No HomeBase 2 reference permits a delete.
+
+Only that call contacts `security-app-eu.eufylife.com`. The signed category
+exchange uses the active EU session and requests one key for the specified
+station and owner. No second login, region fallback, key cache or session
+store entry is created. The client verifies the response and authenticated
+media envelopes in memory. The station supplies the video and audio over
+the existing LAN connection. A refused key or an invalid frame fails this
+download. See [diagnostics](DIAGNOSTICS.md) and [hardware evidence](MODEL_MATRIX.md#homebase-2-inventory).
 
 ## Recording previews
 

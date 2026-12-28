@@ -3,14 +3,15 @@
 ## 0.31.18 - Unreleased
 
 - Added a HomeBase 2 recording calendar and up to 20 previews per day ([#415](https://github.com/keesmod/eufy-mega-client/issues/415)), confirmed on one T8140-R.
-- HomeBase 2 recording playback and deletion remain unavailable ([#414](https://github.com/keesmod/eufy-mega-client/issues/414)).
+- Added opt-in HomeBase 2 playback for EU owners ([ha-eufy-cam#550](https://github.com/keesmod/ha-eufy-cam/issues/550)), confirmed on one T8140-R.
+- HomeBase 2 recording deletion remains unavailable ([ha-eufy-cam#550](https://github.com/keesmod/ha-eufy-cam/issues/550)).
 - Added HomeBase 2 status, snapshots and live audio/video ([client #412](https://github.com/keesmod/eufy-mega-client/issues/412)), confirmed on one T8140-R.
 - `Device.guardModeNames` gives the names of a HomeBase's custom guard modes from the Eufy app ([ha-eufy-cam#538](https://github.com/keesmod/ha-eufy-cam/issues/538)), read on one HomeBase 3.
 - Added pan and tilt steps for the `T8410C` and 12 more models ([ha-eufy-cam#535](https://github.com/keesmod/ha-eufy-cam/issues/535)), experimental, not yet confirmed on hardware.
 - New model variants of a known camera on a HomeBase 3, such as another `T8142` suffix, now work without waiting for a release: snapshots, live view, recordings and events, marked with `Device.variant` ([#402](https://github.com/keesmod/eufy-mega-client/pull/402)), not yet confirmed on hardware.
 - Updated qs to 6.17.2, strtok3 to 10.9.0 and development tools ([#400](https://github.com/keesmod/eufy-mega-client/pull/400)), software-verified.
 
-Upgrade: no changes needed. Rollback: 0.31.17, which hides these variants again.
+Upgrade: HomeBase 2 playback defaults to off. Rollback: 0.31.17, which hides these variants again.
 
 ## 0.31.17 - 2026-12-21
 

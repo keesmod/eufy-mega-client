@@ -89,6 +89,9 @@ records decisions and working rules, not a second backlog.
   marked. Tests with fixtures do not establish physical support.
 - Unknown security credentials, stronger encryption or a missing Mega route
   remain explicit blockers. Do not silently use legacy security-cloud fallback.
+- On 2026-12-28 the owner approved [one opt-in exception](API.md#homebase-2-playback)
+  for a selected T8010 recording in an authenticated EU owner session. No
+  second login, background key lookup, key storage or other product host.
 - E15 includes observation, opt-in start/pause/return, independently validated
   local and cloud settings, and read-only maps. E18 remains unclaimed without
   hardware validation. Zone mowing, map editing, remote driving and automatic

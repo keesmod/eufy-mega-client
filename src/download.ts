@@ -3,7 +3,11 @@ import { PassThrough, type Readable } from 'node:stream';
 import type { Station } from './vendor/http/station.js';
 import type { Device } from './vendor/http/device.js';
 import type { CommandResult } from './vendor/p2p/models.js';
-import type { StreamMetadata, DatabaseQueryByDate } from './vendor/p2p/interfaces.js';
+import type {
+  StreamMetadata,
+  DatabaseQueryByDate,
+  RecordingDecoder,
+} from './vendor/p2p/interfaces.js';
 import { CommandType } from './vendor/p2p/types.js';
 import { listenFrameTiming } from './vendor/p2p/frame-timing.js';
 import { mediaMetadata } from './media.js';
@@ -26,10 +30,11 @@ export const TRANSFER_DEADLINE_MS = 40000;
 export function downloadRecording(
   station: Station,
   device: Device,
-  record: DatabaseQueryByDate,
+  record: Pick<DatabaseQueryByDate, 'storage_path' | 'cipher_id'>,
   signal: AbortSignal,
   onFrameTiming?: (timing: RecordingFrameTiming) => void,
   onVideoFrameTiming?: (timing: RecordingVideoFrameTiming) => void,
+  decode?: RecordingDecoder['decode'],
 ): Promise<RecordingDownload> {
   if (signal.aborted) return Promise.reject(new EufyError('cancelled'));
   return new Promise((resolve, reject) => {
@@ -58,6 +63,7 @@ export function downloadRecording(
       finish = res;
     });
     const clean = () => {
+      if (decode) station.clearRecordingDecoder();
       clearTimeout(timer);
       clearTimeout(stopTimer);
       clearInterval(bufferCheck);
@@ -263,7 +269,15 @@ export function downloadRecording(
     station.on('download announced', announced);
     station.on('close', closed);
     signal.addEventListener('abort', cancelled, { once: true });
-    void station.startDownload(device, record.storage_path, record.cipher_id).catch(() => {
+    const key = decode
+      ? {
+          decode,
+          failed: () => {
+            void stop('rejected');
+          },
+        }
+      : record.cipher_id;
+    void station.startDownload(device, record.storage_path, key).catch(() => {
       void stop('rejected');
     });
   });

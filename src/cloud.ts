@@ -1,5 +1,6 @@
 import { createCipheriv, createECDH, createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { homeBase2Pair } from './device-profiles.js';
 import {
   MEGA_PRESET_KEY,
   buildKeyExchange,
@@ -19,6 +20,7 @@ import {
   type ClientOptions,
   type Session,
   type EventSession,
+  type WireDevice,
 } from './types.js';
 
 interface Result {
@@ -38,7 +40,13 @@ const success = (code: number) => code === 0 || code === 200;
 /** The cloud no longer knows the key-exchange identity. The cached copy is unusable. */
 const identityRejected = (code: unknown): boolean => code === 4404 || code === 4416;
 
-/** Only Mega cloud transport. There is no legacy HTTP fallback. */
+// ha-eufy-cam#550. An explicit EU exception for a single recording, never a fallback.
+// This is the app's public protocol preset for this category, not a station or user key.
+const RECORDING_PRESET = '118c12c81e211149304bd70a0c071d01';
+const RECORDING_HOST = 'security-app-eu.eufylife.com';
+const EXCHANGE = '/v3/openapi/oauth/key/exchange';
+const CIPHERS = '/v3/app/cipher/get_ciphers';
+
 export class MegaCloud {
   private readonly lifetime = new AbortController();
   private readonly request: typeof fetch;
@@ -52,8 +60,10 @@ export class MegaCloud {
   private nextRequest = 0;
   private readonly timeout: number;
   private readonly interval: number;
+  private readonly allowRecordingKeys: boolean;
   constructor(private readonly options: ClientOptions) {
     if (!/^[a-z]{2}$/i.test(options.credentials.country)) throw new EufyError('invalid_country');
+    this.allowRecordingKeys = options.homeBase2Playback === true;
     this.request = options.fetch ?? fetch;
     this.timeout = options.requestTimeoutMs ?? 15000;
     this.interval = options.minRequestIntervalMs ?? 3000;
@@ -135,8 +145,12 @@ export class MegaCloud {
     path: string,
     makeRequest: () => RequestInit,
     signal?: AbortSignal,
+    recording = false,
   ): Promise<Result> {
-    if (!allowedHost(host) || !path.startsWith('/') || path.includes('?') || path.includes('#'))
+    const allowed = recording
+      ? this.homeBase2Playback && host === RECORDING_HOST && (path === EXCHANGE || path === CIPHERS)
+      : allowedHost(host);
+    if (!allowed || !path.startsWith('/') || path.includes('?') || path.includes('#'))
       throw new EufyError('endpoint_not_allowed');
     const abort = AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]);
     const requestAbort = AbortSignal.any([abort, AbortSignal.timeout(this.timeout)]);
@@ -208,7 +222,11 @@ export class MegaCloud {
           throw new EufyError('request_failed');
         }
       });
-    this.queue = operation;
+    // The queue only needs completion. Do not retain response bodies between requests.
+    this.queue = operation.then(
+      () => undefined,
+      () => undefined,
+    );
     // Queueing also consumes the deadline. A cancelled queued request never sends.
     return new Promise<Result>((resolve, reject) => {
       const cancel = () => reject(new EufyError(abort.aborted ? 'cancelled' : 'request_timeout'));
@@ -265,6 +283,7 @@ export class MegaCloud {
     bootstrap?: { keyIdent: string; encrypted: string },
     signal?: AbortSignal,
     token?: string,
+    recording = false,
   ): Promise<Result> {
     const result = await this.post(
       host,
@@ -273,6 +292,8 @@ export class MegaCloud {
         // A call of a session that ended while it waited is not sent (ha-eufy-cam#417).
         if (token !== undefined && this.session?.token !== token)
           throw new EufyError('authentication_required');
+        if (recording && (!token || !this.homeBase2Playback))
+          throw new EufyError('recording_cipher_unavailable');
         if (!identity && !bootstrap) throw new EufyError('identity_missing');
         const value =
           bootstrap?.encrypted ??
@@ -282,11 +303,17 @@ export class MegaCloud {
         return {
           headers: {
             ...this.headers(),
+            ...(recording &&
+              !bootstrap && { category: 'eufy_security', 'app-tab': 'eufy_security' }),
             'x-key-ident': bootstrap?.keyIdent ?? identity!.keyIdent,
             'x-request-ts': timestamp,
             'x-request-once': nonce,
             'x-signature': xSignature(
-              bootstrap ? MEGA_PRESET_KEY : sharedKeySigningKey(identity!.sharedKey),
+              bootstrap
+                ? recording
+                  ? RECORDING_PRESET
+                  : MEGA_PRESET_KEY
+                : sharedKeySigningKey(identity!.sharedKey),
               timestamp,
               nonce,
               value,
@@ -296,12 +323,116 @@ export class MegaCloud {
         };
       },
       signal,
+      recording,
     );
-    if (identityRejected(result.code)) {
+    if (!recording && identityRejected(result.code)) {
       this.session!.identities = {};
       await this.persist();
     }
     return result;
+  }
+  get homeBase2Playback(): boolean {
+    return (
+      this.allowRecordingKeys && this.connected && this.session?.domain === 'mega-eu-pr.eufy.com'
+    );
+  }
+
+  canPlayRecording(owner: WireDevice, camera: WireDevice): boolean {
+    return (
+      this.homeBase2Playback &&
+      homeBase2Pair(camera, owner) &&
+      owner.member?.admin_user_id === this.session?.userId
+    );
+  }
+  /** Only the selected camera, station and positive cipher ID from the local history.
+   * Keep the category identity and response out of the session store. */
+  async recordingKey(owner: WireDevice, camera: WireDevice, cipherId: number, signal: AbortSignal) {
+    const token = this.session?.token;
+    const userId = owner.member?.admin_user_id;
+    if (
+      !this.canPlayRecording(owner, camera) ||
+      !token ||
+      typeof userId !== 'string' ||
+      !userId.trim() ||
+      userId.length > 128 ||
+      !Number.isSafeInteger(cipherId) ||
+      cipherId <= 0 ||
+      cipherId > 255
+    )
+      throw new EufyError('recording_cipher_unavailable');
+    try {
+      const exchange = buildKeyExchange(RECORDING_PRESET);
+      const hello = await this.signed(
+        RECORDING_HOST,
+        EXCHANGE,
+        undefined,
+        undefined,
+        { keyIdent: exchange.keyIdent, encrypted: exchange.clientPublicKeyBody },
+        signal,
+        token,
+        true,
+      );
+      if (!success(hello.code)) throw new EufyError('recording_cipher_unavailable');
+      const key = object(hello.data).server_public_key;
+      if (typeof key !== 'string') throw new EufyError('recording_cipher_unavailable');
+      const identity = finalizeKeyExchange(
+        exchange.ecdh,
+        key,
+        exchange.keyIdent,
+        exchange.clientPublicKey,
+        RECORDING_PRESET,
+      );
+      const answer = await this.signed(
+        RECORDING_HOST,
+        CIPHERS,
+        {
+          cipher_ids: [cipherId],
+          user_id: userId,
+          station_sn: owner.device_sn,
+        },
+        identity,
+        undefined,
+        signal,
+        token,
+        true,
+      );
+      if (
+        !this.homeBase2Playback ||
+        this.session?.token !== token ||
+        !success(answer.code) ||
+        typeof answer.data !== 'string'
+      )
+        throw new EufyError('recording_cipher_unavailable');
+      const result: unknown = JSON.parse(
+        megaDecryptBody(answer.data, sharedKeyToAesKey(identity.sharedKey)),
+      );
+      if (!Array.isArray(result) || result.length !== 1)
+        throw new EufyError('recording_cipher_unavailable');
+      const row = object(result[0]);
+      const ecc = row.ecc_private_key;
+      if (
+        row.cipher_id !== cipherId ||
+        row.user_id !== userId ||
+        (row.station_sn !== undefined && row.station_sn !== owner.device_sn) ||
+        typeof ecc !== 'string' ||
+        !/^[0-9a-f]{64}$/i.test(ecc)
+      )
+        throw new EufyError('recording_cipher_unavailable');
+      const keyPair = createECDH('prime256v1');
+      const secret = Buffer.from(ecc, 'hex');
+      try {
+        keyPair.setPrivateKey(secret);
+      } finally {
+        secret.fill(0);
+      }
+      return keyPair;
+    } catch {
+      throw new EufyError(
+        signal.aborted || this.lifetime.signal.aborted
+          ? 'cancelled'
+          : 'recording_cipher_unavailable',
+      );
+    }
   }
   private async identity(signal?: AbortSignal): Promise<MegaIdentity> {
     const host = this.host('openapi');

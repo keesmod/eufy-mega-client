@@ -190,6 +190,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     if (this.closed) throw new EufyError('client_closed');
     if (!this.transport) {
       this.transport = new DeviceTransport({
+        recordingService: this.cloud,
         maxLiveStreamsPerStation: this.liveLimit,
         liveUpperBoundMs: this.liveUpperBound,
         ...(this.localP2pPorts ? { localP2pPorts: this.localP2pPorts } : {}),
@@ -377,7 +378,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
   }
   /**
    * Read the newest station page for cameras with recordingPreviews. The
-   * returned IDs grant thumbnail access only. Since 0.31.18, see docs/API.md.
+   * id is for thumbnails. Only a separate playbackId grants playback. Since 0.31.18, see docs/API.md.
    */
   async listRecordingPreviews(
     stationId: string,

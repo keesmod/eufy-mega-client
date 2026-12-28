@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
 import { PassThrough } from 'node:stream';
 import { EufyMegaClient } from '../dist/index.js';
+import { sampleFrames } from './fixtures/recording-frames.mjs';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
 import { activeHomeBase2Inventory } from './fixtures/homebase2.mjs';
 import { discover } from '../dist/discovery.js';
@@ -4350,4 +4351,172 @@ test('discovery that replaces the inventory while loading a transport blocks sta
     code: 'invalid_camera_filter',
   });
   assert.equal(r.sent.length, 0);
+});
+
+// #550. The real discovery, local history and binary parsers, with a synthetic
+// recording service and no network or private media.
+async function playbackRig(t) {
+  const inventory = [...activeHomeBase2Inventory(), homeBase, eufyCam];
+  const owner = inventory[3];
+  owner.member.admin_user_id = 'fixture-user';
+  const f = cloudFixture({ inventory }),
+    client = new EufyMegaClient({ ...f.options, homeBase2Playback: true });
+  await client.connect();
+  await client.discoverDevices();
+  const r = await rig('previews', { client });
+  t.after(() => r.done());
+  const sample = sampleFrames(),
+    requests = [];
+  const credentials = (id) =>
+    r.transport.provider.getCommandCredentials(r.owner, id, owner.member.admin_user_id);
+  await credentials(19);
+  const row = (id, patch = {}) =>
+    previewRow(r, id, {
+      account: owner.member.admin_user_id,
+      cipher_id: 0x08000013,
+      storage_path: '/media/mmcblk0p1/Camera00/202610151000' + String(id).padStart(2, '0') + '.dat',
+      ...patch,
+    });
+  const list = async (...rows) => {
+    r.respond(() => r.reply(previewReply(rows.length ? rows : [row(1)])));
+    return (await client.listRecordingPreviews(r.owner, DAY, [r.camera])).recordings;
+  };
+  client.cloud.recordingKey = async (station, camera, key, signal) => {
+    requests.push([station.device_sn, camera.device_sn, key, signal.aborted]);
+    return sample.owner;
+  };
+  return { ...r, client, inventory, sample, requests, credentials, row, list };
+}
+
+test('HomeBase 2 playback requires its own reference, current session, owner, channel and exact local history', async (t) => {
+  const r = await playbackRig(t);
+  const { client, requests, row } = r;
+  assert.equal((await client.getCameraCapabilities(r.camera)).recordingPlayback.available, true);
+  const hb3 = await client.getCameraCapabilities(eufyCam.device_sn);
+  assert.equal(hb3.recordingPlayback.available, false);
+  assert.equal(hb3.recordings.available, true);
+  const other = [
+    { cipher_id: 19 },
+    { cipher_id: 0x09000013 },
+    { cipher_id: 0x08000113 },
+    { cipher_id: 0x08000014 },
+    { account: 'other' },
+    { has_lock: 1 },
+    { storage_cloud: 1 },
+    { storage_type: 2 },
+    { storage_path: '/media/mmcblk0p1/Camera01/20261015100010.dat' },
+    { storage_path: '/media/mmcblk0p1/Camera00/20261015100059.dat' },
+    { storage_path: '/media/mmcblk0p1/Camera00/../Camera01/20261015100012.dat' },
+  ];
+  const rows = await r.list(row(1), ...other.map((patch, i) => row(i + 2, patch)));
+  assert.equal(rows.length, other.length + 1);
+  assert.equal(rows.filter((x) => x.playbackId).length, 1);
+  const selected = rows.at(-1);
+  assert.ok(selected.playbackId && selected.id !== selected.playbackId);
+  assert.ok(!JSON.stringify(selected).includes('mmcblk'));
+  const expired = { code: 'recording_expired' };
+  await assert.rejects(client.downloadRecording(selected.id), expired);
+  await assert.rejects(client.recordingThumbnail(selected.playbackId), expired);
+  await assert.rejects(client.deleteRecordings([selected.playbackId]), expired);
+  await r.credentials(20);
+  assert.equal((await r.list())[0].playbackId, undefined);
+  await assert.rejects(client.downloadRecording(selected.playbackId), expired);
+  assert.deepEqual(requests, []);
+  r.released();
+});
+
+for (const corrupt of [false, true])
+  test(
+    'HomeBase 2 selected transfer ' +
+      (corrupt
+        ? 'cancels on invalid authentication'
+        : 'delivers verified binary media and confirms finish'),
+    async (t) => {
+      const r = await playbackRig(t);
+      const [selected] = await r.list();
+      const frame = plainFrame();
+      const data = r.sample.video(frame);
+      if (corrupt) data[data.length - 1] ^= 1;
+      let sent = 0,
+        stops = 0;
+      r.station.cancelDownload = (camera) => {
+        stops++;
+        setImmediate(() =>
+          r.station.emit('command result', r.station, {
+            command_type: CommandType.CMD_DOWNLOAD_CANCEL,
+            channel: camera.getChannel(),
+            return_code: 0,
+          }),
+        );
+      };
+      r.session.sendCommandWithString = (command) => {
+        assert.equal(command.commandType, 1024);
+        assert.equal(command.channel, 0);
+        assert.equal(command.strValue, r.row(1).storage_path);
+        assert.equal(command.strValueSub, 'fixture-user');
+        sent++;
+        setImmediate(() => {
+          announce(r, data.length);
+          r.session.currentMessageState[P2PDataType.BINARY].p2pStreamChannel = 0;
+          const packet = datagram(
+            P2PDataTypeHeader.BINARY,
+            0,
+            CommandType.CMD_VIDEO_FRAME,
+            data,
+            19,
+          );
+          packet[8 + 10] = 8;
+          r.session.handleMsg(packet, { address: '192.0.2.1', port: 32108 });
+          if (!corrupt) finish(r);
+        });
+      };
+      const observations = [];
+      const pending = r.client.downloadRecording(selected.playbackId, {
+        onObservation: (o) => observations.push(o),
+      });
+      if (corrupt) {
+        await assert.rejects(pending, { code: 'download_rejected' });
+        assert.equal(stops, 1);
+      } else {
+        const x = await within(pending, 1500),
+          chunks = [];
+        const end = new Promise((resolve) => x.video.once('end', resolve));
+        x.video.on('data', (v) => chunks.push(v));
+        x.audio.resume();
+        assert.deepEqual(await x.completed, { complete: true, bytes: 30 });
+        await end;
+        assert.deepEqual(Buffer.concat(chunks), frame.subarray(22));
+        assert.equal(stops, 0);
+      }
+      assert.equal(sent, 1);
+      assert.deepEqual(r.requests, [[r.owner, r.camera, 19, false]]);
+      assert.equal(r.session.recordingDecoder, undefined);
+      assert.ok(!JSON.stringify(only(observations)).includes(selected.playbackId));
+      r.released();
+    },
+  );
+
+test('HomeBase 2 playback is revoked by discovery while waiting for the selected key', async (t) => {
+  const r = await playbackRig(t);
+  const [selected] = await r.list();
+  const { promise, resolve } = Promise.withResolvers();
+  const gate = Promise.withResolvers();
+  r.client.cloud.recordingKey = async (_owner, _cam, _id, signal) => {
+    resolve(signal);
+    await gate.promise;
+    return r.sample.owner;
+  };
+  let sends = 0;
+  r.session.sendCommandWithString = () => sends++;
+  const pending = r.client.downloadRecording(selected.playbackId);
+  const signal = await promise;
+  await assert.rejects(r.client.downloadRecording(selected.playbackId), { code: 'station_busy' });
+  r.inventory[3].main_sw_version = 'unverified';
+  await r.client.discoverDevices();
+  assert.equal(signal.aborted, true);
+  gate.resolve();
+  await assert.rejects(pending, { code: 'cancelled' });
+  assert.equal(sends, 0);
+  assert.equal(r.session.recordingDecoder, undefined);
+  assert.equal(r.transport.recordings.playbackReferences.size, 0);
 });

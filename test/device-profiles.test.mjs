@@ -1286,6 +1286,11 @@ test('capabilities preserve individual feature failures and operation policy sel
         status: 'unsupported',
         reason: 'operation_outside_hardware_scope',
       },
+      recordingPlayback: {
+        available: false,
+        status: 'unsupported',
+        reason: 'operation_outside_hardware_scope',
+      },
       presets: {
         available: false,
         status: 'unsupported',
@@ -1341,6 +1346,7 @@ test('capabilities preserve individual feature failures and operation policy sel
         'invalid_connection_credentials',
         'camera_media_unverified',
         'operation_outside_hardware_scope', // recordingPreviews
+        'operation_outside_hardware_scope', // recordingPlayback
         'operation_outside_hardware_scope',
         'operation_outside_hardware_scope',
         'operation_outside_hardware_scope',

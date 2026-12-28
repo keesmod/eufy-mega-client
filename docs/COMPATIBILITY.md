@@ -17,8 +17,9 @@ HomeBase 2 T8010 on firmware 3.4.2.6 with a paired T8140-R has an
 experimental [read-only preview route](API.md#recording-previews) in
 0.31.18. One camera returned a month marker, four local rows and the JPEG
 of a known clip. A day is limited to the newest 20 records across the
-station. Playback and deletion remain unavailable. Viewer needs a bridge
-and integration that consume this capability before it can show previews.
+station. The separate [EU owner opt-in](API.md#homebase-2-playback) passed
+a local H.264/AAC transfer and confirmed cancellation on that camera. Other
+encryption types, shared accounts and deletion are outside this route.
 
 Baseline acceptance for version 0.1.0, 2026-09-10. Feature tests and the agreed overnight observation
 passed on the isolated HA VM. The production HA migration and feature acceptance
@@ -212,8 +213,9 @@ active-stream timing change; it was not repeated as a new 24-hour test.
 ## Connection and operating limits
 
 The tested connection supplies LAN-derived command credentials explicitly,
-matching the production bridge's observed encryption mode. It does not fetch
-DSK/cipher values from legacy cloud APIs or downgrade after a cipher failure.
+matching the production bridge's observed encryption mode. Station connection
+never requests a legacy cloud key or downgrades after a failure. Only the
+explicit HomeBase 2 playback option uses the EU recording service.
 Host networking reaches the HomeBase; Docker bridge discovery did not. Routed
 LAN/VLAN layouts, remote P2P relay operation and stronger command encryption are
 not claimed.

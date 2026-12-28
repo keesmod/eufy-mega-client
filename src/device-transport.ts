@@ -26,6 +26,8 @@ import {
 } from './discovery.js';
 import { LocalPortPool, hostSubnetContains, lanAddress, validLocalP2pPorts } from './network.js';
 import { RecordingAccess } from './recordings.js';
+import type { MegaCloud } from './cloud.js';
+type RecordingService = Pick<MegaCloud, 'canPlayRecording' | 'recordingKey'>;
 import {
   guardModes,
   observedGuardModes,
@@ -232,6 +234,7 @@ function connectionChanged(before: WireDevice | undefined, after: WireDevice | u
     (before !== undefined &&
       (before.device_model !== after.device_model ||
         before.device_type !== after.device_type ||
+        (isHomeBase2(before) && before.main_sw_version !== after.main_sw_version) ||
         before.parent_sn !== after.parent_sn ||
         before.device_channel !== after.device_channel ||
         before.p2p_did !== after.p2p_did ||
@@ -324,6 +327,9 @@ export class DeviceTransport extends EventEmitter {
   /** ha-eufy-cam#396: the device information round, see refreshEnabled. */
   private readonly enabledRefresh: NodeJS.Timeout;
   private readonly lifetime = new AbortController();
+  private readonly recordingService?: RecordingService;
+  // The number announced by this LAN session. Never cache the recording key.
+  private readonly recordingKeyIds = new Map<string, number>();
   readonly recordings = new RecordingAccess(
     {
       station: async (id, signal, onProgress, onLookup) => {
@@ -332,6 +338,26 @@ export class DeviceTransport extends EventEmitter {
       },
       camera: (id) => this.camera(id, 'recordings'),
       previewCameras: (id) => this.previewCameras(id),
+      playback: (stationId, deviceId) => {
+        const owner = this.raw.get(stationId),
+          device = this.raw.get(deviceId);
+        const service = this.recordingService;
+        const cipherId = this.recordingKeyIds.get(stationId);
+        if (
+          !owner ||
+          !device ||
+          !service?.canPlayRecording(owner, device) ||
+          !this.previewCameras(stationId)?.has(deviceId) ||
+          !cipherId
+        )
+          return undefined;
+        return {
+          camera: this.camera(deviceId),
+          account: owner.member.admin_user_id,
+          cipherId,
+          key: (signal) => service.recordingKey(owner, device, cipherId, signal),
+        };
+      },
       knownCamera: (id, station) => this.ownerOf(this.raw.get(id)) === station,
       standalone: (id) => this.standalone.has(id),
       connected: (id) => {
@@ -357,9 +383,14 @@ export class DeviceTransport extends EventEmitter {
     refreshStationData: async () => {
       this.emit('refresh');
     },
-    getCommandCredentials: async (stationId, _cipherId, userId) => {
+    getCommandCredentials: async (stationId, cipherId, userId) => {
       if (this.raw.get(stationId)?.member?.admin_user_id !== userId)
         throw new EufyError('invalid_connection_credentials');
+      if (this.recordingService && isHomeBase2(this.raw.get(stationId))) {
+        if (Number.isInteger(cipherId) && cipherId > 0 && cipherId <= 255)
+          this.recordingKeyIds.set(stationId, cipherId);
+        else this.recordingKeyIds.delete(stationId);
+      }
       return { mode: 'lan-derived' };
     },
     getP2pKey: async () => fail(),
@@ -372,12 +403,14 @@ export class DeviceTransport extends EventEmitter {
   };
   constructor(
     options: {
+      recordingService?: RecordingService;
       maxLiveStreamsPerStation?: number;
       liveUpperBoundMs?: number;
       localP2pPorts?: LocalP2pPorts;
     } = {},
   ) {
     super();
+    this.recordingService = options.recordingService;
     const limit = options.maxLiveStreamsPerStation ?? 1;
     if (!Number.isInteger(limit) || limit < 1 || limit > 4)
       throw new EufyError('invalid_live_stream_limit');
@@ -484,6 +517,7 @@ export class DeviceTransport extends EventEmitter {
         await station.dispose();
         this.stationAddresses.delete(id);
         this.sessionAddresses.delete(id);
+        this.recordingKeyIds.delete(id);
         this.encryption.delete(id);
         this.latestQueries.delete(id);
         this.observedModes.delete(id);
@@ -585,6 +619,7 @@ export class DeviceTransport extends EventEmitter {
           }
           this.stationAddresses.delete(device.device_sn);
           this.sessionAddresses.delete(device.device_sn);
+          this.recordingKeyIds.delete(device.device_sn);
           this.encryption.delete(device.device_sn);
           this.observedModes.delete(device.device_sn);
           for (const accessory of this.accessories.close(device.device_sn))
@@ -963,6 +998,20 @@ export class DeviceTransport extends EventEmitter {
           throw new EufyError('operation_outside_hardware_scope');
         return camera;
       }),
+      recordingPlayback: capability(() => {
+        const camera = this.camera(id);
+        const stationId = camera.getStationSerial();
+        const owner = this.raw.get(stationId),
+          device = this.raw.get(id);
+        if (
+          !owner ||
+          !device ||
+          !this.previewCameras(stationId)?.has(id) ||
+          !this.recordingService?.canPlayRecording(owner, device)
+        )
+          throw new EufyError('operation_outside_hardware_scope');
+        return camera;
+      }),
       presets: capability(() => this.presetCamera(id)),
       panTilt: capability(() => this.panTiltCamera(id)),
       talkback: capability(() => this.talkbackCamera(id)),
@@ -1148,6 +1197,7 @@ export class DeviceTransport extends EventEmitter {
       this.emit('station', this.state(id));
     });
     station.on('close', () => {
+      this.recordingKeyIds.delete(id);
       this.encryption.delete(id);
       // A query sent on a closed session gets no reply.
       this.latestQueries.delete(id);

@@ -8,11 +8,14 @@ Use `getCameraCapabilities(id)` for media decisions. A T8010 on firmware
 3.4.2.6 with an unambiguous T8140-R/type 14 channel can use `h2-lan` for
 read-only status, stored JPEGs and bounded live video with audio. Check
 `recordingPreviews?.available` for the [recording calendar, newest clips
-and thumbnails](docs/API.md#recording-previews). Video playback and deletion
-are unavailable on this route. Other T8010
+and thumbnails](docs/API.md#recording-previews). The EU owner can separately
+enable [playback](docs/API.md#homebase-2-playback) with `homeBase2Playback: true`.
+This lets the client request the selected recording's key from
+`security-app-eu.eufylife.com`. Video stays on the LAN. Deletion is unavailable.
+Other T8010
 configurations remain inventory-only. See [station evidence](docs/MODEL_MATRIX.md#homebase-2-inventory).
 
-An unofficial TypeScript library for Eufy security cameras on a HomeBase 3 (T8030), with a
+An unofficial TypeScript library for Eufy security cameras on HomeBase 2 (T8010) or 3 (T8030), with a
 separate module for the Eufy E15 robotic mower (T2880). It is distributed as the ESM-only package
 `@keesmod/eufy-mega-client` for Node.js 24. Several features are experimental or opt-in. See
 [Feature status](#feature-status).

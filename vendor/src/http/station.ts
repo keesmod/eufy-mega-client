@@ -1,3 +1,4 @@
+import type { RecordingDecoder } from "../p2p/interfaces";
 import { TypedEmitter } from "tiny-typed-emitter";
 import { Readable } from "stream";
 const { format } = require("date-and-time");
@@ -7551,7 +7552,13 @@ export class Station extends TypedEmitter<StationEvents> {
     }
   }
 
-  public async startDownload(device: Device, path: string, cipher_id?: number): Promise<void> {
+  /** Release the transfer-local decoder on every completion, cancellation or error. */
+  public clearRecordingDecoder(): void {
+    this.p2pSession.setRecordingDecoder();
+  }
+
+  public async startDownload(device: Device, path: string, key?: number | RecordingDecoder): Promise<void> {
+    const cipher_id = typeof key === "number" ? key : undefined;
     const commandData: CommandData = {
       name: CommandName.DeviceStartDownload,
       value: {
@@ -7585,6 +7592,11 @@ export class Station extends TypedEmitter<StationEvents> {
       path: path,
       cipherID: cipher_id,
     });
+    if (typeof key === "object") {
+      if (!key || this.getDeviceType() !== DeviceType.STATION || !this.isConnected())
+        throw new Error("Recording decoder requires a connected station");
+      this.p2pSession.setRecordingDecoder(key);
+    }
     if (this.getDeviceType() === DeviceType.HB3) {
       //TODO: Implement HB3 Support! Actually doesn't work and returns return_code -104 (ERROR_INVALID_ACCOUNT). It could be that we need the new encrypted p2p protocol to make this work...
       const rsa_key = this.p2pSession.getDownloadRSAPrivateKey();

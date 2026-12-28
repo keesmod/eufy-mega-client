@@ -47,8 +47,10 @@ export interface CameraCapabilities {
   snapshot: CameraMediaCapability;
   live: CameraMediaCapability;
   recordings: CameraMediaCapability;
-  /** Since 0.31.18. Bounded history and thumbnails without playback or deletion. */
+  /** Since 0.31.18. Bounded history and thumbnails, independent of playback. */
   readonly recordingPreviews?: CameraMediaCapability;
+  /** Opt-in playback of eligible rows only. Never grants deletion. */
+  readonly recordingPlayback?: CameraMediaCapability;
   /**
    * Since 0.30.3, ha-eufy-cam#229: moves to a saved preset. This client always
    * sets it. Available only for an admitted T8170, and since 0.31.14
@@ -472,6 +474,9 @@ export interface ClientOptions {
    * docs/API.md.
    */
   experimentalStandalone?: boolean;
+  /** Opt-in, default false. On the EU Mega service, allow a selected HomeBase 2
+   * recording to use the app's separate security service for its playback key. */
+  homeBase2Playback?: boolean;
   /**
    * Optional local UDP ports for the P2P sessions, whole ports from 1024 to
    * 65535 with at least two in the range, for a HomeBase or camera behind a
@@ -767,6 +772,8 @@ export interface RecordingPreviewPage {
 }
 export interface Recording {
   id: string;
+  /** For an eligible preview, a separate short-lived ID for downloadRecording only. */
+  playbackId?: string;
   deviceId: string;
   stationId: string;
   start: string;

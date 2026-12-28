@@ -56,7 +56,15 @@ T8010, returned the expected day from a month query. The read-only newest
 page contained four matching T8140-R rows with one exact time match. The
 public thumbnail method returned a JPEG for that match in memory. This
 test covered one camera and day. Full-page truncation, isolation and expiry
-were tested in software. Viewer does not yet consume this route.
+were tested in software. Viewer 0.8.72-beta.5 did not consume this route.
+
+2026-12-28, [Viewer #550](https://github.com/keesmod/ha-eufy-cam/issues/550).
+With explicit owner consent, the client used the existing EU Mega login for
+one app recording key request. On the same T8010 (3.4.2.6) and T8140-R
+(3.0.8.6), one selected local type-8 recording completed with 144 decoded
+H.264 frames at 2304×1296 and 138 AAC frames. The HomeBase acknowledged a
+separate early cancellation. Media stayed in memory. This evidence covers
+one owner's clip. No PIN, other region, other camera or delete was tested.
 
 Synthetic tests for [client #408](https://github.com/keesmod/eufy-mega-client/issues/408)
 cover T8010/type 0 with empty or self parent, two such roots and T8030/type 18
@@ -2718,7 +2726,7 @@ ownership. Outdoor wired cameras follow the existing indoor protocol family.
 | Code           | Product topology and current client boundary                                                                                                   | Evidence and obligation                                                                                                                                                                |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | H3             | Camera paired with T8030 HomeBase 3, S380. Only the local LAN-derived credential path is implemented. Host networking was observed.            | [C0], [H0]. Other network/encryption profiles remain open, first recorded under [#17], [#18], [E2], [E6].                                                                              |
-| H1/E/2         | HomeBase 1, HomeBase E or HomeBase 2 as the connection owner. Model and firmware matter.                                                       | [HB-old], [HB-guide]. Not admitted by the current client. Tracked in [#143], first recorded under [#35], [#17], [E2], [E6].                                                            |
+| H1/E/2         | HomeBase 1, HomeBase E or HomeBase 2 as the connection owner. Model and firmware matter.                                                       | [HB-old], [HB-guide]. Only [selected T8010 pairs](#homebase-2-inventory) are admitted. Tracked in [#143], first recorded under [#35], [#17], [E2], [E6].                               |
 | HM             | HomeBase Mini, T8025, as a possible owner. This is not MiniBase Chime T8023.                                                                   | [Catalogue], [Display], [HB-guide]. Conflicting regional tables and exact revisions need owner evidence, tracked in [#143]. All features remain open, first recorded under [E2], [E6]. |
 | W              | Standalone Wi-Fi camera with its own transport/storage owner. Optional HomeBase storage does not prove HomeBase command ownership.             | Product sources per row. A T8134 standalone descriptor is implemented. Transport is unverified. Tracked in [#142], first recorded under [#36], [#17], [E2], [E6].                      |
 | L              | Cellular connection. T86P2 also has a distinct Wi-Fi mode. Do not project Wi-Fi evidence onto LTE.                                             | [HB3], [HB-guide]. Route, credentials and media remain unknown. Tracked in [#142], first recorded under [#37], [E2], [E6].                                                             |

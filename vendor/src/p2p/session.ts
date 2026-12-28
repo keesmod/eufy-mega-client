@@ -1,3 +1,4 @@
+import type { RecordingDecoder } from "./interfaces";
 import { createSocket, Socket, RemoteInfo } from "dgram";
 import { TypedEmitter } from "tiny-typed-emitter";
 import * as NodeRSA from "node-rsa";
@@ -236,6 +237,10 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   private downloadTotalBytes = 0;
   // Client addition (ha-eufy-cam#403): counts of one recording transfer while one is observed.
   private transferCounts: TransferCounts | undefined;
+  private recordingDecoder?: RecordingDecoder;
+  public setRecordingDecoder(decoder?: RecordingDecoder): void {
+    this.recordingDecoder = decoder;
+  }
   private downloadReceivedBytes = 0;
 
   private cloudAddresses: Array<Address>;
@@ -2181,6 +2186,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           };
           header.commandId = data.subarray(4, 6).readUIntLE(0, 2);
           header.bytesToRead = data.subarray(6, 10).readUIntLE(0, 4);
+          if (message.type === P2PDataType.BINARY && this.recordingDecoder)
+            header.mediaVersion = data.readUInt8(10);
           header.channel = data.subarray(12, 13).readUInt8();
           header.signCode = data.subarray(13, 14).readUInt8();
           header.type = data.subarray(14, 15).readUInt8();
@@ -2708,6 +2715,21 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
         : undefined;
     if (transfer !== undefined) transfer.binaryMessages = transferCount(transfer.binaryMessages);
     if (!this.currentMessageState[message.dataType].invalidStream) {
+      // ha-eufy-cam#550: authenticate native recording frames before the shared media parser.
+      const decoder = message.dataType === P2PDataType.BINARY && this.recordingDecoder;
+      if (decoder && (message.commandId === CommandType.CMD_VIDEO_FRAME || message.commandId === CommandType.CMD_AUDIO_FRAME)) {
+        try {
+          const kind = message.commandId === CommandType.CMD_VIDEO_FRAME ? "video" : "audio";
+          const data = decoder.decode(kind, message.mediaVersion ?? -1, message.signCode, message.data);
+          if (!data) return;
+          message = { ...message, data, signCode: 0 };
+        } catch {
+          this.currentMessageState[message.dataType].invalidStream = true;
+          if (transfer) transfer.discarded = "key_undecryptable";
+          decoder.failed();
+          return;
+        }
+      }
       switch (message.commandId) {
         case CommandType.CMD_VIDEO_FRAME:
           if (transfer !== undefined) {
