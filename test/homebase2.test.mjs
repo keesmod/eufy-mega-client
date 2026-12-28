@@ -4,6 +4,7 @@ import { EufyMegaClient } from '../dist/index.js';
 import { discover } from '../dist/discovery.js';
 import { CommandType } from '../dist/vendor/p2p/types.js';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
+import { homeBase2Inventory } from './fixtures/homebase2.mjs';
 
 // Synthetic Mega descriptors. Only the T8010 model was observed via HomeKit.
 const row = (device_sn, device_model, device_type, parent_sn = '') => ({
@@ -97,4 +98,32 @@ test('a station model with a camera type cannot become a variant or a child', ()
     [hb3.device_sn],
   );
   assert.equal(result.issues[0].code, 'unsupported_device');
+});
+
+test('observed T8140-R rows belong to the trailing T8010 without an H3 session', () => {
+  const inventory = discover(homeBase2Inventory(), { experimentalStandalone: true });
+  assert.deepEqual(inventory.result.stationInventory, [
+    {
+      id: 'BASE',
+      index: 3,
+      model: 'T8010',
+      firmware: null,
+      transport: 'unsupported',
+      childIds: ['CAM_0', 'CAM_2', 'CAM_1'],
+    },
+  ]);
+  assert.equal(inventory.owners.size, 0);
+  assert.deepEqual(
+    inventory.result.issues
+      .slice(0, 3)
+      .map((issue) => [
+        issue.deviceModel,
+        issue.deviceType,
+        issue.context.parentId,
+        issue.context.parentModel,
+        issue.context.firmware,
+        issue.context.hardware,
+      ]),
+    Array(3).fill(['T8140-R', 14, 'BASE', 'T8010', '3.0.8.6', '01']),
+  );
 });
