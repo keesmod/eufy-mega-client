@@ -6,6 +6,9 @@ import {
   modelProfile,
   receivedModel,
   stationProfile,
+  isHomeBase2,
+  homeBase2Pair,
+  homeBase2Firmware,
   stationModel,
   variantProfile,
   type AccessoryProfile,
@@ -32,7 +35,7 @@ export const isFloodlightCamera = (raw: WireDevice): boolean =>
   deviceProfile(raw)?.family === 'floodlight';
 // Called on admitted inventory. Preserve the established model-only helper behavior.
 export const isStation = (raw: WireDevice): boolean =>
-  modelProfile(raw.device_model)?.kind === 'station';
+  isHomeBase2(raw) || modelProfile(raw.device_model)?.kind === 'station';
 export const isIntegratedCamera = (raw: WireDevice): boolean =>
   exactDeviceProfile(raw)?.family === 'integrated';
 /**
@@ -47,7 +50,7 @@ export const deviceName = (row: WireDevice): string => {
 export interface ConnectionOwner {
   kind: 'station' | 'standalone';
   id: string;
-  transport: 'h3-lan' | 'lan-experimental' | 'unsupported';
+  transport: 'h2-lan' | 'h3-lan' | 'lan-experimental' | 'unsupported';
 }
 export interface DiscoveryOptions {
   /** Admit standalone owners whose exact profile allows the experimental route. */
@@ -185,6 +188,37 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
       admittedH3Owner(item, owner)
     );
   };
+  // Resolve the complete inventory before admission. Duplicate channels cannot
+  // safely receive a stream or a stop command, even for an unknown sibling.
+  const h2Rows = new Set<WireDevice>();
+  const securityRows = items.filter(
+    (row) => row && !Array.isArray(row) && row.category === 'eufy_security',
+  );
+  for (const owner of securityRows) {
+    if (!isHomeBase2(owner) || !identity(owner.device_sn) || identities.get(owner.device_sn) !== 1)
+      continue;
+    const children = securityRows.filter(
+      (row) => row !== owner && row.parent_sn === owner.device_sn,
+    );
+    for (const child of children) {
+      if (
+        !identity(child.device_sn) ||
+        identities.get(child.device_sn) !== 1 ||
+        !homeBase2Pair(child, owner) ||
+        children.some(
+          (other) =>
+            other !== child &&
+            (other.device_channel === child.device_channel ||
+              (typeof other.device_channel === 'string' &&
+                /^\d+$/.test(other.device_channel) &&
+                Number(other.device_channel) === child.device_channel)),
+        )
+      )
+        continue;
+      h2Rows.add(owner);
+      h2Rows.add(child);
+    }
+  }
   items.forEach((item, index) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
       reject(index, null, 'invalid_device_identity');
@@ -204,7 +238,7 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
       reject(index, item.device_sn, 'invalid_device_relationship');
       return;
     }
-    if (!exactDeviceProfile(item) && !admittedVariant(item as WireDevice)) {
+    if (!h2Rows.has(item) && !exactDeviceProfile(item) && !admittedVariant(item as WireDevice)) {
       // ha-eufy-cam#275: an exact accessory pair is decided after the owners below.
       if (exactAccessoryProfile(item as WireDevice)) {
         accessoryRows.set(item.device_sn, index);
@@ -231,8 +265,11 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
       id: row.device_sn,
       index: items.indexOf(row),
       model: profile.model,
-      firmware: diagnosticVersion(row.main_sw_version) ?? null,
-      transport: profile.transport,
+      firmware:
+        diagnosticVersion(row.main_sw_version) ??
+        (isHomeBase2(row) ? homeBase2Firmware(row) : undefined) ??
+        null,
+      transport: h2Rows.has(row) ? 'h2-lan' : profile.transport,
       childIds: accountRows
         .filter(
           (child) =>
@@ -247,6 +284,14 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
   const owners = new Map<string, ConnectionOwner>();
   const relationships = new Map<string, DeviceRelationship>();
   for (const [id, device] of raw) {
+    if (h2Rows.has(device)) {
+      if (isHomeBase2(device)) owners.set(id, { id, kind: 'station', transport: 'h2-lan' });
+      relationships.set(id, {
+        kind: 'station',
+        ownerId: isHomeBase2(device) ? id : device.parent_sn,
+      });
+      continue;
+    }
     const profile = deviceProfile(device)!;
     if (profile.kind === 'station') {
       if (
@@ -322,7 +367,7 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
     devices.push({
       id,
       stationId: device.parent_sn || id,
-      kind: deviceProfile(device)!.kind,
+      kind: isStation(device) ? 'station' : 'camera',
       model: device.device_model,
       name: deviceName(device),
       firmware:
@@ -332,6 +377,7 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
       hardware: typeof device.main_hw_version === 'string' ? device.main_hw_version : null,
       ...(variantProfile(device) ? { variant: true as const } : {}),
       ...(isStation(device) ? customGuardModeNames(device) : {}),
+      ...(isHomeBase2(device) ? { guardModeControl: false as const } : {}),
       ...observedDeviceState(device),
       // ha-eufy-cam#388: unknown until the HomeBase reports, never the cloud value.
       ...(exactDeviceProfile(device)?.light === true ? { light: null } : {}),

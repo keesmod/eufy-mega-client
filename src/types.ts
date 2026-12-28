@@ -190,6 +190,8 @@ export interface LightReportObservation {
   routes: Record<LightReportRoute, LightReportCounts>;
 }
 export interface Device {
+  /** A read-only station never accepts mode changes, even before connection. */
+  guardModeControl?: false;
   id: string;
   stationId: string;
   kind: 'station' | 'camera';
@@ -305,7 +307,7 @@ export interface DiscoveryResult {
     index: number;
     model: string;
     firmware: string | null;
-    transport: 'unsupported' | 'h3-lan';
+    transport: 'unsupported' | 'h3-lan' | 'h2-lan';
     childIds: string[];
   }[];
   devices: Device[];

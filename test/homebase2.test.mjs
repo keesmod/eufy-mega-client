@@ -127,3 +127,82 @@ test('observed T8140-R rows belong to the trailing T8010 without an H3 session',
     Array(3).fill(['T8140-R', 14, 'BASE', 'T8010', '3.0.8.6', '01']),
   );
 });
+
+function activeInventory() {
+  const rows = homeBase2Inventory();
+  const owner = rows.at(-1);
+  Object.assign(owner, {
+    device_sn: 'T8010_TEST',
+    main_sw_version: '3.4.2.6',
+    p2p_did: 'synthetic',
+    member: { admin_user_id: 'synthetic' },
+    params: [],
+  });
+  for (const c of rows.slice(0, 3)) {
+    c.parent_sn = owner.device_sn;
+    c.params = [];
+  }
+  return rows;
+}
+
+test('verified HomeBase 2 and H3 owners stay isolated, with read-only modes and no H2 recordings', async () => {
+  const rows = activeInventory();
+  const f = cloudFixture({ inventory: [...rows, hb3, row('CAM_B', 'T8113', 8, hb3.device_sn)] }),
+    client = new EufyMegaClient(f.options);
+  try {
+    await client.connect();
+    const result = await client.discoverDevices();
+    assert.deepEqual(
+      result.stationInventory.map((r) => r.transport),
+      ['h2-lan', 'h3-lan'],
+    );
+    assert.equal(result.devices.find((d) => d.id === 'T8010_TEST').guardModeControl, false);
+    assert.equal(result.devices.find((d) => d.id === 'CAM_B').stationId, hb3.device_sn);
+    for (const child of rows.slice(0, 3)) {
+      const caps = await client.getCameraCapabilities(child.device_sn);
+      assert.deepEqual(
+        Object.keys(caps).filter((k) => caps[k].available),
+        ['snapshot', 'live'],
+      );
+    }
+    for (const event of ['notification', 'motion', 'person'])
+      assert.equal(client.transport.supportsEvent('CAM_0', event), false);
+    assert.deepEqual((await client.getStationState('T8010_TEST')).availableModes, []);
+    await assert.rejects(client.setGuardMode('T8010_TEST', 1), { code: 'invalid_guard_mode' });
+    await assert.rejects(client.listRecordings('T8010_TEST', '2026-12-28'), {
+      code: 'camera_media_unverified',
+    });
+    assert.equal((await client.getStationState('T8010_TEST')).connected, false);
+  } finally {
+    await client.close();
+  }
+});
+test('HomeBase 2 requires a verified owner, unique channels and exact camera pairs', () => {
+  for (const patch of [
+    { main_sw_version: '' },
+    { main_sw_version: '3.4.2.60' },
+    { device_type: 18 },
+    { parent_sn: 'FOREIGN' },
+  ]) {
+    const rows = activeInventory();
+    Object.assign(rows.at(-1), patch);
+    assert.equal(discover(rows).owners.size, 0);
+  }
+  const rows = activeInventory();
+  rows[1].device_channel = 0;
+  rows[2].device_type = 15;
+  assert.equal(discover(rows).owners.size, 0);
+  rows[1].device_channel = 2;
+  const mixed = discover(rows);
+  assert.equal(mixed.raw.has('CAM_1'), false);
+  assert.equal(mixed.raw.has('CAM_0'), true);
+});
+
+test('empty sibling channel metadata does not shadow a real channel zero', () => {
+  const rows = activeInventory();
+  for (const device_channel of ['', ' ', '0', '00', 0]) {
+    const sibling = { ...rows[0], device_sn: 'OTHER', device_model: 'T9999', device_channel };
+    const inv = discover([...rows, sibling]);
+    assert.equal(inv.raw.has('CAM_0'), device_channel === '' || device_channel === ' ');
+  }
+});

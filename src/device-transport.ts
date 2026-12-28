@@ -8,6 +8,7 @@ import {
 } from './camera-media.js';
 import {
   deviceProfile,
+  isHomeBase2,
   exactDeviceProfile,
   variantProfile,
   type CameraMediaFeature,
@@ -311,6 +312,7 @@ export class DeviceTransport extends EventEmitter {
   readonly recordings = new RecordingAccess(
     {
       station: async (id, signal, onProgress, onLookup) => {
+        if (isHomeBase2(this.raw.get(id))) throw new EufyError('camera_media_unverified');
         await this.connect(id, signal, onProgress, onLookup);
         return this.station(id);
       },
@@ -602,6 +604,7 @@ export class DeviceTransport extends EventEmitter {
       hardware: typeof raw.main_hw_version === 'string' ? raw.main_hw_version : null,
       ...(variantProfile(raw) ? { variant: true as const } : {}),
       ...(isStation(raw) ? customGuardModeNames(raw) : {}),
+      ...(isHomeBase2(raw) ? { guardModeControl: false as const } : {}),
       ...observedDeviceState(raw, camera ? (key) => camera.getRawProperty(key) : undefined),
       ...(exactDeviceProfile(raw)?.light === true ? { light: this.lights.get(id) ?? null } : {}),
       ...(exactDeviceProfile(raw)?.enable ? { enabled: this.enabledState(id) } : {}),
@@ -674,6 +677,7 @@ export class DeviceTransport extends EventEmitter {
   }
   /** ha-eufy-cam#275: Off (6) only on a HomeBase with an admitted keypad. */
   private guardModesFor(id: string): number[] {
+    if (isHomeBase2(this.raw.get(id))) return [];
     return [
       ...guardModes,
       ...(this.accessories.keypads(id).length ? [KEYPAD_GUARD_MODE] : []),
@@ -936,6 +940,8 @@ export class DeviceTransport extends EventEmitter {
     const camera = this.cameras.get(id);
     if (!camera || this.failures.has(id) || this.failures.has(camera.getStationSerial()))
       return false;
+    // #412: a media session alone is no evidence for relayed detections.
+    if (isHomeBase2(this.raw.get(camera.getStationSerial()))) return false;
     if (type === 'notification') return true;
     // Integrated products expose camera detections only, not lock/lid or parcel state.
     if (isIntegratedCamera(this.raw.get(id)!) && !['motion', 'person', 'ring'].includes(type))
