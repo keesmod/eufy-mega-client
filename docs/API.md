@@ -555,8 +555,10 @@ default is off. Recreate the client without the option to disable it.
    gets a separate `playbackId`. When paging ends with `end_reached` and all
    rows have history for that day, a cloud copy or a different file time is
    allowed. Conflicting references or a refused row block the file even on
-   overlapping or discarded pages. A later reply with a conflict also
-   revokes earlier grants for that file. Never substitute `id`.
+   overlapping or discarded pages. A conflicting reply, including a change
+   to the selected record's start or end time, revokes earlier grants for
+   that file. An oversized page invalidates the station's playback and
+   deletion grants. Never substitute `id`.
 3. Call `await client.downloadRecording(row.playbackId, { signal })` for
    that selection. Consume both streams and check `completed` as for a
    full-history download. Await `cancel()` if the player closes early.

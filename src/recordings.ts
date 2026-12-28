@@ -79,6 +79,8 @@ interface PlaybackReference {
   deviceId: string;
   deviceType: number;
   recordId: number;
+  startMs: number;
+  endMs: number;
   expires: number;
   row: Pick<DatabaseQueryByDate, 'storage_path' | 'cipher_id' | 'storage_type'>;
 }
@@ -169,19 +171,20 @@ const matches = (
 
 // Keep every version of a file or record seen on this read. Repeated
 // rows agree only when their identity stays the same, even across cameras.
-function indexFiles(rows: DatabaseQueryLocal[]) {
+function indexFiles(rows: DatabaseQueryLocal[], earlier?: Map<number, DatabaseQueryLocal>) {
   const files = new Map<string, DatabaseQueryLocal[]>();
   const byId = new Map<number, DatabaseQueryLocal>();
   const conflicts = new Set<string>();
   for (const record of rows) {
     if (!record?.history) continue;
     const path = record.history.storage_path;
-    const previous = byId.get(record.record_id);
+    const previous = byId.get(record.record_id) ?? earlier?.get(record.record_id);
     if (previous && !matches(previous, record)) {
       conflicts.add(previous.history.storage_path);
       conflicts.add(path);
     }
     byId.set(record.record_id, record);
+    earlier?.set(record.record_id, record);
     const file = files.get(path);
     if (file) file.push(record);
     else files.set(path, [record]);
@@ -871,25 +874,38 @@ export class RecordingAccess {
   // Cards can keep a previous list open. A later reply (even one discarded
   // during paging) can revoke its grants, never create them. A different
   // camera can refer to the same file, so consider rows before filtering.
-  private revokeConflicts(stationId: string, rows: DatabaseQueryLocal[]): void {
+  private revokeConflicts(
+    stationId: string,
+    rows: DatabaseQueryLocal[],
+    earlier?: Map<number, DatabaseQueryLocal>,
+  ): void {
     if (
       !Array.isArray(rows) ||
       !rows.length ||
       (!this.playbackReferences.size && !this.deletions.size)
     )
       return;
-    const { files, byId, conflicts } = indexFiles(rows);
+    // The rejected page may name any file. Don't index an unbounded reply.
+    if (rows.length > PREVIEW_LIMIT) {
+      for (const cache of [this.playbackReferences, this.deletions])
+        for (const [id, ref] of cache) if (ref.stationId === stationId) cache.delete(id);
+      return;
+    }
+    const { files, byId, conflicts } = indexFiles(rows, earlier);
     for (const [id, ref] of this.playbackReferences) {
       if (ref.stationId !== stationId) continue;
       const path = ref.row.storage_path;
       const file = files.get(path);
       const current = byId.get(ref.recordId);
-      if (!file && !current) continue;
+      if (!file && !current && !conflicts.has(path)) continue;
       const route = this.connection.playback?.(stationId, ref.deviceId);
       if (
         !file ||
         conflicts.has(path) ||
-        (current && current.history.storage_path !== path) ||
+        (current &&
+          (current.history.storage_path !== path ||
+            current.history.start_time?.valueOf() !== ref.startMs ||
+            current.history.end_time?.valueOf() !== ref.endMs)) ||
         file[0]!.station_sn !== stationId ||
         file[0]!.device_sn !== ref.deviceId ||
         file[0]!.history.device_type !== ref.deviceType ||
@@ -905,7 +921,7 @@ export class RecordingAccess {
       const path = ref.record.history.storage_path;
       const file = files.get(path);
       const current = byId.get(ref.record.record_id);
-      if (!file && !current) continue;
+      if (!file && !current && !conflicts.has(path)) continue;
       const route = this.connection.deletion?.(stationId, ref.deviceId);
       if (!file || conflicts.has(path) || !route || !uniqueDelete(ref.record, file, route))
         this.deletions.delete(id);
@@ -1218,6 +1234,9 @@ export class RecordingAccess {
       settings,
       observation,
       async (station, abort) => {
+        // Preserve the record identities across replies even if paging is
+        // interrupted before the caller can process the completed list.
+        const earlier = new Map<number, DatabaseQueryLocal>();
         const request = (cursor: string, timeout?: number) =>
           awaitEvent<PreviewReply>(
             station,
@@ -1230,7 +1249,7 @@ export class RecordingAccess {
                 () => station.databaseQueryLocalNewest(start, end, cursor),
               ),
             (_s, code: unknown, records: DatabaseQueryLocal[]) => {
-              this.revokeConflicts(id, records);
+              this.revokeConflicts(id, records, earlier);
               observation.answer(code, records);
               observation.classify(
                 probeRows(records),
@@ -1350,6 +1369,8 @@ export class RecordingAccess {
                 deviceId,
                 deviceType: row.device_type,
                 recordId: record.record_id,
+                startMs: row.start_time.valueOf(),
+                endMs: row.end_time.valueOf(),
                 expires,
                 row: {
                   storage_path: row.storage_path,

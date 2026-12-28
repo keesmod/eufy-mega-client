@@ -5197,6 +5197,42 @@ test('HomeBase 2 revokes earlier grants when a later list reveals a conflicting 
   assert.deepEqual(r.requests, []);
 });
 
+for (const change of ['end time', 'file', 'oversized page'])
+  test('HomeBase 2 revokes an earlier shared file on conflicting overlap: ' + change, async (t) => {
+    const r = await playbackRig(t, true);
+    const target = r.row(50, { storage_path: r.row(32).storage_path });
+    const [old, keep] = await r.list(target, r.row(49));
+    assert.ok(old.playbackId && old.deletionId && keep.playbackId && keep.deletionId);
+    const first = [target, ...Array.from({ length: 19 }, (_, i) => r.row(49 - i))];
+    const next =
+      change === 'oversized page'
+        ? Array.from({ length: 21 }, (_, i) => r.row(32 - i))
+        : [
+            r.row(
+              32,
+              change === 'file'
+                ? { storage_path: r.row(52).storage_path }
+                : { end_time: DAY + ' 11:03:00' },
+            ),
+            r.row(31),
+          ];
+    let reads = 0;
+    r.respond(() => r.reply(previewReply(++reads === 1 ? first : next)));
+    const page = await r.client.listRecordingPreviews(r.owner, DAY, [r.camera]);
+    assert.equal(reads, 2);
+    assert.equal(page.recordings[0].playbackId, undefined);
+    const access = r.transport.recordings;
+    assert.ok(access.previewReferences.has(old.id));
+    if (change !== 'oversized page') {
+      assert.ok(access.playbackReferences.has(keep.playbackId));
+      assert.ok(access.deletions.has(keep.deletionId));
+    }
+    assert.equal(access.deletions.has(old.deletionId), false);
+    assert.equal(access.playbackReferences.has(old.playbackId), false);
+    await assert.rejects(r.client.downloadRecording(old.playbackId), { code: 'recording_expired' });
+    assert.deepEqual(r.requests, []);
+  });
+
 test('HomeBase 2 counts a missing station key only with eligible opt-in playback', async (t) => {
   const r = await playbackRig(t);
   const off = await rig('previews');
@@ -5252,6 +5288,7 @@ for (const [scenario, expected] of Object.entries({
   differentFileTime: 'confirmed',
   cloudCopy: 'rejected',
   changedPath: 'rejected',
+  changedStart: 'rejected',
   duplicate: 'rejected',
   changedId: 'rejected',
   locked: 'rejected',
@@ -5322,6 +5359,7 @@ for (const [scenario, expected] of Object.entries({
       const patch = {
         cloudCopy: { storage_cloud: 1 },
         changedPath: { storage_path: r.row(9).storage_path },
+        changedStart: { start_time: DAY + ' 10:00:02' },
         changedId: { record_id: 3 },
         locked: { has_lock: 1 },
         changed: { end_time: DAY + ' 10:03:00' },
@@ -5336,6 +5374,16 @@ for (const [scenario, expected] of Object.entries({
     });
     const result = await r.client.deleteHomeBase2Recording(selected.deletionId);
     assert.equal(result.outcome, expected);
+    if (
+      ['changedStart', 'changed', 'changedPath', 'locked', 'foreign', 'camera'].includes(scenario)
+    ) {
+      assert.equal(deletes, 0);
+      assert.equal(r.transport.recordings.playbackReferences.has(selected.playbackId), false);
+      await assert.rejects(r.client.downloadRecording(selected.playbackId), {
+        code: 'recording_expired',
+      });
+      assert.deepEqual(r.requests, []);
+    }
     if (scenario === 'unchanged') {
       const later = await r.list(sibling);
       assert.equal(later.length, 1);
