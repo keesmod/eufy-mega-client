@@ -41,7 +41,17 @@ function checkFrame(jpeg: Buffer): number {
       code *= 2;
       const count = data[bits]!;
       if (code + count >= 2 ** (bits + 1) || next + count > data.length) invalid();
-      for (let n = 0; n < count; n++) codes.set(code++, data[next++]!);
+      for (let n = 0; n < count; n++) {
+        const value = data[next++]!;
+        // Validate every baseline symbol, including ones absent from this scan.
+        if (id < 0x10) {
+          if (value > 11) invalid();
+        } else {
+          const bits = value & 15;
+          if (bits > 10 || (!bits && value !== 0 && value !== 0xf0)) invalid();
+        }
+        codes.set(code++, value);
+      }
     }
     if (next !== data.length) invalid();
     return codes;
@@ -75,14 +85,13 @@ function checkFrame(jpeg: Buffer): number {
   // Skip coefficient values. No pixel allocation or re-encoding.
   function block(dc: Map<number, number>, ac: Map<number, number>) {
     const size = symbol(dc);
-    if (size > 11) invalid();
     for (let i = 0; i < size; i++) bit();
     for (let k = 1; k < 64;) {
       const value = symbol(ac);
       if (value === 0) return;
       const bits = value & 15;
       k += (value >> 4) + 1;
-      if (k > 64 || bits > 10 || (!bits && value !== 0xf0)) invalid();
+      if (k > 64) invalid();
       for (let i = 0; i < bits; i++) bit();
     }
   }

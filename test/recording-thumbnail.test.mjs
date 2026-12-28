@@ -24,10 +24,34 @@ test('real small JPEGs, other frame sizes and incomplete or oversized scans are 
     grayPreview({ width: 640, height: 360 }),
     source.subarray(0, -2),
     Buffer.concat([source, Buffer.of(0)]),
-    Buffer.concat([source, Buffer.alloc(256000)]),
     Buffer.from([255, 216, 255]),
   ])
     assert.equal(previewThumbnail(input), input);
+});
+
+test('only complete scans of at most 256,000 bytes qualify for size correction', () => {
+  const extraBytes = 256_000 - grayPreview().length;
+  const atLimit = grayPreview({ extraBytes });
+  const aboveLimit = grayPreview({ extraBytes: extraBytes + 1 });
+  assert.equal(atLimit.length, 256_000);
+  assert.equal(aboveLimit.length, 256_001);
+  assert.deepEqual(previewThumbnail(atLimit), grayPreview({ width: 640, height: 360, extraBytes }));
+  assert.equal(previewThumbnail(aboveLimit) === aboveLimit, true);
+});
+
+test('invalid unused DC and AC symbols disqualify an otherwise matching JPEG', () => {
+  const source = grayPreview();
+  const dc = source.indexOf(Buffer.of(255, 0xc4));
+  const ac = source.indexOf(Buffer.of(255, 0xc4), dc + 2);
+  for (const [pos, value] of [
+    [dc + 22, 255],
+    [ac + 22, 0x20],
+    [ac + 23, 0x0b],
+  ]) {
+    const input = Buffer.from(source);
+    input[pos] = value;
+    assert.equal(previewThumbnail(input) === input, true);
+  }
 });
 
 test('unrecognized markers, malformed tables, padding and interrupted scans pass through', () => {

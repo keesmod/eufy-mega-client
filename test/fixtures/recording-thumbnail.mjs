@@ -1,15 +1,28 @@
 // Synthetic 4:2:0 JPEG. A gray 8x8 block uses two zero bits (DC zero, end
 // of block). The optional first AC coefficient exercises nonzero runs and
 // stuffing. No device images or codec dependencies.
-export function grayPreview({ width = 288, height = 176, units = 40 * 23, detail = false } = {}) {
+export function grayPreview({
+  width = 288,
+  height = 176,
+  units = 40 * 23,
+  detail = false,
+  extraBytes = 0,
+} = {}) {
   const word = (n) => [n >> 8, n & 255];
   const segment = (marker, ...bytes) => [255, marker, ...word(bytes.length + 2), ...bytes];
   const quant = (id) => segment(0xdb, id, ...Array(64).fill(1));
-  const dc = (id) => segment(0xc4, id, 1, ...Array(15).fill(0), 0);
-  const ac = (id) => segment(0xc4, id, 1, 1, 1, ...Array(13).fill(0), 0, 0xf0, 0x28);
+  const dc = (id) => segment(0xc4, id, 1, 1, ...Array(14).fill(0), 0, 1);
+  const coefficient = extraBytes ? 0x05 : 0x28;
+  const ac = (id) => segment(0xc4, id, 1, 1, 1, ...Array(13).fill(0), 0, 0xf0, coefficient);
   // Two gray blocks, DC zero, AC code 110 (two zeros, eight value bits).
   const prefix = detail ? '00000110111111110' : '';
-  const bits = prefix + '00'.repeat(units * 6 - (detail ? 3 : 0));
+  // For a large valid scan, each AC code 110 and its five bits add one byte.
+  let bits = prefix;
+  for (let b = detail ? 3 : 0; b < units * 6; b++) {
+    const count = Math.min(extraBytes, 62);
+    bits += '0' + '11010000'.repeat(count) + '0';
+    extraBytes -= count;
+  }
   const scan = [];
   for (let i = 0; i < bits.length; i += 8) {
     const byte = parseInt(bits.slice(i, i + 8).padEnd(8, '1'), 2);
