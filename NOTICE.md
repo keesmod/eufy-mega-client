@@ -123,6 +123,8 @@ cleanup cancel outstanding retransmission timers.
 Version 0.31.18 also preserves validation failures before the existing
 `vendor/src/push/service.ts` decoder normalizes T8010 type 14 messages.
 This local adaptation uses the vendored CusPushData fields and synthetic tests.
+The same decoder locally treats a missing station as an empty owner before
+station prefix checks. Synthetic MCS messages exercise the parser and socket handler.
 Those changes must not be attributed to the original upstream release.
 
 ## Pan and tilt steps

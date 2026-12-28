@@ -551,7 +551,7 @@ export class PushNotificationService extends TypedEmitter<PushNotificationServic
             { error: getError(error), message: message }
           );
         }
-        normalizedMessage.station_sn = payload.station_sn;
+        normalizedMessage.station_sn = typeof payload.station_sn === "string" ? payload.station_sn : "";
         normalizedMessage.title = payload.title;
         normalizedMessage.content = payload.content;
         if (normalizedMessage.type === DeviceType.FLOODLIGHT) normalizedMessage.device_sn = payload.station_sn;
@@ -696,7 +696,7 @@ export class PushNotificationService extends TypedEmitter<PushNotificationServic
         } else {
           const cusPushData = payload.payload as CusPushData;
           // Preserve validation outcomes before fallback and parseInt discard evidence.
-          if (normalizedMessage.type === DeviceType.CAMERA2_PRO && payload.station_sn.startsWith("T8010")) {
+          if (normalizedMessage.type === DeviceType.CAMERA2_PRO && normalizedMessage.station_sn.startsWith("T8010")) {
             if (String(payload.type) !== "14") normalizedMessage.h2Invalid = "invalid_type";
             else if (cusPushData.a && cusPushData.event_type && cusPushData.a !== cusPushData.event_type)
               normalizedMessage.h2Invalid = "conflicting_event";
