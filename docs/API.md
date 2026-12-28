@@ -577,15 +577,19 @@ if (caps.recordingPreviews?.available) {
   station. A foreign camera fails with `invalid_camera_filter`.
 - `RecordingPreviewPage` contains `recordings` sorted by descending local start
   time and `returned` before filtering. Only starts on the requested day qualify.
-  `complete` requires strictly descending local seconds, stable overlaps by
-  station record ID and clip identity, a short page, a matching end probe and
-  an unchanged newest page. A calendar marker never establishes completeness.
-  Fewer than three initial rows cannot establish the cursor direction.
-- Otherwise `truncated` is true and only the newest page is used, even if
-  camera filtering leaves no rows. Cancellation still rejects the operation.
-  `paging.rows` lists answered page sizes including verification reads,
-  `paging.advances` counts extensions and `paging.end` explains the outcome.
-  Non-zero cursors are experimental, not yet confirmed on hardware.
+  HomeBase 2 always returns `complete: false` and `truncated: true`. The client
+  keeps contiguous rows through the last valid overlap, including groups with
+  equal local seconds. A change of owner or cancellation rejects the request.
+- `paging.rows` lists answered page sizes and `paging.advances` counts extensions.
+  `paging.end` is `end_reached` for a short page, even an empty marked day.
+  This does not establish completeness. For `changed`, `rejected`, `timeout`
+  or `limit`, the observation also reports a non-null code. Non-zero cursors
+  are experimental, not yet confirmed on hardware.
+- `previewFirstPageOnly` skips continuation for summaries. `previewDeadline`
+  can shorten the budget using the local `performance.now()` clock. Each
+  continuation requires five seconds remaining. After a cursor timeout the
+  client skips continuation for this station until owner invalidation or a
+  new client connection.
 - Each result has the fields of a `Recording`. Its opaque ID is for
   `recordingThumbnail` only and expires after 15 minutes or earlier on
   eviction, camera removal, a change of owner or client close. Each discovery

@@ -4153,7 +4153,7 @@ test('HomeBase 2 month markers, bounded local history and JPEG never grant playb
 for (const inclusive of [true, false]) {
   for (const size of [4, 20, 21, 40, 58]) {
     test(
-      'HomeBase 2 verifies ' +
+      'HomeBase 2 reads ' +
         size +
         ' rows with ' +
         (inclusive ? 'inclusive' : 'exclusive') +
@@ -4172,13 +4172,13 @@ for (const inclusive of [true, false]) {
           r.reply(previewReply(rows.slice(offset, offset + 20)));
         });
         const page = await r.transport.recordings.previews(r.owner, DAY, [r.camera]);
-        assert.equal(page.complete, true);
-        assert.equal(page.truncated, false);
+        assert.equal(page.complete, false);
+        assert.equal(page.truncated, true);
         assert.equal(page.returned, size);
         assert.equal(page.recordings.length, Math.max(0, size - 20));
         assert.equal(new Set(page.recordings.map((row) => row.start)).size, page.recordings.length);
-        assert.equal(page.paging.rows.at(-2), Number(inclusive));
-        assert.equal(page.paging.end, 'verified');
+        assert.ok(page.paging.rows.at(-1) < 20);
+        assert.equal(page.paging.end, 'end_reached');
         assert.equal(r.sent.length, page.paging.rows.length);
         assert.ok(r.sent.every((e) => e.json.payload.cmd === 10017));
         if (size > 20) {
@@ -4196,7 +4196,8 @@ for (const mode of [
   'changed',
   'boundary',
   'duplicate',
-  'shift',
+  'disconnect',
+  'send failure',
   'rejected',
   'cancel',
   'timeout',
@@ -4206,7 +4207,10 @@ for (const mode of [
     t.after(() => r.done());
     const rows = Array.from({ length: 25 }, (_, i) => previewRow(r, 25 - i));
     const controller = new AbortController();
-    if (mode === 'timeout') t.mock.timers.enable({ apis: ['setTimeout'] });
+    if (mode === 'timeout') {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      t.mock.method(r.station, 'close', async () => {});
+    }
     let calls = 0;
     r.respond((entry) => {
       calls++;
@@ -4222,7 +4226,11 @@ for (const mode of [
         if (mode === 'boundary') answer[2] = { ...answer[2], start_time: '2026-10-14 23:59:59' };
         if (mode === 'duplicate') answer[2] = { ...answer[2], record_id: rows[0].record_id };
       }
-      if (calls > 1 && cursor === '0' && mode === 'shift') answer.shift();
+      if (calls === 1 && mode === 'send failure')
+        r.station.databaseQueryLocalNewest = () => {
+          throw Error();
+        };
+      if (calls === 2 && mode === 'disconnect') return r.station.emit('close', r.station);
       r.reply(previewReply(answer));
     });
     const pending = r.transport.recordings.previews(r.owner, DAY, undefined, controller.signal);
@@ -4242,8 +4250,82 @@ for (const mode of [
     assert.equal(page.truncated, true);
     assert.equal(page.recordings.length, 20);
     assert.equal(page.recordings.at(-1).start, DAY + 'T10:00:06');
-    assert.equal(calls, mode === 'shift' ? 4 : 2);
-    if (mode === 'timeout') assert.equal(page.paging.end, 'timeout');
+    assert.equal(calls, mode === 'send failure' ? 1 : 2);
+    if (mode === 'timeout') {
+      assert.equal(page.paging.end, 'timeout');
+      assert.equal(r.station.close.mock.callCount(), 1);
+      const again = await r.transport.recordings.previews(r.owner, DAY);
+      assert.equal(again.paging.end, 'limit');
+      assert.equal(calls, 3);
+    }
+  });
+}
+for (const mode of [
+  'clock rollback',
+  'storage order',
+  'insert',
+  'remove',
+  'same second',
+  'split group',
+  'bad path',
+  'bad end',
+  'summary',
+  'deadline',
+  'owner',
+]) {
+  test('HomeBase 2 partial history: ' + mode, async (t) => {
+    const r = await rig('previews');
+    t.after(() => r.done());
+    const day = mode === 'clock rollback' ? '2026-10-25' : DAY;
+    const rows = Array.from({ length: 26 }, (_, i) =>
+      previewRow(r, 26 - i, {
+        start_time: day + ' 02:15:' + String(26 - i).padStart(2, '0'),
+        end_time: day + ' 02:16:00',
+      }),
+    );
+    if (mode === 'same second' || mode === 'split group') rows[19].start_time = rows[18].start_time;
+    const reports = [];
+    r.respond(() => {
+      if (r.sent.length === 1) {
+        r.reply(previewReply(rows.slice(0, 20)));
+        return;
+      }
+      const next = rows.slice(mode === 'same second' || mode === 'split group' ? 17 : 18);
+      if (mode === 'split group') next.splice(1, 1);
+      if (mode === 'bad path') next[3].storage_path = '';
+      if (mode === 'bad end') next[3].end_time = day + ' 00:00:00';
+      if (mode === 'insert') rows.splice(5, 0, previewRow(r, 40));
+      if (mode === 'remove') rows.splice(5, 1);
+      if (mode === 'clock rollback') next[3].start_time = day + ' 02:15:59';
+      if (mode === 'storage order') [next[2], next[3], next[4]] = [next[4], next[2], next[3]];
+      if (mode === 'owner')
+        return r.transport.recordings.invalidatePreviews((id) => id === r.camera);
+      r.reply(previewReply(next));
+    });
+    const pending = r.transport.recordings.previews(r.owner, day, undefined, {
+      onObservation: (o) => reports.push(o),
+      previewFirstPageOnly: mode === 'summary',
+      previewDeadline: mode === 'deadline' ? performance.now() + 100 : undefined,
+    });
+    if (mode === 'owner') {
+      await assert.rejects(pending, { code: 'cancelled' });
+      return;
+    }
+    const page = await pending;
+    assert.equal(page.complete, false);
+    assert.equal(page.truncated, true);
+    const limit = ['summary', 'deadline'].includes(mode);
+    const bad = ['bad path', 'bad end'].includes(mode);
+    const changed = ['clock rollback', 'storage order', 'split group'].includes(mode);
+    assert.equal(
+      page.paging.end,
+      limit ? 'limit' : bad ? 'rejected' : changed ? 'changed' : 'end_reached',
+    );
+    assert.equal(page.returned, limit || mode === 'split group' ? 20 : bad || changed ? 21 : 26);
+    assert.equal(page.recordings.length, page.returned);
+    assert.equal(r.sent.length, limit ? 1 : 2);
+    assert.equal(reports[0].code === null, page.paging.end === 'end_reached');
+    assert.equal(r.closes(), 0);
   });
 }
 test('HomeBase 2 never treats a marked day without rows as complete', async (t) => {
@@ -4288,8 +4370,8 @@ test('HomeBase 2 bounds an endless sequence of advancing pages', async (t) => {
   const page = await r.transport.recordings.previews(r.owner, DAY);
   assert.equal(page.paging.end, 'limit');
   assert.equal(page.complete, false);
-  assert.equal(page.returned, 20);
-  assert.equal(r.sent.length, 62);
+  assert.equal(page.returned, 20 + 63 * 18);
+  assert.equal(r.sent.length, 64);
 });
 test('HomeBase 2 marks a full newest page truncated before camera filtering', async (t) => {
   const r = await rig('previews');
@@ -4314,7 +4396,7 @@ test('HomeBase 2 marks a full newest page truncated before camera filtering', as
     recordings: [],
     returned: 20,
     complete: false,
-    paging: { rows: [20], advances: 0, end: 'unverified' },
+    paging: { rows: [20], advances: 0, end: 'changed' },
     truncated: true,
   });
   const all = await access.previews(owner, DAY);

@@ -62,11 +62,7 @@ The reply is still dropped. The session and Station also list the custom data of
 sent commands of one name whose result is still pending, read-only.
 The Station also gains `databaseQueryLocalNewest`, a client-written builder for
 one read-only CMD_DATABASE_QUERY_LOCAL request for the newest 20 records of a
-day on channel 0, next to the unchanged upstream `databaseQueryLocal`.
-Version 0.31.18 accepts a start cursor in this builder and records the history
-row order before merging picture rows. The overlap checks are original client
-work using the compact local date format of the vendored MIT Station builder.
-Non-zero cursor behavior is not yet confirmed on hardware. Version
+day on channel 0, next to the unchanged upstream `databaseQueryLocal`. Version
 0.30.2 adds a key setup observation to the P2P session: bounded counts and
 protocol numbers of what the session receives between its handshake and its
 command key, without identifiers or payload, which the client reads at most once
@@ -157,6 +153,11 @@ Version 0.31.18 takes the camera and station for a local history record
 from its own history row even when a picture with the same record number
 arrives first. The adapted session rejects duplicate or unsafe history IDs
 before they can collapse into a shorter page.
+
+Version 0.31.18 accepts a start cursor in `databaseQueryLocalNewest` and records the history
+row order before merging picture rows. The overlap checks are original client
+work using the compact local date format of the vendored MIT Station builder.
+Non-zero cursor behavior is not yet confirmed on hardware.
 
 ## HomeBase 3 history query
 

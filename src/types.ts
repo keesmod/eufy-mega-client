@@ -771,14 +771,14 @@ export interface RecordingPreviewPage {
   recordings: Recording[];
   /** Station rows before filtering. */
   returned: number;
-  complete: boolean;
+  complete: false;
   paging: {
     rows: number[];
     advances: number;
-    end: 'verified' | 'unverified' | 'changed' | 'limit' | 'timeout' | 'rejected';
+    end: 'end_reached' | 'changed' | 'limit' | 'timeout' | 'rejected';
   };
-  /** True unless the station traversal was verified. */
-  truncated: boolean;
+  /** Always true until station coverage is established. */
+  truncated: true;
 }
 export interface Recording {
   id: string;
@@ -990,6 +990,10 @@ export interface RecordingObservation {
   transfer: RecordingTransferObservation | null;
 }
 export interface RecordingOperationOptions {
+  /** Limit HomeBase 2 summaries to one station page. */
+  previewFirstPageOnly?: boolean;
+  /** Optional earlier performance.now() deadline for HomeBase 2 continuation reads. */
+  previewDeadline?: number;
   signal?: AbortSignal;
   /**
    * Called synchronously exactly once, before the operation's promise settles,
