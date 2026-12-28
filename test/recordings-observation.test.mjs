@@ -5045,7 +5045,7 @@ for (const [scenario, expected] of Object.entries({
   refused: 'rejected',
   silent: 'unknown',
   disconnect: 'unknown',
-  unchanged: 'rejected',
+  unchanged: 'unknown',
   pathAlias: 'rejected',
   wrongFailure: 'unknown',
   emptyFailure: 'unknown',
@@ -5114,6 +5114,12 @@ for (const [scenario, expected] of Object.entries({
     });
     const result = await r.client.deleteHomeBase2Recording(selected.deletionId);
     assert.equal(result.outcome, expected);
+    if (scenario === 'unchanged') {
+      const later = await r.list(sibling);
+      assert.equal(later.length, 1);
+      assert.notEqual(later[0].start, selected.start);
+      assert.equal(r.sent.length, 5);
+    }
     assert.equal(result.sends, deletes);
     assert.equal(
       result.resultCode,
@@ -5127,10 +5133,7 @@ for (const [scenario, expected] of Object.entries({
       (await r.client.deleteHomeBase2Recording(selected.deletionId)).outcome,
       'rejected',
     );
-    assert.equal(
-      deletes,
-      expected === 'rejected' && !['refused', 'unchanged'].includes(scenario) ? 0 : 1,
-    );
+    assert.equal(deletes, expected === 'rejected' && scenario !== 'refused' ? 0 : 1);
   });
 test('T8010 single transmission suppresses the timer and 503 resend paths', async (t) => {
   const r = await playbackRig(t, true);
@@ -5255,6 +5258,26 @@ test('rediscovery during delete preflight replaces firmware without mutating tra
   assert.equal(r.sent.length, 2);
 });
 
+test('rediscovery during delete preflight replaces the station owner', async (t) => {
+  const r = await playbackRig(t, true);
+  const [row] = await r.list();
+  const original = r.row(1);
+  let authorized;
+  r.respond(async ({ json }) => {
+    if (json.payload.cmd === 10001) return r.station.emit('close', r.station);
+    r.inventory[3].member = { admin_user_id: 'other-owner' };
+    await r.client.discoverDevices();
+    assert.equal(r.transport.raw.get(r.owner).member.admin_user_id, 'fixture-user');
+    authorized = !!r.transport.recordings.connection.deletion(r.owner, r.camera);
+    r.reply({ ...previewReply([original]), transaction: json.payload.transaction });
+  });
+  const result = await r.client.deleteHomeBase2Recording(row.deletionId);
+  assert.equal(authorized, false);
+  assert.equal(result.outcome, 'rejected');
+  assert.equal(result.sends, 0);
+  assert.equal(r.sent.length, 2);
+});
+
 test('dequeue rechecks permission and refuses an expired selection', async (t) => {
   const r = await playbackRig(t, true);
   const [row] = await r.list();
@@ -5301,7 +5324,12 @@ test('closed client reports disconnected before entering recording access', asyn
   });
 });
 
-for (const code of ['device_request_timeout', 'device_connection_failed', 'device_disconnected'])
+for (const code of [
+  'cancelled',
+  'device_request_timeout',
+  'device_connection_failed',
+  'device_disconnected',
+])
   test('deletion preflight reports ' + code + ' as disconnected', async (t) => {
     const r = await playbackRig(t, true);
     const [row] = await r.list();

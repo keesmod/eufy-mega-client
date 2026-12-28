@@ -1444,17 +1444,6 @@ export class RecordingAccess {
           if (result === 'unknown') return unknown();
           const after = await read();
           if (
-            !abort.aborted &&
-            after.some(
-              (r) =>
-                matches(record, r) &&
-                r.history.account === record.history.account &&
-                r.history.device_type === record.history.device_type &&
-                localOwner(r.history, localTime(r.history.start_time), route),
-            )
-          )
-            return rejected('station');
-          if (
             abort.aborted ||
             // A full page of newer clips can hide the target without deleting it.
             (after.length === PREVIEW_LIMIT && !after.some((row) => stamp(row) < stamp(record))) ||

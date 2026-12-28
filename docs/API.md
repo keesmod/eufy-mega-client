@@ -572,8 +572,9 @@ numeric delete `resultCode` when available. Interpret the outcome as follows.
   other original row on that page must remain. Other pages of the day are
   not checked. Refresh the list.
 - `rejected` indicates a failed precondition, a definite non-send, a failure
-  naming only the selected ID or a fresh read showing the unchanged row.
-- `unknown` means the recording may be gone. Check the app and do not retry.
+  naming only the selected ID.
+- `unknown` includes a success reply followed by a list that still shows the row.
+  The station may update its list later. Check the app and do not retry.
 
 ## Recording previews
 
