@@ -1,3 +1,4 @@
+import { h3MediaOwner } from './device-profiles.js';
 import { randomUUID } from 'node:crypto';
 import type { Station } from './vendor/http/station.js';
 import type { Device } from './vendor/http/device.js';
@@ -118,7 +119,7 @@ export interface HistoryPage {
 export const HISTORY_COUNT = 50;
 export const HISTORY_PAGES = 200;
 /** The only owner model whose capped 10006 day is read again with 10011. */
-const HISTORY_OWNER_MODEL = 'T8030';
+const HISTORY_OWNER_MODEL = h3MediaOwner.model;
 /**
  * ha-eufy-cam#380: reads one day whose 10006 answer stayed capped page by page with
  * the 10011 history verb, newest first, and returns it only when it is complete.

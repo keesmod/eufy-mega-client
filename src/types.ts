@@ -299,6 +299,15 @@ export interface DiscoveryIssue {
     | 'standalone_transport_unverified';
 }
 export interface DiscoveryResult {
+  /** Exact, unique roots, including inventory-only stations. IDs are private. */
+  stationInventory?: {
+    id: string;
+    index: number;
+    model: string;
+    firmware: string | null;
+    transport: 'unsupported' | 'h3-lan';
+    childIds: string[];
+  }[];
   devices: Device[];
   relationships: (DeviceRelationship & { deviceId: string })[];
   issues: DiscoveryIssue[];
