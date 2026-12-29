@@ -327,6 +327,10 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   private p2pSeqMapping: Map<number, number> = new Map<number, number>();
   // #563. A wrong-channel 1144 may be replaced at the same or immediately
   // following wire sequence. Never replay a different command or another read.
+  private readonly queuedStorageCorrections = new WeakMap<P2PMessage, {
+    request: P2PMessageState;
+    message: P2PMessage;
+  }>();
   private misplacedStorage?: { request: P2PMessageState; sequence: number };
   private extraStorageDatagrams = 0;
   private p2pDataSeqNumber = 0;
@@ -1629,19 +1633,28 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     return data[12];
   }
 
-  /** A correct reply may arrive while the wrong-channel copy is queued
-   * behind a gap, or immediately after it has been consumed. */
-  private replacesStorage(message: P2PMessage, queued?: P2PMessage): boolean {
+  /** An earlier datagram can carry multiple replies. Until that gap closes
+   * the wire number does not identify a request. Retain one complete candidate
+   * alongside its queued packet, bound to the outstanding read. */
+  private queueStorageCorrection(queued: P2PMessage, message: P2PMessage): void {
+    const channel = this.storageChannel(message);
+    if (channel === undefined || this.queuedStorageCorrections.has(queued)) return;
+    const previous = this.storageChannel(queued);
+    if (previous === undefined || previous === channel) return;
+    for (const request of this.messageStates.values()) {
+      if (request.commandType === CommandType.CMD_SDINFO_EX && request.channel === channel) {
+        this.queuedStorageCorrections.set(queued, { request, message });
+        return;
+      }
+    }
+  }
+
+  /** Only the first copy can establish an actual channel mismatch. */
+  private replacesStorage(message: P2PMessage): boolean {
     const channel = this.storageChannel(message);
     if (channel === undefined) return false;
     const { type, seqNo } = message;
     const sequence = this.dataSequence(seqNo);
-    if (queued) {
-      const previous = this.storageChannel(queued);
-      const request = this.messageStates.get(this.p2pSeqMapping.get(sequence) ?? sequence);
-      return previous !== undefined && previous !== channel &&
-        request?.commandType === CommandType.CMD_SDINFO_EX && request.channel === channel;
-    }
     const pending = this.misplacedStorage;
     return !!pending && channel === pending.request.channel &&
       this.expectedSeqNo[type] === this._incrementSequence(seqNo) &&
@@ -2108,6 +2121,9 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
             });
             this.expectedSeqNo[dataType] = this._incrementSequence(this.expectedSeqNo[dataType]);
             this.parseDataMessage(queuedMessage);
+            const correction = this.queuedStorageCorrections.get(queuedMessage);
+            if (correction && this.misplacedStorage?.request === correction.request && this.replacesStorage(correction.message))
+              this.parseDataMessage(correction.message);
             this.currentMessageState[dataType].queuedData.delete(queuedMessage.seqNo);
             queuedMessage = this.currentMessageState[dataType].queuedData.get(this.expectedSeqNo[dataType]);
           }
@@ -2144,7 +2160,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
             }, this.streamTimeouts.expectedSeqNoWait);
 
           const queued = this.currentMessageState[dataType].queuedData.get(message.seqNo);
-          if (!queued || this.replacesStorage(message, queued)) {
+          if (!queued) {
             this.currentMessageState[dataType].queuedData.set(message.seqNo, message);
             if (transfer !== undefined && dataType === P2PDataType.BINARY)
               transfer.queuedDatagrams = Math.min(
@@ -2164,8 +2180,9 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
               }
             );
           } else {
+            this.queueStorageCorrection(queued, message);
             rootP2PLogger.trace(
-              `Received message - DATA ${P2PDataType[message.type]} - Received not expected sequence, discarded since already present in queue for future processing`,
+              `Received message - DATA ${P2PDataType[message.type]} - Received duplicate of a queued sequence`,
               {
                 stationSN: this.rawStation.station_sn,
                 remoteAddress: rinfo.address,

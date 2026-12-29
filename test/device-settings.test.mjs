@@ -1534,7 +1534,7 @@ function storageWire(f) {
     acknowledge(request);
     return request;
   };
-  const send = (seq, channel, free = 12000, command = C.CMD_SDINFO_EX) => {
+  const packet = (seq, channel, free = 12000, command = C.CMD_SDINFO_EX) => {
     const msg = Buffer.alloc(36);
     msg.writeUInt16BE(0xf1d0);
     msg.writeUInt16BE(msg.length - 4, 2);
@@ -1547,9 +1547,18 @@ function storageWire(f) {
     msg[22] = 1;
     msg.writeUInt32LE(13000, 28);
     msg.writeUInt32LE(free, 32);
-    session.handleMsg(msg, { ...source, size: msg.length });
+    return msg;
   };
-  return { read, send, acknowledge };
+  const submit = (msg) => session.handleMsg(msg, { ...source, size: msg.length });
+  const send = (...args) => submit(packet(...args));
+  const combine = (seq, commands) => {
+    const msg = Buffer.concat(
+      commands.map((cmd, i) => packet(seq, 255, 0, cmd).subarray(i === 0 ? 0 : 8)),
+    );
+    msg.writeUInt16BE(msg.length - 4, 2);
+    submit(msg);
+  };
+  return { read, send, acknowledge, combine };
 }
 
 for (const seq of [0, 1])
@@ -1874,3 +1883,52 @@ test('queued storage correction cannot replace an earlier valid observation or a
     assert.equal(f.session.messageStates.size, 0);
   }
 });
+
+for (const seq of [0, 65534, 65535])
+  test('storage correction waiting behind combined results at ' + seq, async (t) => {
+    const rows = activeHomeBase2Inventory();
+    const f = await fixture(t, [rows.at(-1), rows[0]]);
+    const { read, send, acknowledge, combine } = storageWire(f);
+    f.session.expectedSeqNo[P2PDataType.DATA] = seq;
+    f.session.p2pDataSeqNumber = seq;
+    const earlier = [C.CMD_CAMERA_INFO, C.CMD_GET_ALARM_MODE];
+    for (const commandType of earlier) {
+      f.session.sendCommandWithInt({ commandType, value: 255, channel: 255 });
+      acknowledge([...f.session.messageStates.values()].at(-1));
+    }
+    const storage = read();
+    assert.equal(storage.sequence, 2);
+    const ahead = (seq + 1) & 65535;
+    send(ahead, 2);
+    send(ahead, 255);
+    send(ahead, 3, 111);
+    assert.equal(f.stationSettings().storage_free, undefined);
+    combine(seq, earlier);
+    assert.equal(f.session.offsetDataSeqNumber, 1);
+    assert.equal(f.stationSettings().storage_free?.value, 11444);
+    assert.equal(f.session.messageStates.size, 0);
+    assert.equal(f.session.p2pSeqMapping.size, 0);
+    read();
+    send((seq + 2) & 65535, 255, 10000);
+    assert.equal(f.stationSettings().storage_free.value, 9536);
+    assert.equal(f.session.messageStates.size, 0);
+  });
+
+for (const replacement of ['firmware', 'membership'])
+  test(
+    'prior HomeBase readings do not filter a replacement after a change of ' + replacement,
+    async (t) => {
+      const { client, transport, station, rows } = await pendingDiscovery(t);
+      if (replacement === 'firmware') rows[0].main_sw_version = '3.8.9.5';
+      else rows[0].member = { ...rows[0].member, member_user_id: 'fixture-user', member_type: 2 };
+      await client.discoverDevices();
+      if (replacement === 'firmware') station.updateRawProperty(1292, '15', 'p2p');
+      else
+        notify({ session: station.p2pSession }, 1829, {
+          params: [{ dev_type: 255, param_type: 1292, param_value: '15' }],
+        });
+      const row = await client.getStationState(hub);
+      assert.notEqual(transport.stations.get(hub), station);
+      assert.equal(settings(row).prompt_volume?.value, 22);
+    },
+  );

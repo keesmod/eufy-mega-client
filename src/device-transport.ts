@@ -601,6 +601,7 @@ export class DeviceTransport extends EventEmitter {
   /** A repeated reading still wins over an inventory that predates it,
    * even when the adapter kept the same raw value and its HTTP source. */
   private recordSettingReport(id: string, key: number): boolean {
+    if (this.staleSettingRoutes.has(id)) return false;
     const pending = this.pendingSettings;
     if (pending && Number.isSafeInteger(key) && key >= 0 && key <= 65535) {
       let newer = pending.newer.get(id);
@@ -798,12 +799,13 @@ export class DeviceTransport extends EventEmitter {
             !device.member?.admin_user_id
           )
             throw new EufyError('invalid_connection_credentials');
-          const stationWire = this.stationWire(currentParameters(device));
           const existing = this.stations.get(device.device_sn);
           if (existing) {
-            existing.update(stationWire);
+            existing.update(this.stationWire(currentParameters(device)));
             continue;
           }
+          // A replacement station cannot inherit readings from the old session.
+          const stationWire = this.stationWire(device);
           const address = lanAddress(device);
           const station = await Station.getInstance(this.provider, stationWire, address);
           station.setConnectionType(P2PConnectionType.ONLY_LOCAL);
@@ -946,7 +948,9 @@ export class DeviceTransport extends EventEmitter {
   private settingSession(id: string): boolean {
     const mode = this.encryption.get(id);
     return (
-      (mode === 'cipher' || mode === 'lan-derived') && this.stations.get(id)?.isConnected() === true
+      !this.staleSettingRoutes.has(id) &&
+      (mode === 'cipher' || mode === 'lan-derived') &&
+      this.stations.get(id)?.isConnected() === true
     );
   }
   private settingState(id: string): SettingState {
