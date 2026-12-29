@@ -47,7 +47,7 @@ from their exact `.tgz` URL. See [betas](docs/RELEASING.md#betas). Each package 
 compiled JavaScript and type declarations. Install a release with an exact version:
 
 ```sh
-npm install --save-exact https://github.com/keesmod/eufy-mega-client/releases/download/v0.31.18/keesmod-eufy-mega-client-0.31.18.tgz
+npm install --save-exact https://github.com/keesmod/eufy-mega-client/releases/download/v0.31.19/keesmod-eufy-mega-client-0.31.19.tgz
 ```
 
 Commit your lockfile so `npm ci` verifies package integrity. Releases also publish `SHA256SUMS`
@@ -78,7 +78,7 @@ Open a [local session](docs/API.md#read-only-local-mower-session-0130) for mower
 Call `connect()` explicitly and pass authentication challenges to your own user interface. The
 library does not retry authentication or physical commands automatically.
 
-The 0.31.19 candidate adds [camera, doorbell and HomeBase settings](docs/API.md#device-settings-03119).
+Version 0.31.19 adds [camera, doorbell and HomeBase settings](docs/API.md#device-settings-03119).
 Read the current device or station state to find its controls and limits. A
 model name alone cannot tell you which settings are available.
 

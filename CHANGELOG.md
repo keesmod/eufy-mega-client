@@ -1,11 +1,11 @@
 # Changelog
 
-## 0.31.19 - Unreleased
+## 0.31.19 - 2026-12-29
 
 - Added the [Video Doorbell C31 `T8223` with device type 95](https://github.com/keesmod/ha-eufy-cam/issues/564) on HomeBase 3, not yet confirmed on hardware.
-- The T8213 can show [Package Guarding after a fresh switch report](https://github.com/keesmod/ha-eufy-cam/issues/566), software-verified.
-- Added [model-specific camera and doorbell settings](https://github.com/keesmod/ha-eufy-cam/issues/563), experimental, not yet confirmed on hardware.
-- Added [HomeBase settings and storage readings](https://github.com/keesmod/ha-eufy-cam/issues/563), experimental, not yet confirmed on hardware.
+- The T8213 now shows [Package Guarding after a fresh switch report](https://github.com/keesmod/ha-eufy-cam/issues/566), readback confirmed on hardware.
+- Added [model-specific camera and doorbell settings](https://github.com/keesmod/ha-eufy-cam/issues/563), experimental, writes tested in simulation.
+- Added [HomeBase settings and storage readings](https://github.com/keesmod/ha-eufy-cam/issues/563), experimental, writes tested in simulation.
 - Added [local RTSP address details without credentials](https://github.com/keesmod/ha-eufy-cam/issues/563), software-verified.
 
 Upgrade to 0.31.19 for the optional settings API. Roll back to 0.31.18 to remove it. Rolling back does not undo changes made to a device.
