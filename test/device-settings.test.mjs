@@ -2251,3 +2251,96 @@ test('a late discovery from an expired session cannot restore a grant on the new
   await fails(old, 'authentication_required');
   assert.equal(await writable(), false);
 });
+
+for (const queued of [true, false]) {
+  test('a repeated storage reply cannot acknowledge an older read, queued ' + queued, async (t) => {
+    const rows = activeHomeBase2Inventory();
+    const f = await fixture(t, [rows.at(-1), rows[0]]);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { read, send, acknowledge } = storageWire(f);
+    const first = read();
+    f.station.getStorageInfoEx();
+    acknowledge(f.session.messageStates.get(1));
+    f.session.sendCommandWithInt({ commandType: C.CMD_CAMERA_INFO, value: 255, channel: 255 });
+    acknowledge(f.session.messageStates.get(2));
+    const results = [];
+    f.station.on('sd info ex', (_s, _status, _total, free) => results.push(free));
+    if (queued) send(1, 255);
+    send(0, 2);
+    if (!queued) send(1, 255);
+    send(1, 255);
+    send(2, 255, 0, C.CMD_CAMERA_INFO);
+    assert.deepEqual(results, [12000]);
+    assert.deepEqual([...f.session.messageStates.values()], [first]);
+    t.mock.timers.tick(f.session.MAX_COMMAND_RESULT_WAIT + 1);
+    assert.equal(f.session.messageStates.size, 0);
+    assert.equal(f.session.p2pSeqMapping.size, 0);
+    read();
+    send(3, 255, 9500);
+    assert.deepEqual(results, [12000, 9500]);
+  });
+}
+
+test('a session that expires one millisecond after starting connect requires fresh discovery', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const d = camera({ 1035: 0, 1011: 1 }, 'T8213', 91);
+  const cloud = cloudFixture({ inventory: [owner(), d] });
+  const client = new EufyMegaClient(cloud.options);
+  t.after(() => client.close());
+  const enabled = async () => (await client.getCameraCapabilities(d.device_sn)).enable.available;
+  await client.connect();
+  assert.equal(await enabled(), true);
+  const cutoff = client.cloud.session.expiresAt * 1000 - 60000;
+  t.mock.timers.setTime(cutoff - 1);
+  await client.connect();
+  assert.equal(await enabled(), true);
+  assert.equal(cloud.calls.filter((c) => c.path === '/passport/login').length, 1);
+  const renewed = client.connect();
+  t.mock.timers.setTime(cutoff);
+  await renewed;
+  assert.equal(cloud.calls.filter((c) => c.path === '/passport/login').length, 2);
+  assert.equal(await enabled(), false);
+  assert.equal(settings(await client.getDeviceState(d.device_sn)).motion_detection.writable, false);
+  await client.discoverDevices();
+  assert.equal(await enabled(), true);
+});
+
+for (const [model, type, parameter, value] of [
+  ['T8160', 19, 1131, 0],
+  ['T8213', 91, 1131, 2],
+  ['T8160', 19, 1035, 1],
+  ['T8213', 91, 1035, 1],
+  ['T8140-R', 14, 1131, 0],
+]) {
+  test(
+    model + ' status notification ' + parameter + ' cancels a queued setting on that channel',
+    async (t) => {
+      const rows = activeHomeBase2Inventory();
+      const [base, d] =
+        model === 'T8140-R' ? [rows.at(-1), rows[0]] : [owner(), camera({}, model, type)];
+      d.params = parameters({ 1011: 1, 1131: 1, 1035: 0 });
+      const f = await fixture(t, [base, d]);
+      const report = (channel, value) =>
+        notify(f, 1829, {
+          params: [{ dev_type: channel, param_type: parameter, param_value: String(value) }],
+        });
+      report(17, value);
+      assert.equal(f.settings().motion_detection.writable, true);
+      f.session.keyWithoutAnswerPending = true;
+      const queued = f.set('motion_detection', false);
+      await turn();
+      assert.equal(f.session.sendQueue.length, 1);
+      report(d.device_channel, value);
+      f.session.keyWithoutAnswerPending = false;
+      f.session.sendQueuedMessage();
+      if (f.commands.length) f.result();
+      await fails(queued, 'unsupported_setting');
+      assert.equal(f.commands.length, 0);
+      assert.equal(f.settings().motion_detection.writable, false);
+      if (parameter === 1035) assert.equal(f.row().enabled, false);
+      else assert.equal(f.row().availability, value === 2 ? 'disabled' : 'offline');
+      report(d.device_channel, parameter === 1035 ? 0 : 1);
+      assert.equal(f.settings().motion_detection.writable, true);
+    },
+  );
+}

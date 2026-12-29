@@ -57,7 +57,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
   private inventory?: Inventory;
   // A renewed login may be the same user with different device permissions.
   // Never reuse a grant or an in-flight discovery across that boundary.
-  private discoverySession = { verified: false };
+  private discoveryLogin?: number;
   private loaded?: Map<string, WireDevice>;
   private devices = new Map<string, WireDevice>();
   private readonly liveLimit: number;
@@ -143,7 +143,6 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
   connect(answer?: AuthAnswer, signal?: AbortSignal): Promise<AuthState> {
     if (this.closed) return Promise.reject(new EufyError('client_closed'));
     if (this.authOperation) return Promise.reject(new EufyError('authentication_busy'));
-    if (!this.connected || answer) this.discoverySession = { verified: false };
     const operation = this.cloud.connect(answer, signal).then((state) => {
       this.emit('auth', state);
       return state;
@@ -164,7 +163,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     return (await this.discoverDevices(signal)).accessories ?? [];
   }
   async discoverDevices(signal?: AbortSignal): Promise<DiscoveryResult> {
-    const session = this.discoverySession;
+    const login = this.cloud.loginSequence;
     const result = responseObject(
       await this.cloud.call(
         'house',
@@ -173,7 +172,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
         signal,
       ),
     );
-    if (session !== this.discoverySession) throw new EufyError('authentication_required');
+    if (login !== this.cloud.loginSequence) throw new EufyError('authentication_required');
     const inventory = discover(result.devices, {
       ownsStation: (owner) => this.cloud.ownsStation(owner),
       experimentalStandalone: this.experimentalStandalone,
@@ -183,7 +182,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     this.transport?.reconcileRecordingPreviews(inventory);
     this.transport?.reconcileSettings(inventory);
     this.inventory = inventory;
-    session.verified = true;
+    this.discoveryLogin = login;
     this.devices = inventory.raw;
     this.transport?.reconcileGuardModes();
     return structuredClone(inventory.result);
@@ -223,7 +222,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
           const inventory = this.inventory;
           const link = inventory?.relationships.get(target.device_sn);
           return (
-            this.discoverySession.verified &&
+            this.discoveryLogin === this.cloud.loginSequence &&
             inventory?.raw.get(owner.device_sn) === owner &&
             inventory?.raw.get(target.device_sn) === target &&
             link?.kind === 'station' &&

@@ -51,6 +51,11 @@ export class MegaCloud {
   private readonly lifetime = new AbortController();
   private readonly request: typeof fetch;
   private session?: Session;
+  private login = 0;
+  /** A local session boundary without exposing a token or account identifier. */
+  get loginSequence(): number {
+    return this.login;
+  }
   private queue: Promise<unknown> = Promise.resolve();
   private writes: Promise<void> = Promise.resolve();
   private readonly identityPending = new Map<
@@ -634,6 +639,9 @@ export class MegaCloud {
     await this.initialize();
     const s = this.session!;
     if (this.connected && !answer) return { state: 'connected' };
+    // Only the cloud can tell whether connect actually renews authentication.
+    // The old session may have expired while initialize() yielded.
+    this.login++;
     if (s.phase === 'locked') return { state: 'locked' };
     if (s.phase === 'verification' && !answer) return { state: 'verification_required' };
     if (s.phase === 'captcha' && !answer) return this.captcha(signal);

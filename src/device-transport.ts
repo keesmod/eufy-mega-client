@@ -1897,10 +1897,16 @@ export class DeviceTransport extends EventEmitter {
       ([, camera]) => camera.getStationSerial() === id && camera.getChannel() === channel,
     )?.[0];
     if (!serial) return;
-    // The existing Camera switch has its own public API and is absent from
-    // the settings catalogue. An invalid observation must still revoke it.
-    const row = this.raw.get(serial);
-    if (type === CommandType.CMD_DEVS_SWITCH && row && exactDeviceProfile(row)?.reportedEnable) {
+    // Camera status and power are prerequisites, not catalogue settings.
+    // Short reports must also revoke a command that has not gone out yet.
+    if (this.settingChannelConflicts.has(serial) || this.staleSettingRoutes.has(serial)) return;
+    if (type === CommandType.CMD_GET_DEV_STATUS) {
+      if (value && observedInteger(value, 5) !== null)
+        this.cameraReport(id, station, serial, { [type]: { value, source: 'p2p' } });
+      return;
+    }
+    const form = this.switchForm(serial);
+    if (form && type === enableParameters[form]) {
       this.reportEnabled(id, serial, { [type]: { value: value ?? '', source: 'p2p' } });
       return;
     }

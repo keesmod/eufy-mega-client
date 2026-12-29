@@ -2636,6 +2636,11 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
             this.misplacedStorage = { request: msg_state, sequence: message.seqNo };
           return;
         }
+        // Once a valid result uses the next slot, a duplicate of that
+        // result can never be a correction for the previous storage read.
+        // Leave the unanswered request and its timeout intact.
+        if (pending && msg_state && msg_state.commandType === message.commandId)
+          this.misplacedStorage = undefined;
         if (goodSeqNumber !== undefined) {
           this.p2pSeqMapping.delete(message.seqNo);
           rootP2PLogger.trace(
