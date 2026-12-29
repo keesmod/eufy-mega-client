@@ -1005,7 +1005,15 @@ export class DeviceTransport extends EventEmitter {
         return [];
       const rows = cameraSettings(station, camera);
       if (reports) state.observeGroups(rows, reports);
-      return state.apply(rows, control, (parameter) => camera.getRawProperty(parameter));
+      // Re-evaluate the live status here as well as when presenting a row.
+      // A camera may go offline while the setting waits for its turn to send.
+      const read = (parameter: number) => camera.getRawProperty(parameter);
+      const { availability } = observedDeviceState(row, read);
+      const active =
+        availability !== 'disabled' &&
+        availability !== 'offline' &&
+        this.enabledState(id) !== false;
+      return state.apply(rows, control && active, read);
     } catch {
       // A malformed optional parameter must not prevent media or alarm updates.
       return [];

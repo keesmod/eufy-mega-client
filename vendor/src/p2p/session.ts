@@ -1676,6 +1676,14 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     if (copy && this.replacesStorage(copy)) this.parseDataMessage(copy);
   }
 
+  /** A corrected result may use the next wire number instead of repeating
+   * the first one. A second outstanding storage read owns its own reply. */
+  private followsStorage(sequence: number, previous: number): boolean {
+    if (sequence !== this._incrementSequence(previous)) return false;
+    const mapped = this.p2pSeqMapping.get(sequence) ?? sequence;
+    return this.messageStates.get(mapped)?.commandType !== CommandType.CMD_SDINFO_EX;
+  }
+
   /** For a processed copy, accept only the still-pending read. */
   private replacesStorage(message: P2PMessage): boolean {
     const channel = this.storageChannel(message);
@@ -1685,7 +1693,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     const pending = this.misplacedStorage;
     return !!pending && channel === pending.request.channel &&
       this.expectedSeqNo[type] === this._incrementSequence(seqNo) &&
-      sequence === pending.sequence && this.messageStates.get(pending.request.sequence) === pending.request &&
+      (sequence === pending.sequence || this.followsStorage(sequence, pending.sequence)) &&
+      this.messageStates.get(pending.request.sequence) === pending.request &&
       this.currentMessageBuilder[type].bytesRead === 0 && !this.currentMessageState[type].leftoverData.length;
   }
 
@@ -2605,9 +2614,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
         // Adjust only DATA and only for the exact pending storage reply.
         if (pending && resultData && message.commandId === CommandType.CMD_SDINFO_EX &&
           message.channel === pending.request.channel &&
-          message.seqNo === this._incrementSequence(pending.sequence) &&
-          this.messageStates.get(pending.request.sequence) === pending.request &&
-          this.messageStates.get(this.p2pSeqMapping.get(message.seqNo) ?? message.seqNo)?.commandType !== CommandType.CMD_SDINFO_EX
+          this.followsStorage(message.seqNo, pending.sequence) &&
+          this.messageStates.get(pending.request.sequence) === pending.request
         ) {
           this.extraDataDatagrams = this._incrementSequence(this.extraDataDatagrams);
           message.seqNo = pending.sequence;

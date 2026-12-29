@@ -2092,3 +2092,162 @@ test('every storage header and payload boundary preserves a following non-storag
   }
   assert.equal(values.length, 27);
 });
+
+for (const split of [0, 3, 17]) {
+  test(
+    'a following storage correction survives a second wrong channel behind a gap, split ' + split,
+    async (t) => {
+      const rows = activeHomeBase2Inventory();
+      const f = await fixture(t, [rows.at(-1), rows[0]]);
+      const { read, send, fragment, payload, acknowledge } = storageWire(f);
+      const request = read();
+      const results = [];
+      f.station.on('sd info ex', (_s, _status, _total, free) => results.push(free));
+      const old = payload(8900);
+      if (split) {
+        fragment(0, payload(0, ErrorCode.ERROR_FAILED_TO_REQUEST), old.subarray(0, split));
+        assert.equal(request.sequence, 1);
+        acknowledge(request);
+      }
+      const start = split ? 1 : 0;
+      f.session.sendCommandWithInt({ commandType: C.CMD_CAMERA_INFO, value: 255, channel: 255 });
+      acknowledge([...f.session.messageStates.values()].at(-1));
+      send(start + 1, 2, 9000);
+      send(start + 1, 255, 12000);
+      send(start + 1, 255, 4000);
+      assert.deepEqual(results, []);
+      if (split) fragment(start, old.subarray(split));
+      else send(start, 2, 8900);
+      send(start + 2, 255, 0, C.CMD_CAMERA_INFO);
+      assert.deepEqual(results, [12000]);
+      assert.equal(f.session.messageStates.size, 0);
+      assert.equal(f.session.p2pSeqMapping.size, 0);
+    },
+  );
+}
+
+for (const model of ['T8160', 'T8140-R', 'T8213']) {
+  test(
+    model + ' rechecks camera status at dispatch without disabling the power switch',
+    async (t) => {
+      const h2 = activeHomeBase2Inventory();
+      const [base, d] =
+        model === 'T8140-R'
+          ? [h2.at(-1), h2[0]]
+          : [owner(), camera({}, model, model === 'T8213' ? 91 : 19)];
+      d.params = parameters({ 1011: 1, 1131: 1, 1035: 0 });
+      const f = await fixture(t, [base, d]);
+      const motion = () => f.settings().motion_detection;
+      assert.equal(motion().writable, true);
+      f.session.keyWithoutAnswerPending = true;
+      const queued = f.set('motion_detection', false);
+      await turn();
+      assert.equal(f.session.sendQueue.length, 1);
+      f.report({ 1131: 0 });
+      assert.equal(f.row().availability, 'offline');
+      f.session.keyWithoutAnswerPending = false;
+      f.session.sendQueuedMessage();
+      assert.equal(f.commands.length, 0);
+      await fails(queued, 'unsupported_setting');
+      for (const state of [0, 2]) {
+        f.report({ 1131: state });
+        assert.equal(motion().writable, false);
+        await fails(f.set('motion_detection', false), 'unsupported_setting');
+      }
+      f.report({ 1131: 1 });
+      assert.equal(motion().writable, true);
+      if (model === 'T8140-R') return;
+      f.report({ 1035: 1 });
+      assert.equal(f.row().enabled, false);
+      assert.equal(motion().writable, false);
+      await fails(f.set('motion_detection', false), 'unsupported_setting');
+      assert.equal(f.transport.cameraCapabilities(f.id).enable.available, true);
+      assert.equal(f.commands.length, 0);
+      f.report({ 1035: 0 });
+      assert.equal(motion().writable, true);
+    },
+  );
+}
+
+test('the public API needs a fresh grant after signing in again even if discovery fails', async (t) => {
+  const grant = { admin_user_id: 'other-owner', member_type: 1, member_user_id: 'fixture-user' };
+  const d = { ...camera({ 1035: 0, 1011: 1 }, 'T8213', 91), member: { ...grant } };
+  const cloud = cloudFixture({ inventory: [{ ...owner(), member: grant }, d] });
+  let fail = false;
+  const client = new EufyMegaClient({
+    ...cloud.options,
+    fetch: (url, init) =>
+      fail && new URL(url).pathname === '/app/house/get_devs_list'
+        ? Promise.resolve(new Response(null, { status: 503 }))
+        : cloud.options.fetch(url, init),
+  });
+  const id = d.device_sn;
+  await client.connect();
+  const enabled = async () => (await client.getCameraCapabilities(id)).enable.available;
+  const writable = async () => settings(await client.getDeviceState(id)).motion_detection.writable;
+  assert.equal(await enabled(), true);
+  assert.equal(await writable(), true);
+  const transport = client.transport;
+  const session = transport.stations.get(hub).p2pSession;
+  session.sendMessage = async () => {};
+  session.socket.send = (msg, _port, _host, cb) => cb?.(null, msg.length);
+  session.connected = true;
+  transport.encryption.set(hub, 'lan-derived');
+  t.after(async () => {
+    session.connected = false;
+    await client.close();
+  });
+  session.keyWithoutAnswerPending = true;
+  const queued = client.setEnabled(id, false);
+  await turn();
+  assert.equal(session.sendQueue.length, 1);
+  client.cloud.session.expiresAt = 1;
+  d.member.member_type = 0;
+  fail = true;
+  await client.connect();
+  await fails(client.discoverDevices(), 'http_error');
+  session.keyWithoutAnswerPending = false;
+  session.sendQueuedMessage();
+  await fails(queued, 'operation_outside_hardware_scope');
+  assert.deepEqual([await enabled(), await writable()], [false, false]);
+  await fails(client.setEnabled(id, false), 'operation_outside_hardware_scope');
+  await fails(client.setDeviceSetting(id, 'motion_detection', false), 'unsupported_setting');
+  fail = false;
+  await client.discoverDevices();
+  assert.deepEqual([await enabled(), await writable()], [false, false]);
+  d.member.member_type = 1;
+  await client.discoverDevices();
+  assert.deepEqual([await enabled(), await writable()], [true, true]);
+});
+
+test('a late discovery from an expired session cannot restore a grant on the new login', async (t) => {
+  const grant = { admin_user_id: 'other-owner', member_type: 1, member_user_id: 'fixture-user' };
+  const d = { ...camera({ 1011: 1 }), member: { ...grant } };
+  const cloud = cloudFixture({ inventory: [{ ...owner(), member: grant }, d] });
+  const client = new EufyMegaClient(cloud.options);
+  t.after(() => client.close());
+  await client.connect();
+  const writable = async () =>
+    settings(await client.getDeviceState(d.device_sn)).motion_detection.writable;
+  assert.equal(await writable(), true);
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const call = client.cloud.call.bind(client.cloud);
+  client.cloud.call = async (...args) => {
+    const result = await call(...args);
+    started.resolve();
+    await resume.promise;
+    return result;
+  };
+  const old = client.discoverDevices();
+  await started.promise;
+  client.cloud.call = call;
+  d.member.member_type = 0;
+  client.cloud.session.expiresAt = 1;
+  await client.connect();
+  await client.discoverDevices();
+  assert.equal(await writable(), false);
+  resume.resolve();
+  await fails(old, 'authentication_required');
+  assert.equal(await writable(), false);
+});

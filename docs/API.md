@@ -1749,7 +1749,10 @@ If a channel is ambiguous or a notification is truncated, wait for a fresh
 report. Only a result for the addressed channel acknowledges a command.
 
 Writes require a current owner account, or an explicit matching administrator
-grant on both the T8030 and target. Use an open encrypted LAN connection.
+grant on both the T8030 and target. After signing in again, refresh discovery
+before changing settings or switching a T8213. The settings of a camera
+reported offline or disabled are read-only. You can still turn a supported
+camera back on with `setEnabled`. Use an open encrypted LAN connection.
 An active stream or recording operation can yield `station_busy`. A missing
 grant or unsupported control yields `unsupported_setting`, an invalid choice
 or range yields `invalid_setting`, and an explicit refusal yields
