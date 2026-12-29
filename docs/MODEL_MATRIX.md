@@ -28,6 +28,13 @@ route is admitted. No physical setting changes have been verified.
   exercise its three LED states, chime, view, radar, loitering, packages and
   automatic responses. Single-rule start and end times and the package
   check time require complete readings. Private voice data stays local.
+  On 2026-12-29, one T8213 (0.2.1.8) on a T8030 (3.8.9.4) reported a
+  non-binary number for Package Guarding while its schedule was readable.
+  After the owner switched it off and back on in the Eufy app, both binary
+  readings reached Home Assistant without a restart
+  ([ha-eufy-cam #566](https://github.com/keesmod/ha-eufy-cam/issues/566)).
+  Recovery from a short notification and writes from the client have
+  only been tested in software.
   The camera switch uses the existing 1035 route with a known reading,
   a unique channel, configuration rights and an encrypted connection.
   Synthetic tests cover both directions and revocation before dispatch.

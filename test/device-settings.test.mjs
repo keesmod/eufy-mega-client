@@ -306,6 +306,143 @@ test('T8213 doorbell LED keeps all three choices and its own chime, view and pow
   assert.equal(f.settings().delivery_guard, undefined);
 });
 
+test('a T8213 can regain Package Guarding from a valid hub report without using its schedule', async (t) => {
+  const d = camera({ 2709: 77 }, 'T8213', 91);
+  const f = await fixture(t, [owner(), d]);
+  const key = 'package_guarding';
+  const report = (value, channel = d.device_channel) =>
+    notify(f, 1829, { params: [{ dev_type: channel, param_type: 2709, param_value: value }] });
+  f.report({
+    2711: { start_h: '18', start_m: '07', end_h: '06', end_m: '30' },
+    2723: { ai_bottom_switch: 1024, ai_front_switch: 0 },
+  });
+  assert.equal(f.settings().package_guarding_start.value, '18:07');
+  assert.equal(f.settings().package_guarding_end.value, '06:30');
+  assert.equal(f.settings().delivery_guard.value, true);
+  assert.equal(f.settings()[key], undefined);
+  for (const value of ['09', '2', 'false ', '{"package_guard_switch":1}', 'x'.repeat(65)]) {
+    report(value);
+    assert.equal(f.settings()[key], undefined);
+  }
+  report('1', d.device_channel + 1);
+  assert.equal(f.settings()[key], undefined);
+  await fails(f.set(key, false), 'unsupported_setting');
+  assert.equal(f.commands.length, 0);
+  const seen = [];
+  f.transport.on('device', (row) => seen.push(settings(row)[key]?.value));
+  report('0');
+  assert.deepEqual(f.settings()[key], { key, type: 'switch', value: false, writable: true });
+  assert.equal(seen.at(-1), false);
+  report('7');
+  assert.equal(f.settings()[key], undefined);
+  await fails(f.set(key, true), 'unsupported_setting');
+  report('true');
+  assert.equal(seen.at(-1), true);
+  for (const value of [false, true]) {
+    report(value);
+    assert.equal(f.settings()[key].value, null);
+    assert.equal(f.settings()[key].writable, false);
+    f.station.onCameraInfo({
+      params: [{ dev_type: d.device_channel, param_type: 2709, param_value: value }],
+    });
+    assert.equal(f.settings()[key].value, value);
+  }
+  assert.equal(f.commands.length, 0);
+  for (const wanted of [false, true]) {
+    const change = f.set(key, wanted);
+    const command = JSON.parse(f.commands.at(-1).p2pCommand.value);
+    assert.equal(command.cmd, 2709);
+    assert.equal(command.mChannel, d.device_channel);
+    assert.deepEqual(command.payload, { package_guard_switch: Number(wanted) });
+    f.result();
+    await change;
+    assert.equal(f.settings()[key].value, wanted);
+  }
+  assert.equal(f.commands.length, 2);
+  assert.equal(f.settings().delivery_guard.value, true);
+  assert.equal(f.settings().package_guarding_start.value, '18:07');
+  assert.equal(f.settings().package_guarding_end.value, '06:30');
+});
+
+test('a full T8213 report restores both switch states without a notification or a write grant', async (t) => {
+  const d = camera({ 2709: 73 }, 'T8213', 91);
+  const f = await fixture(t, [owner(), d], { canConfigure: () => false });
+  const key = 'package_guarding';
+  assert.equal(f.settings()[key], undefined);
+  for (const value of [false, true]) {
+    f.report({ 2709: Number(value) });
+    assert.deepEqual(f.settings()[key], { key, type: 'switch', value, writable: false });
+    await fails(f.set(key, !value), 'unsupported_setting');
+  }
+  f.report({ 2709: 7 });
+  const notice = { dev_type: d.device_channel, param_type: 2709, param_value: '1' };
+  f.station.emit(
+    'param report',
+    f.station,
+    [{ channel: d.device_channel, type: 2709, value: '1' }],
+    true,
+  );
+  assert.equal(f.settings()[key], undefined);
+  f.session.connected = false;
+  notify(f, 1829, { params: [notice] });
+  assert.equal(f.settings()[key], undefined);
+  f.session.connected = true;
+  notify(f, 1829, { params: [notice] });
+  assert.deepEqual(f.settings()[key], { key, type: 'switch', value: true, writable: false });
+  await fails(f.set(key, false), 'unsupported_setting');
+  assert.equal(f.commands.length, 0);
+});
+
+test('a later invalid T8213 notification cannot revive Package Guarding from a pending inventory', async (t) => {
+  for (const invalid of ['7', 'x'.repeat(65), false, 'truncated']) {
+    const doorbell = (value) => camera({ 2709: value }, 'T8213', 91);
+    const f = await fixture(t, [owner(), doorbell(77)]);
+    const inv = discover([owner(), doorbell(1)]);
+    f.transport.reconcileSettings(inv);
+    const entry = { dev_type: 2, param_type: 2709, param_value: invalid };
+    notify(f, 1829, { params: invalid === 'truncated' ? Array(33).fill(entry) : [entry] });
+    await f.transport.load(inv.raw, inv);
+    assert.notEqual(f.settings().package_guarding?.writable, true, String(invalid));
+    assert.equal(f.settings().package_guarding?.value ?? null, null);
+    await fails(f.set('package_guarding', false), 'unsupported_setting');
+    assert.equal(f.commands.length, 0);
+    notify(f, 1829, { params: [{ ...entry, param_value: 0 }] });
+    assert.equal(f.settings().package_guarding.value, false);
+    if (invalid === 'truncated') {
+      // The hub may also have omitted a power change.
+      assert.equal(f.settings().package_guarding.writable, false);
+      f.report({ 1035: 0 });
+    }
+    assert.equal(f.settings().package_guarding.writable, true, String(invalid));
+  }
+});
+
+test('a failed T8213 cannot prevent truncation from revoking another doorbell switch', async (t) => {
+  const broken = { ...camera({}, 'T8213', 91, 2), params: [null] };
+  const working = camera({ 2709: 1 }, 'T8213', 91, 3);
+  const rows = [owner(), broken, working];
+  const f = await fixture(t, rows);
+  assert.throws(f.row, { code: 'device_initialization_failed' });
+  const switchRow = () => settings(f.transport.device(working.device_sn)).package_guarding;
+  assert.equal(switchRow().writable, true);
+  const inv = discover(rows);
+  f.transport.reconcileSettings(inv);
+  notify(f, 1829, {
+    params: [
+      ...Array(32).fill({ dev_type: 2, param_type: 1241, param_value: '1' }),
+      { dev_type: 3, param_type: 2709, param_value: '0' },
+    ],
+  });
+  assert.equal(switchRow().value, null);
+  await f.transport.load(inv.raw, inv);
+  assert.equal(switchRow().writable, false);
+  await fails(
+    f.transport.setDeviceSetting(working.device_sn, 'package_guarding', false),
+    'unsupported_setting',
+  );
+  assert.equal(f.commands.length, 0);
+});
+
 test('the setting API validates exact input and dependencies before staging a command', async (t) => {
   const f = await fixture(t);
   for (const [key, value] of [

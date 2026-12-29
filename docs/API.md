@@ -1748,6 +1748,13 @@ editing another member of that group. Keep at least one detection category.
 If a channel is ambiguous or a notification is truncated, wait for a fresh
 report. Only a result for the addressed channel acknowledges a command.
 
+On the T8213, `package_guarding` requires its own switch reading (2709).
+A full camera report can supply a boolean, 0 or 1, or the exact text
+`true`, `false`, `0` or `1`. Short HomeBase notifications (1829) accept
+the same numbers and strings. A JSON boolean in a short notification
+makes the reading unavailable. A fresh valid report restores it.
+Neither `delivery_guard` (2723) nor the two times (2711) sets this switch.
+
 Writes require a current owner account, or an explicit matching administrator
 grant on both the T8030 and target. After signing in again, refresh discovery
 before changing settings or switching a T8213. The settings of a camera
