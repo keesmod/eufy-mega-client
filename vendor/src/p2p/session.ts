@@ -325,6 +325,10 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   private energySavingDevice = false;
 
   private p2pSeqMapping: Map<number, number> = new Map<number, number>();
+  // #563. A wrong-channel 1144 may be replaced at the same or immediately
+  // following wire sequence. Never replay a different command or another read.
+  private misplacedStorage?: { request: P2PMessageState; sequence: number };
+  private extraStorageDatagrams = 0;
   private p2pDataSeqNumber = 0;
 
   private connectAddress: Address | undefined = undefined;
@@ -443,6 +447,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     this.messageStates.clear();
     this.messageVideoStates.clear();
     this.p2pSeqMapping.clear();
+    this.misplacedStorage = undefined;
+    this.extraStorageDatagrams = 0;
 
     for (let datatype = 0; datatype < 4; datatype++) {
       this.expectedSeqNo[datatype] = 0;
@@ -1329,6 +1335,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
         message.returnCode !== ErrorCode.ERROR_CONNECT_TIMEOUT
       ) {
         if (message.returnCode === ErrorCode.ERROR_FAILED_TO_REQUEST) {
+          this.finishStorage(message);
           this.messageStates.delete(message.sequence);
           message.sequence = this.seqNumber;
           message.data.writeUInt16BE(message.sequence, 2);
@@ -1375,6 +1382,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           }
         }
 
+        this.finishStorage(message);
         this.messageStates.delete(message.sequence);
         this.sendQueuedMessage();
         return;
@@ -1622,6 +1630,32 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
    */
   public setLookupAccountDids(dids: ReadonlySet<string>): void {
     this.lookupAccountDids = new Set(dids);
+  }
+
+  private dataSequence(wire: number): number {
+    return (wire + this.offsetDataSeqNumber - this.extraStorageDatagrams) & this.MAX_SEQUENCE_NUMBER;
+  }
+
+  /** Only a single complete result for this still-pending read can replace
+   * the preceding datagram. Never feed an arbitrary duplicate to the parser. */
+  private replacesStorage(message: P2PMessage): boolean {
+    const pending = this.misplacedStorage;
+    const { data, type, seqNo } = message;
+    return !!pending && type === P2PDataType.DATA &&
+      this.expectedSeqNo[type] === this._incrementSequence(seqNo) &&
+      this.dataSequence(seqNo) === pending.sequence &&
+      this.messageStates.get(pending.request.sequence) === pending.request &&
+      this.currentMessageBuilder[type].bytesRead === 0 && !this.currentMessageState[type].leftoverData.length &&
+      data.length >= this.P2P_DATA_HEADER_BYTES + 4 && data.subarray(0, 4).toString() === MAGIC_WORD &&
+      data.readUInt16LE(4) === CommandType.CMD_SDINFO_EX && data[12] === pending.request.channel &&
+      data[14] === 1 && data.readUInt32LE(6) === data.length - this.P2P_DATA_HEADER_BYTES;
+  }
+
+  private finishStorage(request: P2PMessageState): void {
+    if (request.commandType !== CommandType.CMD_SDINFO_EX) return;
+    if (this.misplacedStorage?.request === request) this.misplacedStorage = undefined;
+    for (const [seq, mapped] of this.p2pSeqMapping)
+      if (mapped === request.sequence) this.p2pSeqMapping.delete(seq);
   }
 
   private handleMsg(msg: Buffer, rinfo: RemoteInfo): void {
@@ -1984,6 +2018,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                       },
                     });
                   }
+                  this.finishStorage(msg_state);
                   this.messageStates.delete(ackedSeqNo);
                   this.sendQueuedMessage();
                 },
@@ -2079,6 +2114,10 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
             queuedMessage = this.currentMessageState[dataType].queuedData.get(this.expectedSeqNo[dataType]);
           }
         } else if (this._wasSequenceNumberAlreadyProcessed(this.expectedSeqNo[dataType], message.seqNo)) {
+          if (this.replacesStorage(message)) {
+            this.parseDataMessage(message);
+            return;
+          }
           // We have already seen this message, skip!
           // This can happen because the device is sending the message till it gets a ACK
           // which can take some time.
@@ -2368,7 +2407,9 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           const completeMessage = sortP2PMessageParts(this.currentMessageBuilder[message.type].messages);
           const data_message: P2PDataMessage = {
             ...this.currentMessageBuilder[message.type].header,
-            seqNo: message.seqNo + this.offsetDataSeqNumber,
+            seqNo: message.type === P2PDataType.DATA
+              ? this.dataSequence(message.seqNo)
+              : message.seqNo + this.offsetDataSeqNumber,
             dataType: message.type,
             data: completeMessage,
           };
@@ -2490,6 +2531,18 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           offsetDataSeqNumber: this.offsetDataSeqNumber,
         });
 
+        const pending = this.misplacedStorage;
+        // The rejected result consumed a wire number but not a command.
+        // Adjust only DATA and only for the exact pending storage reply.
+        if (pending && resultData && message.commandId === CommandType.CMD_SDINFO_EX &&
+          message.channel === pending.request.channel &&
+          message.seqNo === this._incrementSequence(pending.sequence) &&
+          this.messageStates.get(pending.request.sequence) === pending.request &&
+          this.messageStates.get(this.p2pSeqMapping.get(message.seqNo) ?? message.seqNo)?.commandType !== CommandType.CMD_SDINFO_EX
+        ) {
+          this.extraStorageDatagrams = this._incrementSequence(this.extraStorageDatagrams);
+          message.seqNo = pending.sequence;
+        }
         const goodSeqNumber = this.p2pSeqMapping.get(message.seqNo);
         const msg_state = this.messageStates.get(goodSeqNumber ?? message.seqNo);
         // #563. A foreign storage reply must not consume the request, its
@@ -2497,7 +2550,11 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
         if (
           (msg_state?.commandType === CommandType.CMD_SDINFO_EX || message.commandId === CommandType.CMD_SDINFO_EX) &&
           (msg_state?.commandType !== message.commandId || msg_state.channel !== message.channel)
-        ) return;
+        ) {
+          if (msg_state?.commandType === CommandType.CMD_SDINFO_EX && message.commandId === msg_state.commandType)
+            this.misplacedStorage = { request: msg_state, sequence: message.seqNo };
+          return;
+        }
         if (goodSeqNumber !== undefined) {
           this.p2pSeqMapping.delete(message.seqNo);
           rootP2PLogger.trace(
@@ -2562,6 +2619,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                   customData: msg_state.customData,
                 } as CommandResult);
               }
+              this.finishStorage(msg_state);
               this.messageStates.delete(message.seqNo);
               if (
                 command_type === CommandType.CMD_SMARTSAFE_SETTINGS ||

@@ -380,6 +380,9 @@ export class DeviceTransport extends EventEmitter {
   private readonly lifetime = new AbortController();
   private readonly recordingService?: RecordingService;
   private readonly deletionCamera?: (id: string, stationId: string) => WireDevice | undefined;
+  // Local reports between cloud discovery and the lazy adapter update
+  // must not be overwritten when that same inventory is loaded.
+  private pendingSettings?: { inventory: Inventory; newer: Map<string, Set<number>> };
   private staleSettingRoutes = new Set<string>();
   private settingChannelConflicts: ReadonlySet<string> = new Set();
   /** Coalesce property changes until the whole device report has been applied. */
@@ -542,9 +545,27 @@ export class DeviceTransport extends EventEmitter {
         connectionChanged(this.raw.get(id), inventory.raw.get(id)),
     );
   }
+  private reconcileParameters(id: string, row: WireDevice) {
+    const state = this.settingStates.get(id);
+    state?.reconcileGroups(row);
+    if (!rtspWithdrawn(row)) return;
+    // The adapter can retain an earlier P2P "on" over a later HTTP "off".
+    // A late URL must not reinstate the address before a fresh local report.
+    if (
+      this.settingBindings(id).some(
+        (b) => b.setting.key === 'rtsp_stream' && b.setting.value === true,
+      ) ||
+      this.enablingRtsp.has(id)
+    )
+      this.settingState(id).invalidate(CommandType.CMD_NAS_SWITCH);
+    this.endpoints.delete(id);
+    this.enablingRtsp.delete(id);
+  }
+
   /** An intermediate discovery can dispute a channel and then restore it
    * before load(). Never reuse observations across that gap. */
   reconcileSettings(inventory: Inventory): void {
+    this.pendingSettings = { inventory, newer: new Map() };
     for (const [id, before] of this.raw) {
       if (this.standalone.has(id)) continue;
       const after = inventory.raw.get(id);
@@ -560,8 +581,8 @@ export class DeviceTransport extends EventEmitter {
         this.settingStates.delete(id);
         this.storage.delete(id);
       }
-      if (after) this.settingStates.get(id)?.reconcileGroups(after);
-      if (this.staleSettingRoutes.has(id) || !after || rtspWithdrawn(after)) {
+      if (after && !this.staleSettingRoutes.has(id)) this.reconcileParameters(id, after);
+      else {
         this.endpoints.delete(id);
         this.enablingRtsp.delete(id);
       }
@@ -600,6 +621,8 @@ export class DeviceTransport extends EventEmitter {
       previousConflicts = this.settingChannelConflicts;
     const conflicts = inventory?.settingConflicts ?? settingConflicts(accountRows);
     // New discoveries during asynchronous setup belong to the next load.
+    const pending =
+      inventory && this.pendingSettings?.inventory === inventory ? this.pendingSettings : undefined;
     const stale = this.staleSettingRoutes;
     this.staleSettingRoutes = new Set();
     const standalone = new Set(
@@ -631,16 +654,15 @@ export class DeviceTransport extends EventEmitter {
         !owner ||
         changed(id) ||
         changed(owner.device_sn) ||
-        rtspWithdrawn(row) ||
         !this.canConfigure?.(owner, row) ||
         address.host !== this.stations.get(owner.device_sn)?.getConnectedHost()
       )
         this.endpoints.delete(id);
     }
-    for (const [id, state] of this.settingStates) {
+    for (const id of this.settingStates.keys()) {
       const row = raw.get(id);
       if (!row || changed(id)) this.settingStates.delete(id);
-      else state.reconcileGroups(row);
+      else if (!pending) this.reconcileParameters(id, row);
     }
     for (const id of this.stations.keys())
       if (changed(id)) {
@@ -689,7 +711,12 @@ export class DeviceTransport extends EventEmitter {
         try {
           const existing = this.cameras.get(device.device_sn);
           if (existing) {
-            existing.update(this.cameraWire(device));
+            const newer = pending?.newer.get(device.device_sn);
+            const params =
+              newer && Array.isArray(device.params)
+                ? device.params.filter((p) => !newer.has(settingInteger(p?.param_type) ?? -1))
+                : device.params;
+            existing.update(this.cameraWire({ ...device, params }));
             continue;
           }
           // Discovery admits exact pairs and variants by type. Family selection does not grant
@@ -796,6 +823,7 @@ export class DeviceTransport extends EventEmitter {
           );
         }
       }
+    if (this.pendingSettings === pending) this.pendingSettings = undefined;
   }
   device(id: string): Device {
     const failure = this.failures.get(id);
@@ -1849,7 +1877,16 @@ export class DeviceTransport extends EventEmitter {
     let changed = false;
     try {
       for (const [type, p] of Object.entries(params)) {
-        if (authorized && p.source === 'p2p') this.settingState(serial).report(Number(type));
+        if (authorized && p.source === 'p2p') {
+          const key = Number(type);
+          this.settingState(serial).report(key);
+          const pending = this.pendingSettings;
+          if (pending && Number.isSafeInteger(key) && key >= 0 && key <= 65535) {
+            let newer = pending.newer.get(serial);
+            if (!newer) pending.newer.set(serial, (newer = new Set()));
+            newer.add(key);
+          }
+        }
         camera.updateRawProperty(Number(type), p.value, p.source);
       }
       changed = this.reportingSettings.get(serial) === true;
@@ -3655,6 +3692,7 @@ export class DeviceTransport extends EventEmitter {
     this.sessionAddresses.clear();
     this.cameras.clear();
     this.settingStates.clear();
+    this.pendingSettings = undefined;
     this.storage.clear();
     this.endpoints.clear();
     this.storageRequested.clear();

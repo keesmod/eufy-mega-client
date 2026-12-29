@@ -1475,3 +1475,138 @@ test('SDINFO_EX ignores a wrong channel without consuming the request or sequenc
     if (mapped) assert.equal(f.session.p2pSeqMapping.has(seqNo), false);
   }
 });
+
+test('late RTSP after an inventory withdrawal waits for fresh enablement and a new URL', async (t) => {
+  for (const [param_type, param_value] of [
+    ['1145', '0'],
+    [1145, '01'],
+  ]) {
+    const f = await fixture(t, [owner(), camera({ 1145: 0 })]);
+    f.report({ 1145: 1 });
+    const emit = () => f.station.emit('rtsp url', f.station, 2, 'rtsp://' + ip + '/live2');
+    emit();
+    assert.equal(f.row().rtspEndpoint.host, ip);
+    const off = camera({});
+    off.params = [{ param_type, param_value }];
+    const inv = discover([owner(), off]);
+    f.transport.reconcileSettings(inv);
+    emit();
+    assert.equal(f.row().rtspEndpoint, undefined);
+    await f.transport.load(inv.raw, inv);
+    emit();
+    assert.equal(f.row().rtspEndpoint, undefined);
+    f.report({ 1145: 1 });
+    assert.equal(f.row().rtspEndpoint, undefined);
+    emit();
+    assert.equal(f.row().rtspEndpoint.host, ip);
+  }
+});
+
+test('a report after discovery is newer than the same inventory at lazy load', async (t) => {
+  const f = await fixture(t, [owner(), camera({ 1298: 3, 1145: 1 })]);
+  f.report({ 1298: 3, 1145: 1 });
+  const inv = discover([owner(), camera({ 1298: 7, 1145: 0 })]);
+  f.transport.reconcileSettings(inv);
+  assert.notEqual(f.settings().motion_vehicle.writable, true);
+  f.report({ 1298: 3, 1145: 1 });
+  f.station.emit('rtsp url', f.station, 2, 'rtsp://' + ip + '/live2');
+  assert.equal(f.settings().motion_vehicle.writable, true);
+  await f.transport.load(inv.raw, inv);
+  assert.equal(f.settings().motion_vehicle.writable, true);
+  assert.equal(f.row().rtspEndpoint.host, ip);
+});
+
+function storageWire(f) {
+  const { session } = f;
+  realQueue(f);
+  session.sendAck = () => {};
+  const source = { address: '192.0.2.1', port: 32108, family: 'IPv4' };
+  const read = () => {
+    f.transport.storageRequested.clear();
+    f.transport.refreshStorage(f.parent, f.station);
+    const [request] = session.messageStates.values();
+    assert.equal(request.commandType, C.CMD_SDINFO_EX);
+    const ack = Buffer.from([0xf1, 0xd1, 0, 6, 0xd1, P2PDataType.DATA, 0, 1, 0, 0]);
+    ack.writeUInt16BE(request.sequence, 8);
+    session.handleMsg(ack, { ...source, size: ack.length });
+    return request;
+  };
+  const send = (seq, channel, free = 12000) => {
+    const msg = Buffer.alloc(36);
+    msg.writeUInt16BE(0xf1d0);
+    msg.writeUInt16BE(msg.length - 4, 2);
+    msg.writeUInt16BE(0xd100 | P2PDataType.DATA, 4);
+    msg.writeUInt16BE(seq, 6);
+    msg.write('XZYH', 8);
+    msg.writeUInt16LE(C.CMD_SDINFO_EX, 12);
+    msg.writeUInt32LE(12, 14);
+    msg[20] = channel;
+    msg[22] = 1;
+    msg.writeUInt32LE(13000, 28);
+    msg.writeUInt32LE(free, 32);
+    session.handleMsg(msg, { ...source, size: msg.length });
+  };
+  return { read, send };
+}
+
+for (const seq of [0, 1])
+  test(
+    'storage receives a valid datagram after a wrong channel at wire sequence ' + seq,
+    async (t) => {
+      const rows = activeHomeBase2Inventory();
+      const f = await fixture(t, [rows.at(-1), rows[0]]);
+      f.station.emit('sd info ex', f.station, 0, 15000, 10000);
+      const { read, send } = storageWire(f);
+      const req = read();
+      send(0, 2);
+      assert.equal(f.stationSettings().storage_free.value, 9536);
+      assert.equal(f.session.messageStates.get(req.sequence), req);
+      send(seq, 255);
+      assert.equal(f.stationSettings().storage_free.value, 11444);
+      assert.equal(f.session.messageStates.size, 0);
+      assert.equal(f.session.p2pSeqMapping.size, 0);
+      send(seq, 255, 1);
+      assert.equal(f.stationSettings().storage_free.value, 11444);
+      read();
+      send(seq + 1, 255, 10000);
+      assert.equal(f.stationSettings().storage_free.value, 9536);
+      assert.equal(f.session.messageStates.size, 0);
+      assert.equal(f.session.p2pSeqMapping.size, 0);
+    },
+  );
+
+test('a late storage replacement cannot complete a different read after timeout', async (t) => {
+  const rows = activeHomeBase2Inventory();
+  const f = await fixture(t, [rows.at(-1), rows[0]]);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { read, send } = storageWire(f);
+  read();
+  send(0, 2);
+  assert.equal(f.session.messageStates.size, 1);
+  t.mock.timers.tick(f.session.MAX_COMMAND_RESULT_WAIT + 1);
+  assert.equal(f.session.messageStates.size, 0);
+  assert.equal(f.session.p2pSeqMapping.size, 0);
+  assert.equal(f.session.misplacedStorage, undefined);
+  const next = read();
+  send(0, 255, 1);
+  assert.equal(f.session.messageStates.get(next.sequence), next);
+  assert.equal(f.stationSettings().storage_free, undefined);
+  send(1, 255);
+  assert.equal(f.stationSettings().storage_free.value, 11444);
+  assert.equal(f.session.messageStates.size, 0);
+});
+
+test('a queued valid storage result and the following request retain their own sequence', async (t) => {
+  const rows = activeHomeBase2Inventory();
+  const f = await fixture(t, [rows.at(-1), rows[0]]);
+  const { read, send } = storageWire(f);
+  read();
+  send(1, 255);
+  send(0, 2);
+  assert.equal(f.stationSettings().storage_free.value, 11444);
+  assert.equal(f.session.messageStates.size, 0);
+  read();
+  send(2, 255, 10000);
+  assert.equal(f.stationSettings().storage_free.value, 9536);
+  assert.equal(f.session.p2pSeqMapping.size, 0);
+});
