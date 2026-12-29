@@ -53,7 +53,11 @@ export const quality = {
 export class Catalogue {
   readonly bindings: SettingBinding[] = [];
   private readonly metadata: IndexedProperty;
-  constructor(private readonly source: Device | Station) {
+  constructor(
+    private readonly source: Device | Station,
+    /** Complete numeric group validated by its model-specific decoder. */
+    private readonly group?: Partial<Record<PropertyName, number>>,
+  ) {
     this.metadata = source.getPropertiesMetadata();
   }
 
@@ -68,7 +72,7 @@ export class Catalogue {
     )
       return;
     const parameter = meta.key;
-    const raw: unknown = this.source.getRawProperty(parameter);
+    const raw: unknown = this.group ? this.group[property] : this.source.getRawProperty(parameter);
     if (raw === undefined || raw === null) return;
     return { parameter, meta, raw };
   }
@@ -94,6 +98,7 @@ export class Catalogue {
       setting: { key, type: 'switch', value: (bit === 1) !== invert, writable: true },
       parameter,
       property,
+      ...(this.group ? { shared: true as const } : {}),
       write: (value) => send(value === true),
     });
   }
@@ -137,6 +142,7 @@ export class Catalogue {
       setting: { key, type: 'number', min: lower, max: upper, step, value, writable: true },
       parameter: field.parameter,
       property,
+      ...(this.group ? { shared: true as const } : {}),
       write: (input) => send(input as number),
     });
   }
@@ -207,7 +213,7 @@ export class Catalogue {
     if (!value || options.size < 2) return;
     this.bindings.push({
       setting: { key, type: 'select', options: [...options.keys()], value, writable: true },
-      ...(dualQuality || member ? { shared: true as const } : {}),
+      ...(this.group || dualQuality || member ? { shared: true as const } : {}),
       parameter: field.parameter,
       property,
       write: (input) => send(options.get(input as string)!),

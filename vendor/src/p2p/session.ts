@@ -2667,7 +2667,11 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                   msg_state.nestedCommandType === IndoorSoloSmartdropCommandType.CMD_END_SPEAK)
               ) {
                 this.stopTalkback(msg_state.channel);
-              } else if (msg_state.commandType === CommandType.CMD_SDINFO_EX && resultData && return_code >= -1) {
+              } else if (
+                msg_state.commandType === CommandType.CMD_SDINFO_EX &&
+                message.channel === msg_state.channel &&
+                resultData && return_code >= -1
+              ) {
                 // A removal can be only a status word. No capacity is known then.
                 if (resultData.length < 8) this.emit("sd info ex", return_code);
                 else this.emit("sd info ex", return_code, resultData.readUInt32LE(0), resultData.readUInt32LE(4));

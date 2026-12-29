@@ -1214,3 +1214,155 @@ test('RTSP cannot reuse a URL from before dispatch or after an off reading', asy
     assert.equal(f.row().rtspEndpoint.host, ip);
   }
 });
+
+const lightParam = (value) => Buffer.from(JSON.stringify(value)).toString('base64');
+const motionLight = { brightness: 40, enable: 1, mode: 0, time: 60 };
+
+test('T8425 encodes only the requested change in a complete motion light group', async (t) => {
+  const f = await fixture(t, [owner(), camera({ 1422: lightParam(motionLight) }, 'T8425', 47)]);
+  assert.equal(f.settings().light_brightness_motion.writable, false);
+  for (const [key, value, field, expected] of [
+    ['light_brightness_motion', 0, 'brightness', 0],
+    ['light_brightness_motion', 100, 'brightness', 100],
+    ['light_motion_timer', '900s', 'time', 900],
+    ['light_motion_triggered', false, 'enable', 0],
+    ['light_motion_activation', 'fast', 'mode', 1],
+  ]) {
+    f.report({ 1422: lightParam(motionLight) });
+    const all = f.settings();
+    assert.deepEqual(all.light_motion_timer.options, ['30s', '60s', '180s', '300s', '900s']);
+    assert.equal(all.light_motion_activation.value, 'smart');
+    assert.equal(all.light_motion_triggered.value, true);
+    assert.equal(all.light_brightness_motion.value, 40);
+    const change = f.set(key, value);
+    const cmd = f.commands.at(-1);
+    const send = JSON.parse(cmd.p2pCommand.value);
+    assert.equal(cmd.p2pCommand.channel, 2);
+    assert.equal(send.mChannel, 2);
+    assert.equal(send.cmd, 1422);
+    assert.deepEqual(send.payload, { ...motionLight, [field]: expected });
+    f.result();
+    await change;
+    assert.equal(f.settings()[key].writable, false);
+    await fails(f.set('light_brightness_motion', 50), 'unsupported_setting');
+  }
+  assert.equal(f.commands.length, 5);
+});
+
+test('motion light grants expire with stale, ambiguous or incompatible readings', async (t) => {
+  const f = await fixture(t, [owner(), camera({}, 'T8425', 47)]);
+  const report = (raw) => f.report({ 1422: lightParam(raw) });
+  for (const bad of [
+    { brightness: 40 },
+    { ...motionLight, private: 'excluded' },
+    { ...motionLight, time: 20 },
+    { ...motionLight, mode: 2 },
+    { ...motionLight, enable: '1' },
+    { ...motionLight, brightness: 101 },
+  ]) {
+    report(bad);
+    assert.equal(f.settings().light_motion_triggered, undefined);
+    assert.equal(f.settings().light_brightness_motion, undefined);
+    assert.equal(f.settings().light_motion_timer, undefined);
+    assert.equal(f.settings().light_motion_activation, undefined);
+    assert.equal(JSON.stringify(f.row()).includes('excluded'), false);
+  }
+  report(motionLight);
+  f.session.keyWithoutAnswerPending = true;
+  const change = f.set('light_motion_timer', '30s');
+  report({ ...motionLight, brightness: 63 });
+  await releaseQueued(f, change);
+  assert.equal(f.settings().light_brightness_motion.value, 63);
+  const unsupported = await fixture(t, [owner(), camera({}, 'T8426', 87)]);
+  unsupported.report({ 1422: lightParam(motionLight), 1421: lightParam({ brightness: 60 }) });
+  assert.equal(unsupported.settings().light_brightness_motion, undefined);
+  assert.equal(unsupported.settings().light_brightness_schedule, undefined);
+  assert.equal(unsupported.settings().light_motion_timer, undefined);
+});
+
+test('T8425 cannot replace a private schedule with a brightness-only command', async (t) => {
+  const f = await fixture(t, [owner(), camera({}, 'T8425', 47)]);
+  f.report({
+    1421: lightParam({
+      brightness: 40,
+      schedule: [],
+      longitude: 'private',
+      latitude: 'private',
+      sunset2rise: 0,
+    }),
+  });
+  assert.equal(f.settings().light_brightness_schedule, undefined);
+  assert.equal(JSON.stringify(f.row()).includes('private'), false);
+  await fails(f.set('light_brightness_schedule', 50), 'unsupported_setting');
+  f.report({ 1421: lightParam({ brightness: 40 }) });
+  assert.equal(f.settings().light_brightness_schedule.value, 40);
+  const change = f.set('light_brightness_schedule', 60);
+  const sent = JSON.parse(f.commands[0].p2pCommand.value);
+  assert.equal(sent.cmd, 1421);
+  assert.deepEqual(sent.payload, { brightness: 60 });
+  f.result();
+  await change;
+  assert.equal(f.settings().light_brightness_schedule.writable, false);
+});
+
+test('intermediate discovery must invalidate settings before lazy transport reload', async (t) => {
+  const d = camera({ 1298: 3, 1145: 1 });
+  const rows = [owner(), d];
+  const client = new EufyMegaClient(cloudFixture({ inventory: rows }).options);
+  t.after(() => client.close());
+  await client.connect();
+  await client.discoverDevices();
+  await client.getDeviceState(d.device_sn);
+  const tr = client.transport,
+    station = tr.stations.get(hub),
+    session = station.p2pSession;
+  session.connected = true;
+  session.connectAddress = { host: ip, port: 32108 };
+  tr.encryption.set(hub, 'lan-derived');
+  station.onCameraInfo({ params: d.params.map((p) => ({ ...p, dev_type: 2 })) });
+  station.emit('rtsp url', station, 2, 'rtsp://' + ip + '/live2');
+  const current = () => client.getDeviceState(d.device_sn);
+  assert.equal((await current()).rtspEndpoint.host, ip);
+  assert.equal(settings(await current()).motion_vehicle.writable, true);
+  rows.push({ ...d, device_sn: '' });
+  await client.discoverDevices();
+  notify({ session }, 1829, { params: [{ dev_type: 2, param_type: 1298, param_value: '11' }] });
+  rows.pop();
+  await client.discoverDevices();
+  const after = await current();
+  session.connected = false;
+  assert.equal(after.rtspEndpoint, undefined);
+  assert.notEqual(settings(after).motion_vehicle?.writable, true);
+  await fails(client.setDeviceSetting(d.device_sn, 'motion_vehicle', true), 'unsupported_setting');
+});
+
+test('inventory turning off RTSP revokes the address without a new camera report', async (t) => {
+  const d = camera({ 1145: 1, 1241: 1 });
+  const f = await fixture(t, [owner(), d]);
+  const send = (params) =>
+    notify(f, 1829, { params: parameters(params).map((p) => ({ ...p, dev_type: 2 })) });
+  f.station.emit('rtsp url', f.station, 2, 'rtsp://' + ip + '/live2');
+  assert.equal(f.row().rtspEndpoint.host, ip);
+  const inv = discover([owner(), camera({ 1145: 0, 1241: 1 })]);
+  await f.transport.load(inv.raw, inv);
+  send({ 1241: 0 });
+  send({ 1145: 1 });
+  assert.equal(f.settings().rtsp_stream.value, true);
+  assert.equal(f.row().rtspEndpoint, undefined);
+});
+
+test('a HomeBase 2 storage result from another channel cannot change the counters', async (t) => {
+  for (const data of [Buffer.from([4, 0, 0, 0]), Buffer.alloc(12)]) {
+    const rows = activeHomeBase2Inventory();
+    const f = await fixture(t, [rows.at(-1), rows[0]]);
+    f.station.emit('sd info ex', f.station, 0, 15000, 10000);
+    if (data.length === 12) {
+      data.writeUInt32LE(13000, 4);
+      data.writeUInt32LE(12000, 8);
+    }
+    const reply = realQueue(f);
+    f.transport.refreshStorage(f.parent, f.station);
+    reply(data, 2);
+    assert.equal(f.stationSettings().storage_free.value, 9536);
+  }
+});

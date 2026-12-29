@@ -175,6 +175,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     if (this.closed) throw new EufyError('client_closed');
     this.transport?.reconcileDetections(inventory, (id) => this.events?.discard(id));
     this.transport?.reconcileRecordingPreviews(inventory);
+    this.transport?.reconcileSettings(inventory);
     this.inventory = inventory;
     this.devices = inventory.raw;
     this.transport?.reconcileGuardModes();

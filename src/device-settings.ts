@@ -222,6 +222,68 @@ function doorbell(c: Catalogue, s: Station, d: Device) {
   c.bindings.push(...doorbellSettings(s, d));
 }
 
+function lightFields<K extends string>(raw: unknown, fields: K[]): raw is Record<K, number> {
+  return (
+    !!raw &&
+    typeof raw === 'object' &&
+    !Array.isArray(raw) &&
+    Object.keys(raw).length === fields.length &&
+    fields.every(
+      (k) => Object.hasOwn(raw, k) && Number.isSafeInteger((raw as Record<string, unknown>)[k]),
+    )
+  );
+}
+
+/** Only the T8425 writer preserves all four motion fields. Other models
+ * can report these same parameters but use a different setter. */
+function floodlight(c: Catalogue, s: Station, d: Device) {
+  const motion = C.CMD_SET_LIGHT_CTRL_BRIGHT_PIR_T8425;
+  const raw: unknown = d.getRawProperty(motion);
+  if (lightFields(raw, ['enable', 'brightness', 'time', 'mode'])) {
+    const group = new Catalogue(d, {
+      [P.DeviceLightSettingsMotionTriggered]: raw.enable,
+      [P.DeviceLightSettingsBrightnessMotion]: raw.brightness,
+      [P.DeviceLightSettingsMotionTriggeredTimer]: raw.time,
+      [P.DeviceLightSettingsMotionActivationMode]: raw.mode,
+    });
+    group.toggle('light_motion_triggered', P.DeviceLightSettingsMotionTriggered, motion, (v) =>
+      s.setFloodlightLightSettingsMotionTriggered(d, v),
+    );
+    group.number('light_brightness_motion', P.DeviceLightSettingsBrightnessMotion, motion, (v) =>
+      s.setFloodlightLightSettingsBrightnessMotion(d, v),
+    );
+    group.select(
+      'light_motion_timer',
+      P.DeviceLightSettingsMotionTriggeredTimer,
+      motion,
+      (n) => String(n) + 's',
+      (v) => s.setFloodlightLightSettingsMotionTriggeredTimer(d, v),
+    );
+    group.select(
+      'light_motion_activation',
+      P.DeviceLightSettingsMotionActivationMode,
+      motion,
+      { Smart: 'smart', Fast: 'fast' },
+      (v) => s.setLightSettingsMotionActivationMode(d, v),
+    );
+    if (group.bindings.length === 4) c.bindings.push(...group.bindings);
+  }
+  // 1421 may also contain location and schedule data. The brightness setter
+  // cannot round-trip those fields. Admit the single-field form only.
+  const schedule = C.CMD_SET_LIGHT_CTRL_BRIGHT_SCH_T8425;
+  const timed: unknown = d.getRawProperty(schedule);
+  if (lightFields(timed, ['brightness'])) {
+    const group = new Catalogue(d, { [P.DeviceLightSettingsBrightnessSchedule]: timed.brightness });
+    group.number(
+      'light_brightness_schedule',
+      P.DeviceLightSettingsBrightnessSchedule,
+      schedule,
+      (v) => s.setFloodlightLightSettingsBrightnessSchedule(d, v),
+    );
+    c.bindings.push(...group.bindings);
+  }
+}
+
 /** Admission of the exact camera, station and unique channel precedes this catalogue. */
 export function cameraSettings(s: Station, d: Device): SettingBinding[] {
   const c = new Catalogue(d);
@@ -431,13 +493,7 @@ export function cameraSettings(s: Station, d: Device): SettingBinding[] {
         { Events: 'events', 'Continuous Recording': 'continuous' },
         (v) => s.setVideoTypeStoreToNAS(d, v),
       );
-    if (type !== DeviceType.FLOODLIGHT_CAMERA_8425)
-      c.number('light_brightness_motion', P.DeviceLightSettingsBrightnessMotion, 1412, (v) =>
-        s.setFloodlightLightSettingsBrightnessMotion(d, v),
-      );
-    c.number('light_brightness_schedule', P.DeviceLightSettingsBrightnessSchedule, 1413, (v) =>
-      s.setFloodlightLightSettingsBrightnessSchedule(d, v),
-    );
+    if (d.isFloodLightT8425()) floodlight(c, s, d);
     if (
       ![
         DeviceType.FLOODLIGHT_CAMERA_8425,
@@ -449,14 +505,6 @@ export function cameraSettings(s: Station, d: Device): SettingBinding[] {
     )
       c.toggle('light_motion_triggered', P.DeviceLightSettingsMotionTriggered, 1408, (v) =>
         s.setFloodlightLightSettingsMotionTriggered(d, v),
-      );
-    if (type !== DeviceType.FLOODLIGHT_CAMERA_8425)
-      c.select(
-        'light_motion_timer',
-        P.DeviceLightSettingsMotionTriggeredTimer,
-        1409,
-        (n) => String(n) + 's',
-        (v) => s.setFloodlightLightSettingsMotionTriggeredTimer(d, v),
       );
   }
   return c.bindings;

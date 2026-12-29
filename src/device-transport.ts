@@ -258,6 +258,27 @@ function connectionChanged(before: WireDevice | undefined, after: WireDevice | u
   );
 }
 
+function rtspWithdrawn(row: WireDevice) {
+  return (
+    Array.isArray(row.params) &&
+    row.params.some(
+      (p) =>
+        p?.param_type === CommandType.CMD_NAS_SWITCH &&
+        p.param_value !== 'true' &&
+        observedInteger(p.param_value, 1) !== 1,
+    )
+  );
+}
+
+function settingRouteChanged(before: WireDevice | undefined, after: WireDevice | undefined) {
+  return (
+    connectionChanged(before, after) ||
+    before?.main_sw_version !== after?.main_sw_version ||
+    before?.member?.member_user_id !== after?.member?.member_user_id ||
+    before?.member?.member_type !== after?.member?.member_type
+  );
+}
+
 /** Private adapter: protocol objects never cross the public library boundary. */
 export class DeviceTransport extends EventEmitter {
   private failures = new Map<string, string>();
@@ -359,6 +380,7 @@ export class DeviceTransport extends EventEmitter {
   private readonly lifetime = new AbortController();
   private readonly recordingService?: RecordingService;
   private readonly deletionCamera?: (id: string, stationId: string) => WireDevice | undefined;
+  private staleSettingRoutes = new Set<string>();
   private settingChannelConflicts: ReadonlySet<string> = new Set();
   /** Coalesce property changes until the whole device report has been applied. */
   private readonly reportingSettings = new Map<string, boolean>();
@@ -520,6 +542,31 @@ export class DeviceTransport extends EventEmitter {
         connectionChanged(this.raw.get(id), inventory.raw.get(id)),
     );
   }
+  /** An intermediate discovery can dispute a channel and then restore it
+   * before load(). Never reuse observations across that gap. */
+  reconcileSettings(inventory: Inventory): void {
+    for (const [id, before] of this.raw) {
+      if (this.standalone.has(id)) continue;
+      const after = inventory.raw.get(id);
+      const parent = before.parent_sn;
+      if (
+        settingRouteChanged(before, after) ||
+        (parent &&
+          parent !== id &&
+          settingRouteChanged(this.raw.get(parent), inventory.raw.get(parent))) ||
+        inventory.settingConflicts.has(id) !== this.settingChannelConflicts.has(id)
+      ) {
+        this.staleSettingRoutes.add(id);
+        this.settingStates.delete(id);
+        this.storage.delete(id);
+      }
+      if (this.staleSettingRoutes.has(id) || !after || rtspWithdrawn(after)) {
+        this.endpoints.delete(id);
+        this.enablingRtsp.delete(id);
+      }
+    }
+  }
+
   /** An intermediate removal must invalidate a pending request even if access returns. */
   reconcileGuardModes(): void {
     for (const [id, request] of this.guardRequests) {
@@ -551,6 +598,9 @@ export class DeviceTransport extends EventEmitter {
       previousStandalone = this.standalone,
       previousConflicts = this.settingChannelConflicts;
     const conflicts = inventory?.settingConflicts ?? settingConflicts(accountRows);
+    // New discoveries during asynchronous setup belong to the next load.
+    const stale = this.staleSettingRoutes;
+    this.staleSettingRoutes = new Set();
     const standalone = new Set(
       [...(inventory?.owners ?? [])]
         .filter(([id, owner]) => owner.transport === 'lan-experimental' && raw.has(id))
@@ -558,6 +608,7 @@ export class DeviceTransport extends EventEmitter {
     );
     const replaced = (id: string) =>
       // A disputed channel cannot carry observations into a new assignment.
+      stale.has(id) ||
       previousConflicts.has(id) !== conflicts.has(id) ||
       previousStandalone.has(id) !== standalone.has(id) ||
       previous.get(id)?.main_sw_version !== raw.get(id)?.main_sw_version ||
@@ -579,6 +630,7 @@ export class DeviceTransport extends EventEmitter {
         !owner ||
         changed(id) ||
         changed(owner.device_sn) ||
+        rtspWithdrawn(row) ||
         !this.canConfigure?.(owner, row) ||
         address.host !== this.stations.get(owner.device_sn)?.getConnectedHost()
       )
@@ -860,7 +912,8 @@ export class DeviceTransport extends EventEmitter {
    * inventory admission and never inherits an H3 camera type's capabilities. */
   private settingBindings(id: string, reports?: RawValues): SettingBinding[] {
     const row = this.raw.get(id);
-    if (!row || this.failures.has(id) || this.standalone.has(id)) return [];
+    if (!row || this.failures.has(id) || this.standalone.has(id) || this.staleSettingRoutes.has(id))
+      return [];
     const base = isStation(row);
     const ownerId = base ? id : row.parent_sn;
     const owner = this.raw.get(ownerId),
