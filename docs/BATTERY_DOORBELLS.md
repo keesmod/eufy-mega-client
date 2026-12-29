@@ -212,7 +212,13 @@ the H3 topology and media policy of T8223/96. T8223 with any other type, includi
 97, stays `unsupported_device`. The vendored adapter selects its behavior from the
 received type. For types 95 and 96 the property metadata, command lists, live
 payload and setting commands are the same. The tests that cover T8224/96 also cover
-T8223/95. No hardware has confirmed this client with the pair.
+T8223/95.
+
+On 2026-12-29 the [same reporter confirmed](https://github.com/keesmod/ha-eufy-cam/issues/564#issuecomment-8196856270)
+the pair with bridge 0.8.64 and client 0.31.19: discovery, live video with audio,
+snapshots, ring events and person events work on the C31. The report does not
+mention recordings or doorbell settings. This is a reported result, not
+independently reproduced.
 
 ## Public T8210 and T8210C type 7 evidence, 0.30.1
 
