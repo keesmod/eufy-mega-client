@@ -2,6 +2,7 @@
 
 ## 0.31.19 - Unreleased
 
+- The T8213 can show [Package Guarding after a fresh switch report](https://github.com/keesmod/ha-eufy-cam/issues/566), software-verified.
 - Added [model-specific camera and doorbell settings](https://github.com/keesmod/ha-eufy-cam/issues/563), experimental, not yet confirmed on hardware.
 - Added [HomeBase settings and storage readings](https://github.com/keesmod/ha-eufy-cam/issues/563), experimental, not yet confirmed on hardware.
 - Added [local RTSP address details without credentials](https://github.com/keesmod/ha-eufy-cam/issues/563), software-verified.

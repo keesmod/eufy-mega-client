@@ -1905,8 +1905,8 @@ export class DeviceTransport extends EventEmitter {
     }
   }
 
-  /** A 1829 report supersedes the last snapshot too. Only refresh previously
-   * recognized settings here. A truncated group requires new camera info. */
+  /** A 1829 report supersedes the last snapshot too. A truncated group
+   * requires new camera info. */
   private settingReport(
     id: string,
     station: Station,
@@ -1943,10 +1943,23 @@ export class DeviceTransport extends EventEmitter {
       return;
     }
     const binding = this.settingBindings(serial).find((candidate) => candidate.parameter === type);
-    if (!binding) return;
-    // The short notification format cannot guarantee a complete structured
-    // value. Only a full camera report grants another grouped edit.
-    if (!value || (binding.shared && type !== CommandType.CMD_SET_MOTION_DETECTION_TYPE_HB3)) {
+    if (!binding) {
+      // A T8213 may supply an unrecognized Package Guarding reading during
+      // discovery. A fresh switch bit is complete on its own. Run it through
+      // the normal model and metadata checks, independently of the schedule.
+      if (
+        type !== CommandType.CMD_DOORBELL_DUAL_PACKAGE_GUARD_SWITCH ||
+        this.raw.get(serial)?.device_model !== 'T8213' ||
+        !value
+      )
+        return;
+      const bit = settingBit(value);
+      if (bit !== 0 && bit !== 1) return;
+    } else if (
+      !value ||
+      (binding.shared && type !== CommandType.CMD_SET_MOTION_DETECTION_TYPE_HB3)
+    ) {
+      // Only a full camera report grants another grouped edit.
       this.settingState(serial).invalidate(type);
       if (binding.setting.key === 'rtsp_stream') {
         this.enablingRtsp.delete(serial);

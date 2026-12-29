@@ -1748,6 +1748,12 @@ editing another member of that group. Keep at least one detection category.
 If a channel is ambiguous or a notification is truncated, wait for a fresh
 report. Only a result for the addressed channel acknowledges a command.
 
+On the T8213, `package_guarding` requires its own switch reading (2709).
+The client accepts booleans, 0 or 1, and their exact lowercase text forms.
+A fresh camera report or a complete switch bit in a HomeBase notification
+can supply a missing reading. Other numbers have no defined meaning here.
+Neither `delivery_guard` (2723) nor the two times (2711) sets this switch.
+
 Writes require a current owner account, or an explicit matching administrator
 grant on both the T8030 and target. After signing in again, refresh discovery
 before changing settings or switching a T8213. The settings of a camera
