@@ -115,6 +115,7 @@ test('1710 preserves ring, motion and style on the admitted battery doorbell typ
     ['T8224', 95],
     ['T8224', 96],
     ['T8223', 96],
+    ['T8223', 95],
   ]) {
     const { settings, write } = await fixture({ 1710: notification }, model, type);
     assert.deepEqual(settings(), {

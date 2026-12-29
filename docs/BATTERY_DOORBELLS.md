@@ -10,6 +10,7 @@ bounded discovery and state/event slice in 0.8.0.
 | T8224/95   | BatteryDoorbellCamera | Software                    | Observed only        | Software           | Unverified               |
 | T8223/96   | BatteryDoorbellCamera | Software                    | Observed only        | Software           | Unverified               |
 | T8224/96   | BatteryDoorbellCamera | Software, reported tuple    | Observed only        | Software           | Unverified               |
+| T8223/95   | BatteryDoorbellCamera | Software, reported tuple    | Observed only        | Software           | Unverified               |
 | T8210/7    | BatteryDoorbellCamera | Software, public evidence   | Observed only        | Software           | Unverified               |
 | T8210C/7   | BatteryDoorbellCamera | Software, public evidence   | Observed only        | Software           | Unverified               |
 | T8215/97   | BatteryDoorbellCamera | Software, reported tuple    | Observed only        | Software           | Unverified               |
@@ -113,6 +114,7 @@ MIT adapter at `e968376f176cfb91f1dc4a74d43fe82a40c2d190`, specifically
 | T8224/95   | Generic payload          | Software        | Software                | Software            |
 | T8223/96   | Generic payload          | Software        | Software                | Software            |
 | T8224/96   | Generic payload          | Software        | Software                | Software            |
+| T8223/95   | Generic payload          | Software        | Software                | Software            |
 | T8210/7    | Generic payload          | Software        | Software                | Software            |
 | T8210C/7   | Generic payload          | Software        | Software                | Software            |
 | T8215/97   | Generic payload          | Software        | Software                | Software            |
@@ -182,19 +184,35 @@ upstream catalogue and its C30/C31 issue contain no other observation of the pai
 
 [#183](https://github.com/keesmod/eufy-mega-client/issues/183) admits exactly
 T8224/96 through `reportedTypes` on the T8224 profile, with the same H3 topology
-and media policy as T8224/95. Every other model keeps one exact type, and T8224
+and media policy as T8224/95. At 0.18.1 every other model kept one exact type. T8224
 with any other type, including 97, stays `unsupported_device`. The vendored
 adapter selects its behavior from the received type, so T8224/96 follows the C31
 branches. The C30 and C31 property metadata and command lists in the pinned
 catalogue are identical, both select `BatteryDoorbellCamera`, and both use the
-generic C30/C31 live payload. The only type-specific difference is a motion
-sensitivity setter this client does not expose.
+generic C30/C31 live payload. The motion sensitivity setter also sends the same
+command for both types.
 
 The per-model [adapter tests](../test/battery-doorbell.test.mjs), the
 [shared media fixtures](../test/fixtures/battery-doorbell-media.mjs) and the
 [profile tests](../test/device-profiles.test.mjs) cover T8224/96 like the other
 rows. Discovery, state, events and media of the reported C30 on hardware remain
 unverified until the reporter tests a release with this change.
+
+## Reported C31 type 95, 0.31.19
+
+[ha-eufy-cam#564](https://github.com/keesmod/ha-eufy-cam/issues/564) reports the
+reverse of the C30 pair above on 2026-12-29: a Video Doorbell C31 received as
+`device_model=T8223` with `device_type=95`, camera firmware 3.4.0.8, under a T8030
+on firmware 3.8.9.4. 0.31.18 and earlier reject the pair as `unsupported_device`.
+The reporter also sees T8223 with type 95 in another integration, where live video
+and ring events work. This is reported, not independently reproduced.
+
+0.31.19 admits exactly T8223/95 through `reportedTypes` on the T8223 profile, with
+the H3 topology and media policy of T8223/96. T8223 with any other type, including
+97, stays `unsupported_device`. The vendored adapter selects its behavior from the
+received type. For types 95 and 96 the property metadata, command lists, live
+payload and setting commands are the same. The tests that cover T8224/96 also cover
+T8223/95. No hardware has confirmed this client with the pair.
 
 ## Public T8210 and T8210C type 7 evidence, 0.30.1
 

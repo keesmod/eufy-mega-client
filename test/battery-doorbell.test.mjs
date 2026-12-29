@@ -14,7 +14,8 @@ import { EufyMegaClient } from '../dist/index.js';
 import { cloudFixture } from './fixtures/mega-cloud.mjs';
 
 // Independently authored tuples from the pinned catalogue and MODEL_MATRIX.md.
-// T8224/96 is the reported C30 pair from ha-eufy-cam#40. T8210/7 and T8210C/7 rest
+// T8224/96 is the reported C30 pair from ha-eufy-cam#40, T8223/95 the reported C31 pair
+// from ha-eufy-cam#564. T8210/7 and T8210C/7 rest
 // on the public evidence for ha-eufy-cam#198. T8215/97 is the reported Video Doorbell
 // S4 pair from ha-eufy-cam#252.
 const models = [
@@ -23,6 +24,7 @@ const models = [
   ['T8224', 95],
   ['T8223', 96],
   ['T8224', 96],
+  ['T8223', 95],
   ['T8210', 7],
   ['T8210C', 7],
   ['T8215', 97],
@@ -218,7 +220,7 @@ test('unknown candidate pairs, wrong types, unavailable owners and broken initia
     ['T8221', 16],
     ['T8222', 16],
     ['T8214R', 9999],
-    ['T8223', 95],
+    ['T8223', 94],
   ];
   const rows = [
     owner(),
