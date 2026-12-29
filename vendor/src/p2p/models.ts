@@ -42,6 +42,8 @@ export class DeleteNotSent extends Error {
 export interface CustomData {
   /** Client addition (#554). Reauthorize at dequeue and never repeat this write. */
   dispatchOnce?: () => boolean;
+  /** A property edit needs an explicit result code, even when the frame matches. */
+  requireSettingResult?: true;
   singleDelete?: { sends: number };
   property?: PropertyData;
   command?: CommandData;

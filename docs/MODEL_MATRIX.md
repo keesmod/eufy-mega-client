@@ -15,6 +15,38 @@ The camera bridge and integration belong in `ha-eufy-cam`. The separate mower
 bridge and integration belong in `eufy-robomow-ha`. Both consume this library
 independently, as described in [PROGRAMME.md](PROGRAMME.md).
 
+## Device settings, 0.31.19
+
+2026-12-29, [ha-eufy-cam #563](https://github.com/keesmod/ha-eufy-cam/issues/563).
+These are experimental software paths. No new camera, station or media
+route is admitted. No physical setting changes have been verified.
+
+- T8030/type 18 with T8160/type 19. Synthetic reports exercise detection
+  groups, sensitivity, power, recording, image, light, audio, notifications,
+  anti-theft, LED and RTSP. A missing parameter suppresses its setting.
+- T8030 with the T8213/type 91 battery Dual. Additional synthetic reports
+  exercise its three LED states, chime, view, radar, loitering, packages and
+  automatic responses. Single-rule start and end times and the package
+  check time require complete readings. Private voice data stays local.
+  The camera switch uses the existing 1035 route with a known reading,
+  a unique channel, configuration rights and an encrypted connection.
+  Synthetic tests cover both directions and revocation before dispatch.
+- T8030 with T8425/type 47. Motion lighting needs the complete four-field
+  group. Schedule brightness needs a separate brightness-only report.
+  T8426/type 87 has no matching grouped writer.
+- T8010/type 0 on firmware 3.4.2.6 with T8140-R/type 14. Separate fixtures
+  exercise PIR levels and the motion selector. The five T8030 detection
+  flags do not apply here. Only the owner can change these settings.
+- Both HomeBases can supply volume, tone, clock and internal storage
+  readings. Separate disk readings require a healthy T8030 SATA report.
+
+Other exact cameras on an admitted T8030 route can expose a subset when
+their model, type, current readings and property encoders agree. Tests build
+commands on synthetic nonzero channels and check choice and range limits.
+They do not establish firmware compatibility. Unlisted variants, ambiguous
+channels, standalone routes and integrated locks receive no setting commands.
+See the [API](API.md#device-settings-03119) for permissions and result handling.
+
 ## HomeBase 2 inventory
 
 2026-12-28, [client #410](https://github.com/keesmod/eufy-mega-client/issues/410).

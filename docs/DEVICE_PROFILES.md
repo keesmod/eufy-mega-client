@@ -223,6 +223,11 @@ owner admission above. See [API.md](API.md#camera-switch-03111).
 T8160 also offers an experimental camera switch, on and off, only with the H3 media
 owner admission above. See [API.md](API.md#camera-switch-03111).
 
+T8213 also offers an experimental camera switch, on and off, only with the H3 media
+owner admission above.
+It requires a reported switch value, a unique channel and configuration rights.
+See [API.md](API.md#camera-switch-03111).
+
 T8214 also offers an experimental camera switch, on and off, only with the H3 media
 owner admission above. See [API.md](API.md#camera-switch-03111).
 

@@ -69,7 +69,7 @@ export interface P2PClientProtocolEvents {
   "shake alarm": (channel: number, detail: SmartSafeShakeAlarmEvent) => void;
   "911 alarm": (channel: number, detail: SmartSafeAlarm911Event) => void;
   "wrong try-protect alarm": (channel: number) => void;
-  "sd info ex": (sdStatus: TFCardStatus, sdCapacity: number, sdCapacityAvailable: number) => void;
+  "sd info ex": (sdStatus: TFCardStatus, sdCapacity?: number, sdCapacityAvailable?: number) => void;
   "image download": (file: string, image: Buffer) => void;
   "tfcard status": (channel: number, status: TFCardStatus) => void;
   "database query latest": (returnCode: DatabaseReturnCode, data: Array<DatabaseQueryLatestInfo>) => void;
@@ -91,7 +91,8 @@ export interface P2PClientProtocolEvents {
   "sequence error": (channel: number, command: number, sequence: number, serialnumber: string) => void;
   "hub notify update": () => void;
   /** Client addition, 0.31.0: the parameters of a CMD_HUB_NOTIFY_UPDATE notification. */
-  "param report": (reports: ParamReport[]) => void;
+  "param report": (reports: ParamReport[], truncated?: boolean) => void;
+  "invalid parameter": (channel: number, type: number) => void;
 }
 
 /**

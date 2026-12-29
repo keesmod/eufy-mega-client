@@ -47,6 +47,8 @@ export interface DeviceProfile {
   // ha-eufy-cam#396, #488: switches the camera itself on or off, only on these routes: under
   // an admitted HomeBase 3, on the experimental standalone route, or both.
   readonly enable?: readonly CommandRoute[];
+  // A real switch reading and the same grant as other model settings are required.
+  readonly reportedEnable?: true;
   // ha-eufy-cam#283: a push that names the camera as its own station belongs to its HomeBase 3.
   readonly selfNamedPushes?: true;
 }
@@ -246,6 +248,8 @@ export const deviceProfiles: Readonly<Record<string, DeviceProfile>> = Object.fr
   // ha-eufy-cam#431: talkback under an admitted HomeBase 3.
   T8213: Object.freeze({
     ...camera(91, 'battery-doorbell', 'h3', establishedMedia),
+    enable: routes('h3'),
+    reportedEnable: true,
     talkback: true,
   }),
   // ha-eufy-cam#396: with the camera switch under an admitted HomeBase 3.

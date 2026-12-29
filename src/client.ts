@@ -14,6 +14,7 @@ import {
   type AuthState,
   type ClientOptions,
   type Device,
+  type SettingValue,
   type DiscoveryResult,
   type WireDevice,
   type StationState,
@@ -54,6 +55,9 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
   private closed = false;
   private closing?: Promise<void>;
   private inventory?: Inventory;
+  // A renewed login may be the same user with different device permissions.
+  // Never reuse a grant or an in-flight discovery across that boundary.
+  private discoveryLogin?: number;
   private loaded?: Map<string, WireDevice>;
   private devices = new Map<string, WireDevice>();
   private readonly liveLimit: number;
@@ -159,6 +163,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     return (await this.discoverDevices(signal)).accessories ?? [];
   }
   async discoverDevices(signal?: AbortSignal): Promise<DiscoveryResult> {
+    const login = this.cloud.loginSequence;
     const result = responseObject(
       await this.cloud.call(
         'house',
@@ -167,6 +172,7 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
         signal,
       ),
     );
+    if (login !== this.cloud.loginSequence) throw new EufyError('authentication_required');
     const inventory = discover(result.devices, {
       ownsStation: (owner) => this.cloud.ownsStation(owner),
       experimentalStandalone: this.experimentalStandalone,
@@ -174,7 +180,9 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     if (this.closed) throw new EufyError('client_closed');
     this.transport?.reconcileDetections(inventory, (id) => this.events?.discard(id));
     this.transport?.reconcileRecordingPreviews(inventory);
+    this.transport?.reconcileSettings(inventory);
     this.inventory = inventory;
+    this.discoveryLogin = login;
     this.devices = inventory.raw;
     this.transport?.reconcileGuardModes();
     return structuredClone(inventory.result);
@@ -209,6 +217,18 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
             this.cloud.ownsStation(current)
             ? current
             : undefined;
+        },
+        canConfigure: (owner, target) => {
+          const inventory = this.inventory;
+          const link = inventory?.relationships.get(target.device_sn);
+          return (
+            this.discoveryLogin === this.cloud.loginSequence &&
+            inventory?.raw.get(owner.device_sn) === owner &&
+            inventory?.raw.get(target.device_sn) === target &&
+            link?.kind === 'station' &&
+            link.ownerId === owner.device_sn &&
+            this.cloud.canConfigure(owner, target)
+          );
         },
         deletionCamera: (id, stationId) => {
           const relationship = this.inventory?.relationships.get(id);
@@ -387,6 +407,31 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     signal?: AbortSignal,
   ): Promise<EnableSwitchResult> {
     return (await this.deviceTransport()).setEnabled(cameraId, enabled, signal);
+  }
+  /**
+   * Change one advertised setting on the current camera or HomeBase. The
+   * connection owner must accept every part of the command. No retries.
+   * Since 0.31.19.
+   */
+  async setDeviceSetting(
+    id: string,
+    key: string,
+    value: SettingValue,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const transport = await this.deviceTransport();
+    const inventory = this.inventory;
+    return transport.setDeviceSetting(
+      id,
+      key,
+      value,
+      signal,
+      () =>
+        !this.closed &&
+        this.connected &&
+        this.inventory === inventory &&
+        this.loaded === this.devices,
+    );
   }
   /** Discovery can replace the inventory while the transport loads. Admit synchronously
    * after the freshness check, before another discovery can invalidate the selection. */

@@ -104,7 +104,7 @@ import {
   StreamTimeoutOptions,
   TransferCounts,
 } from "../p2p/interfaces";
-import { P2PClientProtocol } from "../p2p/session";
+import { P2PClientProtocol, type PreparedSettingCommand } from "../p2p/session";
 import {
   AlarmEvent,
   CalibrateGarageType,
@@ -317,7 +317,8 @@ export class Station extends TypedEmitter<StationEvents> {
     );
     this.p2pSession.on("hub notify update", () => this.onHubNotifyUpdate());
     // Client addition, 0.31.0 (ha-eufy-cam#275).
-    this.p2pSession.on("param report", (reports: ParamReport[]) => this.emit("param report", this, reports));
+    this.p2pSession.on("param report", (reports: ParamReport[], truncated) => this.emit("param report", this, reports, truncated));
+    this.p2pSession.on("invalid parameter", (channel, type) => this.emit("invalid parameter", this, channel, type));
     this.p2pSession.on("push notification", (message: PushMessage) => this.onPushNotification(message));
   }
 
@@ -1038,6 +1039,11 @@ export class Station extends TypedEmitter<StationEvents> {
     }
   }
 
+  /** Client addition (#563). Match LAN endpoints against the actual peer. */
+  public getConnectedHost(): string | undefined {
+    return this.p2pSession.getConnectedHost();
+  }
+
   public isConnected(): boolean {
     return this.p2pSession.isConnected();
   }
@@ -1530,6 +1536,11 @@ export class Station extends TypedEmitter<StationEvents> {
             value: parsedValue,
             source: "p2p",
           };
+        } else {
+          // A malformed group must revoke an older write grant, even when
+          // the earlier value appeared in this same camera information reply.
+          delete devices[device_sn][type];
+          this.emit("invalid parameter", this, channel, type);
         }
       }
     }
@@ -1537,21 +1548,39 @@ export class Station extends TypedEmitter<StationEvents> {
 
   private onCameraInfo(cameraInfo: CmdCameraInfoResponse): void {
     rootHTTPLogger.debug("Station got camera info", { station: this.getSerial(), cameraInfo: cameraInfo });
-    const devices: { [index: string]: RawValues } = {};
-    if (this.getDeviceType() === DeviceType.STATION && this.getSerial().startsWith("T8010") && Array.isArray(cameraInfo.params))
-      this.emit("homebase2 camera info", cameraInfo);
-    cameraInfo.params.forEach((param) => {
-      this._handleCameraInfoParameters(devices, param.dev_type, param.param_type, param.param_value);
-    });
+    const devices: { [index: string]: RawValues } = Object.create(null);
+    // Client addition (#563). One bad sibling must not discard newer readings
+    // for other parameters, or leave a stale grouped edit in the send queue.
+    const apply = (channel: number, type: number, value: string, encoded: boolean) => {
+      if (!Number.isSafeInteger(channel) || !Number.isSafeInteger(type)) return;
+      if (value != null && (!encoded || typeof value === "string")) {
+        try {
+          if (encoded) {
+            const decoded = Buffer.from(value, "base64");
+            // Buffer accepts an incomplete block or skips an illegal character.
+            if (decoded.toString("base64").replace(/=+$/, "") !== value.replace(/=+$/, ""))
+              throw new Error("Invalid parameter encoding");
+            value = decoded.toString();
+          }
+          this._handleCameraInfoParameters(devices, channel, type, value);
+          return;
+        } catch {
+          // Revoke only this reading. Never log the payload.
+        }
+      }
+      const serial = this._getDeviceSerial(channel);
+      if (serial !== undefined) delete devices[serial]?.[type];
+      this.emit("invalid parameter", this, channel, type);
+    };
+    if (Array.isArray(cameraInfo.params)) {
+      if (this.getDeviceType() === DeviceType.STATION && this.getSerial().startsWith("T8010"))
+        this.emit("homebase2 camera info", cameraInfo);
+      for (const param of cameraInfo.params)
+        if (param) apply(param.dev_type, param.param_type, param.param_value, false);
+    }
     if (Array.isArray(cameraInfo.db_bypass_str)) {
-      cameraInfo.db_bypass_str?.forEach((param) => {
-        this._handleCameraInfoParameters(
-          devices,
-          param.channel,
-          param.param_type,
-          Buffer.from(param.param_value, "base64").toString()
-        );
-      });
+      for (const param of cameraInfo.db_bypass_str)
+        if (param) apply(param.channel, param.param_type, param.param_value, true);
     }
     Object.keys(devices).forEach((device) => {
       this.emit("raw device property changed", device, devices[device]);
@@ -1677,7 +1706,12 @@ export class Station extends TypedEmitter<StationEvents> {
     );
   }
 
-  public setStatusLed(device: Device, value: boolean): void {
+  /** Client addition (#563). Stage a synchronous property setter without I/O. */
+  public prepareSetting(encode: () => void): PreparedSettingCommand[] {
+    return this.p2pSession.prepareSetting(encode);
+  }
+
+  public setStatusLed(device: Device, value: boolean | number): void {
     const propertyData: PropertyData = {
       name: PropertyName.DeviceStatusLed,
       value: value,
@@ -1937,7 +1971,9 @@ export class Station extends TypedEmitter<StationEvents> {
             cmd: CommandType.CMD_BAT_DOORBELL_SET_LED_ENABLE,
             mValue3: 0,
             payload: {
-              light_enable: value === true ? 1 : 0,
+              // Client addition (#563). The Dual reports Off/All day/At night.
+              light_enable: device.getDeviceType() === DeviceType.BATTERY_DOORBELL_PLUS && typeof value === "number"
+                ? value : value === true ? 1 : 0,
             },
           }),
           channel: device.getChannel(),
@@ -13452,7 +13488,7 @@ export class Station extends TypedEmitter<StationEvents> {
     }
   }
 
-  private onSdInfoEx(sdStatus: number, sdCapacity: number, sdAvailableCapacity: number): void {
+  private onSdInfoEx(sdStatus: number, sdCapacity?: number, sdAvailableCapacity?: number): void {
     this.emit("sd info ex", this, sdStatus, sdCapacity, sdAvailableCapacity);
   }
 

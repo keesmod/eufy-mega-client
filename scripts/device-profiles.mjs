@@ -96,14 +96,18 @@ export async function renderDeviceProfiles(text) {
           profile.enable,
           'camera-switch-03111',
           ['only with the H3 media', 'owner admission above.'],
-          profile.enable.includes('h3') &&
-            [profile.type, ...(profile.reportedTypes ?? [])].some(
-              (t) =>
-                enableForm('h3', { device_type: t, main_sw_version: privacyMinimumFirmware }) ===
-                'h3-privacy',
-            )
-            ? `Under a HomeBase 3 it needs four-part numeric camera firmware ${privacyMinimumFirmware} or later.`
-            : undefined,
+          profile.reportedEnable
+            ? 'It requires a reported switch value, a unique channel and configuration rights.'
+            : profile.enable.includes('h3') &&
+                [profile.type, ...(profile.reportedTypes ?? [])].some(
+                  (t) =>
+                    enableForm('h3', {
+                      device_type: t,
+                      main_sw_version: privacyMinimumFirmware,
+                    }) === 'h3-privacy',
+                )
+              ? `Under a HomeBase 3 it needs four-part numeric camera firmware ${privacyMinimumFirmware} or later.`
+              : undefined,
         ),
       ]),
     ...Object.entries(deviceProfiles)

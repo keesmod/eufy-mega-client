@@ -51,6 +51,11 @@ export class MegaCloud {
   private readonly lifetime = new AbortController();
   private readonly request: typeof fetch;
   private session?: Session;
+  private login = 0;
+  /** A local session boundary without exposing a token or account identifier. */
+  get loginSequence(): number {
+    return this.login;
+  }
   private queue: Promise<unknown> = Promise.resolve();
   private writes: Promise<void> = Promise.resolve();
   private readonly identityPending = new Map<
@@ -353,6 +358,27 @@ export class MegaCloud {
     );
   }
 
+  /** #563. A shared administrator needs the grant on the actual device and
+   * its HomeBase. A guest or an ambiguous share never inherits the owner's ID. */
+  canConfigure(owner: WireDevice, target: WireDevice): boolean {
+    const user = this.session?.userId;
+    const admin = owner.member?.admin_user_id;
+    if (
+      !this.connected ||
+      typeof user !== 'string' ||
+      !user.trim() ||
+      typeof admin !== 'string' ||
+      !admin.trim()
+    )
+      return false;
+    if (this.ownsStation(owner)) return !target.member || target.member.admin_user_id === user;
+    if (owner.device_model !== 'T8030') return false;
+    const administrator = (row: WireDevice) =>
+      row.member?.member_user_id === user &&
+      row.member.member_type === 1 &&
+      row.member.admin_user_id === owner.member.admin_user_id;
+    return administrator(owner) && administrator(target);
+  }
   canDeleteRecording(owner: WireDevice, camera: WireDevice): boolean {
     return this.allowDeletion && homeBase2Pair(camera, owner) && this.ownsStation(owner);
   }
@@ -613,6 +639,9 @@ export class MegaCloud {
     await this.initialize();
     const s = this.session!;
     if (this.connected && !answer) return { state: 'connected' };
+    // Only the cloud can tell whether connect actually renews authentication.
+    // The old session may have expired while initialize() yielded.
+    this.login++;
     if (s.phase === 'locked') return { state: 'locked' };
     if (s.phase === 'verification' && !answer) return { state: 'verification_required' };
     if (s.phase === 'captcha' && !answer) return this.captcha(signal);

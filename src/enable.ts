@@ -5,7 +5,8 @@ import { ParamType, PropertyName } from './vendor/http/types.js';
 import { isGreaterEqualMinVersion } from './vendor/http/utils.js';
 import type { CommandRoute } from './device-profiles.js';
 import { sendSwitch } from './switch-command.js';
-import type { WireDevice } from './types.js';
+import { EufyError, type WireDevice } from './types.js';
+import { sendSetting } from './setting-command.js';
 
 /** ha-eufy-cam#396: the route on which an exact profile offers the camera switch. */
 export type EnableRoute = CommandRoute;
@@ -140,4 +141,50 @@ export function switchEnabled(
     signal,
     timeoutMs,
   );
+}
+
+/** #563. Use the existing camera switch API for the battery Dual. Require
+ * one exact 1035, check the grant at dequeue and match the actual reply. */
+export async function switchReportedCamera(
+  station: Station,
+  camera: Device,
+  enabled: boolean,
+  signal: AbortSignal,
+  authorize: () => boolean,
+): Promise<number> {
+  let sentAt: number | undefined;
+  try {
+    const parts = station.prepareSetting(() => station.enableDevice(camera, enabled));
+    const [part] = parts;
+    if (
+      parts.length !== 1 ||
+      !part ||
+      part.commandType !== CommandType.CMD_DEVS_SWITCH ||
+      part.channel !== camera.getChannel() ||
+      part.data.property?.name !== PropertyName.DeviceEnabled ||
+      part.data.property.value !== enabled
+    )
+      throw new EufyError('enable_switch_failed');
+    await sendSetting(station, parts, signal, () => {
+      if (!authorize()) return false;
+      sentAt = Date.now();
+      return true;
+    });
+    return Math.max(0, Date.now() - sentAt!);
+  } catch (error) {
+    if (sentAt === undefined) {
+      if (error instanceof EufyError && error.code === 'cancelled') throw error;
+      throw new EufyError(
+        error instanceof EufyError && error.code === 'unsupported_setting'
+          ? 'operation_outside_hardware_scope'
+          : 'enable_switch_failed',
+      );
+    }
+    if (error instanceof EufyError && error.code === 'setting_rejected')
+      throw new EufyError('enable_switch_rejected', error.remoteCode);
+    throw new EufyError(
+      'enable_switch_unconfirmed',
+      error instanceof EufyError ? error.remoteCode : undefined,
+    );
+  }
 }

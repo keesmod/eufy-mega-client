@@ -1712,6 +1712,65 @@ a HomeBase 3, see the
 [model matrix](MODEL_MATRIX.md#reported-t8425-light-state-2026-12-05). Which
 route carries it is unknown.
 
+## Device settings, 0.31.19
+
+Read `(await client.getDeviceState(cameraId)).settings` or
+`(await client.getStationState(stationId)).settings` and follow subsequent
+device and station events. The optional array belongs to that state only.
+Discovery rows do not include it. Replace it on every update. Settings are
+experimental on [eligible models](MODEL_MATRIX.md#device-settings-03119).
+
+Each `DeviceSetting` has a stable `key`, a `type`, a `value` and a boolean
+`writable`. Use a boolean for a `switch`, an integer within the inclusive
+`min` and `max` at the reported `step` for a `number`, or one of the exact
+string IDs in `options` for a `select`. A `time` uses the device's local
+24-hour clock, with exactly two digits each for hours and minutes, such as
+`"08:05"`. A `sensor` is read-only. Missing or
+unrecognized readings do not have a default. A `null` value is unknown.
+
+```ts
+const { settings } = await client.getDeviceState(cameraId);
+const clip = settings?.find((row) => row.key === 'recording_clip_length');
+if (clip?.type === 'number' && clip.writable && clip.min <= 30 && clip.max >= 30) {
+  await client.setDeviceSetting(cameraId, clip.key, 30);
+}
+```
+
+`setDeviceSetting(id, key, value, signal?)` resolves after the HomeBase
+accepts every part, or immediately for an unchanged setting. This is not a
+physical read-back. The next local report takes precedence, even if it
+repeats the previous reading. The client requests fresh camera information
+after acceptance. In custom recording mode the clip length, retrigger
+interval and early stop controls unlock after the camera reports that mode.
+Editing a shared value such as a radar sector or a detection category needs
+a complete local reading on this connection. Wait for a new report before
+editing another member of that group. Keep at least one detection category.
+If a channel is ambiguous or a notification is truncated, wait for a fresh
+report. Only a result for the addressed channel acknowledges a command.
+
+Writes require a current owner account, or an explicit matching administrator
+grant on both the T8030 and target. After signing in again, refresh discovery
+before changing settings or switching a T8213. The settings of a camera
+reported offline or disabled are read-only. You can still turn a supported
+camera back on with `setEnabled`. Use an open encrypted LAN connection.
+An active stream or recording operation can yield `station_busy`. A missing
+grant or unsupported control yields `unsupported_setting`, an invalid choice
+or range yields `invalid_setting`, and an explicit refusal yields
+`setting_rejected`. A cancellation, lost connection or
+`device_request_timeout` can leave a change uncertain. Do not retry
+automatically. Check the next device report. A two-part LED change can have
+partially succeeded.
+
+Storage sensors `storage_total`, `storage_used` and `storage_free` describe
+internal media in MiB. The corresponding `disk_*` keys describe a separate
+SATA disk. An eligible T8030 or T8010 gets a storage query on an idle
+encrypted session at most once per ten minutes per connection.
+
+A local `rtspEndpoint` can appear on the camera while `rtsp_stream` is
+enabled if the camera reports a matching private LAN host. Its only fields
+are `host`, `port` and `path`. It does not contain credentials. Treat the
+address as private and discard it on disconnect.
+
 ## Camera switch, 0.31.11
 
 `setEnabled(cameraId, enabled, signal?)` switches a camera itself on (`true`) or
@@ -1723,11 +1782,20 @@ and `elapsedMs`, the time from the send to that result.
 Only these exact profiles have the operation, on the routes below. The
 `enable` field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
 
-| Route                                          | Models and types                                | Admission                                                                                                               |
-| ---------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| HomeBase 3                                     | `T8114-Z`/9, `T8160`/19, `T8214`/94, `T8425`/47 | The same owner admission as camera media: the actual `T8030` parent, its serial prefix and firmware at or above 2.0.9.7 |
-| HomeBase 3                                     | `T8400`/30, `T8410`/31                          | The same owner admission, and four-part numeric camera firmware at or above 2.3.1.0                                     |
-| [Standalone](#experimental-standalone-cameras) | `T8400`/30, `T8410`/31                          | The camera on the experimental standalone route, with `experimentalStandalone`                                          |
+| Route                                          | Models and types                                            | Admission                                                                                                               |
+| ---------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| HomeBase 3                                     | `T8114-Z`/9, `T8160`/19, `T8213`/91, `T8214`/94, `T8425`/47 | The same owner admission as camera media: the actual `T8030` parent, its serial prefix and firmware at or above 2.0.9.7 |
+| HomeBase 3                                     | `T8400`/30, `T8410`/31                                      | The same owner admission, and four-part numeric camera firmware at or above 2.3.1.0                                     |
+| [Standalone](#experimental-standalone-cameras) | `T8400`/30, `T8410`/31                                      | The camera on the experimental standalone route, with `experimentalStandalone`                                          |
+
+For the battery Video Doorbell Dual `T8213`, 0.31.19 requires a switch
+reading, a unique camera channel and the same account privileges as device
+settings. The command needs an open encrypted HomeBase 3 connection and
+checks the grant again before sending. A new connection must confirm the
+previous switch state, even if it is unchanged. An ambiguous switch
+reading keeps settings read-only until a valid report arrives. A newer
+device report takes precedence over the acknowledgement. This path is
+software-tested only.
 
 The `T8400` and `T8410` under a HomeBase 3 are admitted since 0.31.15, for
 [ha-eufy-cam#488](https://github.com/keesmod/ha-eufy-cam/issues/488), whose
@@ -1740,7 +1808,7 @@ other model are refused with `operation_outside_hardware_scope` too.
 The command is the unchanged vendored `Station.enableDevice` from
 bropat/eufy-security-client 4.1.1-1, commit
 `d75e7996d4cbce3839a6075bed95b752ccc3ee43`, under the MIT license in
-[NOTICE.md](../NOTICE.md). For the `T8114-Z`, `T8160`, `T8214` and `T8425`, and
+[NOTICE.md](../NOTICE.md). For the `T8114-Z`, `T8160`, `T8213`, `T8214` and `T8425`, and
 on the standalone route, it sends one `CMD_DEVS_SWITCH` (1035) with the camera's
 channel and the account's administrator user ID, and the result arrives as
 command 1035 on the camera's channel. Under a HomeBase 3 the value is inverted: 1
@@ -1809,9 +1877,11 @@ Whichever of these comes last sets it:
 | A `setEnabled` that the connection owner accepted                                       | The accepted value          |
 | A `setEnabled` that ends with `enable_switch_unconfirmed`                               | `null` until the next reply |
 
-Before either, the parameter of the camera's cloud inventory row gives the
-state. Discovery rows, from `discoverDevices` and `listDevices`, carry that
-cloud value too. A HomeBase 3 sends no report of its own after a switch, also
+Discovery rows from `discoverDevices` and `listDevices` carry the cloud
+value. For the T8213, `getDeviceState` and device events give `null`
+until the HomeBase confirms the switch on this connection. The other
+models use the cloud value until their first local reading or command.
+A HomeBase 3 sends no report of its own after a switch, also
 not to its other sessions when another client, such as the Eufy app, switches
 the camera. Its device information carries the parameter for every camera on
 every reply, also without a change. The client requests it when a session

@@ -91,7 +91,9 @@ client always sets it. It is available only for the exact `T8114-Z`, `T8160`,
 `T8214` and `T8425` under an admitted HomeBase 3 and for the exact `T8400` and
 `T8410` on the experimental standalone route or, since 0.31.15 and with camera
 firmware 2.3.1.0 or later, under an admitted HomeBase 3, see
-[camera switch](API.md#camera-switch-03111). Every other camera reports
+[camera switch](API.md#camera-switch-03111). Since 0.31.19, a paired `T8213`
+on HomeBase 3 can also offer it with a switch reading from this encrypted
+session, one unambiguous channel and configuration rights. Every other camera reports
 `{ available: false, status: 'unsupported', reason:
 'operation_outside_hardware_scope' }`, or an earlier failure such as
 `unknown_camera` as its reason. Older clients omit the field. Treat a missing
