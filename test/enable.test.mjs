@@ -855,9 +855,21 @@ test('the enabled state follows the cloud parameter, then reports and accepted c
   }
 });
 
+test('a T8213 transport row needs a local report even when discovery supplied the same value', async () => {
+  const f = transport({ model: 'T8213', type: 91, params: { [SWITCH]: '0' } });
+  try {
+    assert.equal(f.t.device('CAM').enabled, null);
+    f.primary.emit('raw device property changed', 'CAM', {
+      [SWITCH]: { value: '0', source: 'p2p' },
+    });
+    assert.equal(f.t.device('CAM').enabled, true);
+  } finally {
+    await f.t.close();
+  }
+});
+
 test('only a camera switch profile carries the field, null off its route', async () => {
   for (const [options, expected] of [
-    [{ model: 'T8213', type: 91, params: { [SWITCH]: '0' } }, true],
     [{ model: 'T8210', type: 7, params: { [SWITCH]: '0' } }, undefined],
     [{ model: 'T8114', type: 9, params: { [SWITCH]: '0' } }, undefined],
     // Under an unadmitted HomeBase firmware the state still reads.

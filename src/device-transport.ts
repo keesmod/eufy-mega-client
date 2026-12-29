@@ -337,8 +337,9 @@ export class DeviceTransport extends EventEmitter {
    * ha-eufy-cam#396: the enabled state per camera with the camera switch, the
    * last device information report of its enabled parameter or accepted
    * command, null after a command without a result. Absent until either, when
-   * the camera's parameter in its cloud inventory row tells. P2P values reach
-   * the state only through reportEnabled, never through the vendored camera.
+   * the cloud row can tell, except on a profile that requires local power.
+   * P2P values reach this state only through reportEnabled, never through
+   * the vendored camera.
    */
   private readonly enables = new Map<string, boolean | null>();
   private lives = new Map<string, ActiveLive>();
@@ -712,7 +713,12 @@ export class DeviceTransport extends EventEmitter {
         this.eventCounts.delete(id);
         this.lights.delete(id);
         this.lightReportedAt.delete(id);
-        this.enables.delete(id);
+        // Do not carry a local grant through a rebuild. A previously observed
+        // doorbell still needs confirmation if the new inventory omits power.
+        const next = raw.get(id);
+        if (next && exactDeviceProfile(next)?.reportedEnable && this.enables.has(id))
+          this.enables.set(id, null);
+        else this.enables.delete(id);
       }
     for (const [id, station] of this.stations)
       if (changed(id)) {
@@ -907,7 +913,10 @@ export class DeviceTransport extends EventEmitter {
     const form = this.switchForm(id);
     if (!form) return null;
     if (this.enables.has(id)) return this.enables.get(id)!;
-    return cloudEnabled(form, this.raw.get(id));
+    const row = this.raw.get(id);
+    // Discovery is historical. A T8213 must report on this connection, so
+    // even an identical first local reading is a change from unknown.
+    return row && exactDeviceProfile(row)?.reportedEnable ? null : cloudEnabled(form, row);
   }
   /** ha-eufy-cam#396: sets a camera's enabled state and emits its device row on a change. */
   private enableState(id: string, enabled: boolean | null): void {

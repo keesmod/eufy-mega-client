@@ -1632,6 +1632,7 @@ test('a queued valid storage result and the following request retain their own s
 
 test('T8213 uses the existing camera switch on its own channel with a real reading and exact grant', async (t) => {
   const f = await fixture(t, [owner(), camera({ 1035: 0 }, 'T8213', 91)]);
+  f.report({ 1035: 0 });
   const { transport: tr, id } = f;
   assert.equal(tr.cameraCapabilities(id).enable.available, true);
   assert.equal(f.row().enabled, true);
@@ -1668,11 +1669,13 @@ test('T8213 requires an encrypted, undisputed channel, ownership or admin rights
     [camera({ 1035: 0 }, 'T8213', 91, 255), [], true],
   ]) {
     const f = await fixture(t, [owner(), device, ...extra], { canConfigure: () => allowed });
+    if (device.params.length) f.report({ 1035: 1 });
     assert.equal(f.transport.cameraCapabilities(f.id).enable.available, false);
     await fails(f.transport.setEnabled(f.id, true), 'operation_outside_hardware_scope');
     assert.equal(f.commands.length, 0);
   }
   const f = await fixture(t, [owner(), d]);
+  f.report({ 1035: 1 });
   f.transport.encryption.set(hub, 'none');
   await fails(f.transport.setEnabled(f.id, true), 'device_disconnected');
   f.transport.encryption.set(hub, 'cipher');
@@ -1691,6 +1694,7 @@ test('T8213 requires an encrypted, undisputed channel, ownership or admin rights
 
 test('the doorbell camera switch preserves fresh readings and sends no repeat after uncertain acceptance', async (t) => {
   const f = await fixture(t, [owner(), camera({ 1035: 0 }, 'T8213', 91)]);
+  f.report({ 1035: 0 });
   const write = (enabled) => f.transport.setEnabled(f.id, enabled);
   const a = write(false);
   await turn();
@@ -1725,6 +1729,7 @@ test('T8213 rejects queued switches after a malformed camera reading', async (t)
     { db_bypass_str: [{ channel: 2, param_type: 1035, param_value: '!' }] },
   ]) {
     const f = await fixture(t, [owner(), camera({ 1035: 0 }, 'T8213', 91)]);
+    f.report({ 1035: 0 });
     f.session.keyWithoutAnswerPending = true;
     const queued = f.transport.setEnabled(f.id, false);
     const rejected = fails(queued, 'operation_outside_hardware_scope');
@@ -1744,6 +1749,7 @@ test('T8213 rejects queued switches after a malformed camera reading', async (t)
 
 test('T8213 takes a fresh switch notification before the command result and withdraws a truncated grant', async (t) => {
   const f = await fixture(t, [owner(), camera({ 1035: 0 }, 'T8213', 91)]);
+  f.report({ 1035: 0 });
   const write = f.transport.setEnabled(f.id, false);
   await turn();
   const report = (value, channel = 2) =>
@@ -2137,6 +2143,7 @@ for (const model of ['T8160', 'T8140-R', 'T8213']) {
           : [owner(), camera({}, model, model === 'T8213' ? 91 : 19)];
       d.params = parameters({ 1011: 1, 1131: 1, 1035: 0 });
       const f = await fixture(t, [base, d]);
+      if (model === 'T8213') f.report({ 1035: 0 });
       const motion = () => f.settings().motion_detection;
       assert.equal(motion().writable, true);
       f.session.keyWithoutAnswerPending = true;
@@ -2169,6 +2176,24 @@ for (const model of ['T8160', 'T8140-R', 'T8213']) {
   );
 }
 
+async function confirmDoorbell(t, client, id) {
+  assert.equal((await client.getCameraCapabilities(id)).enable.available, false);
+  const transport = client.transport;
+  const session = transport.stations.get(hub).p2pSession;
+  session.sendMessage = async () => {};
+  session.socket.send = (msg, _port, _host, cb) => cb?.(null, msg.length);
+  session.connected = true;
+  transport.encryption.set(hub, 'lan-derived');
+  t.after(async () => {
+    session.connected = false;
+    await client.close();
+  });
+  transport.stations
+    .get(hub)
+    .onCameraInfo({ params: [{ dev_type: 2, param_type: 1035, param_value: '0' }] });
+  return session;
+}
+
 test('the public API needs a fresh grant after signing in again even if discovery fails', async (t) => {
   const grant = { admin_user_id: 'other-owner', member_type: 1, member_user_id: 'fixture-user' };
   const d = { ...camera({ 1035: 0, 1011: 1 }, 'T8213', 91), member: { ...grant } };
@@ -2185,18 +2210,9 @@ test('the public API needs a fresh grant after signing in again even if discover
   await client.connect();
   const enabled = async () => (await client.getCameraCapabilities(id)).enable.available;
   const writable = async () => settings(await client.getDeviceState(id)).motion_detection.writable;
+  const session = await confirmDoorbell(t, client, id);
   assert.equal(await enabled(), true);
   assert.equal(await writable(), true);
-  const transport = client.transport;
-  const session = transport.stations.get(hub).p2pSession;
-  session.sendMessage = async () => {};
-  session.socket.send = (msg, _port, _host, cb) => cb?.(null, msg.length);
-  session.connected = true;
-  transport.encryption.set(hub, 'lan-derived');
-  t.after(async () => {
-    session.connected = false;
-    await client.close();
-  });
   session.keyWithoutAnswerPending = true;
   const queued = client.setEnabled(id, false);
   await turn();
@@ -2215,8 +2231,17 @@ test('the public API needs a fresh grant after signing in again even if discover
   fail = false;
   await client.discoverDevices();
   assert.deepEqual([await enabled(), await writable()], [false, false]);
+  const local = () =>
+    client.transport.stations.get(hub).onCameraInfo({
+      params: [{ dev_type: 2, param_type: 1035, param_value: '0' }],
+    });
+  local();
+  assert.deepEqual([await enabled(), await writable()], [false, false]);
   d.member.member_type = 1;
   await client.discoverDevices();
+  // Rediscovery rebuilt the doorbell after a change of privileges.
+  assert.deepEqual([await enabled(), await writable()], [false, false]);
+  local();
   assert.deepEqual([await enabled(), await writable()], [true, true]);
 });
 
@@ -2286,9 +2311,9 @@ test('a session that expires one millisecond after starting connect requires fre
   const d = camera({ 1035: 0, 1011: 1 }, 'T8213', 91);
   const cloud = cloudFixture({ inventory: [owner(), d] });
   const client = new EufyMegaClient(cloud.options);
-  t.after(() => client.close());
   const enabled = async () => (await client.getCameraCapabilities(d.device_sn)).enable.available;
   await client.connect();
+  await confirmDoorbell(t, client, d.device_sn);
   assert.equal(await enabled(), true);
   const cutoff = client.cloud.session.expiresAt * 1000 - 60000;
   t.mock.timers.setTime(cutoff - 1);
@@ -2320,6 +2345,7 @@ for (const [model, type, parameter, value] of [
         model === 'T8140-R' ? [rows.at(-1), rows[0]] : [owner(), camera({}, model, type)];
       d.params = parameters({ 1011: 1, 1131: 1, 1035: 0 });
       const f = await fixture(t, [base, d]);
+      if (model === 'T8213') f.report({ 1035: 0 });
       const report = (channel, value) =>
         notify(f, 1829, {
           params: [{ dev_type: channel, param_type: parameter, param_value: String(value) }],
@@ -2351,6 +2377,7 @@ for (const model of ['T8160', 'T8213']) {
       owner(),
       camera({ 1035: 0, 1011: 1 }, model, model === 'T8213' ? 91 : 19),
     ]);
+    if (model === 'T8213') f.report({ 1035: 0 });
     const motion = () => f.settings().motion_detection.writable;
     f.session.keyWithoutAnswerPending = true;
     const queued = f.set('motion_detection', false);
@@ -2411,7 +2438,7 @@ for (const mode of ['close', 'none'])
         const events = [];
         const grant = () => f.transport.cameraCapabilities(f.id).enable.available;
         f.transport.on('device', (d) => events.push(d));
-        if (!switchedOff) f.report({ 1035: 0 });
+        f.report({ 1035: Number(switchedOff) });
         assert.equal(grant(), true);
         assert.equal(f.row().enabled, !switchedOff);
         if (mode === 'close') await f.station.close();
@@ -2433,3 +2460,68 @@ for (const mode of ['close', 'none'])
       },
     );
   }
+
+for (const via of ['camera info', 'notification'])
+  for (const value of [0, 1]) {
+    test(
+      'T8213 first local power from ' + via + ' confirms identical cloud value ' + value,
+      async (t) => {
+        const d = camera({ 1035: value, 1011: 1, 1702: 1 }, 'T8213', 91);
+        const f = await fixture(t, [owner(), d]);
+        const events = [];
+        f.transport.on('device', (row) => events.push(row));
+        const confirm = () =>
+          via === 'camera info'
+            ? f.report({ 1035: value })
+            : notify(f, 1829, {
+                params: [{ dev_type: 2, param_type: 1035, param_value: String(value) }],
+              });
+        const first = [
+          f.row().enabled,
+          f.transport.cameraCapabilities(f.id).enable.available,
+          f.settings().motion_detection.writable,
+        ];
+        confirm();
+        assert.equal(events.at(-1)?.enabled, value === 0);
+        assert.equal(f.transport.cameraCapabilities(f.id).enable.available, true);
+        assert.equal(settings(events.at(-1)).motion_detection.writable, value === 0);
+        assert.deepEqual(first, [null, false, false]);
+        assert.equal(f.commands.length, 0);
+      },
+    );
+  }
+
+for (const power of [0, 1, undefined])
+  test(
+    'T8213 device rebuild cannot restore a switch from cloud ' + power + ' or an unrelated change',
+    async (t) => {
+      const d = camera({ 1035: 0, 1011: 1, 1702: 1 }, 'T8213', 91);
+      const f = await fixture(t, [owner(), d]);
+      f.report({ 1035: 1 });
+      assert.equal(f.row().enabled, false);
+      await f.station.close();
+      const params = { 1011: 1, 1702: 1 };
+      if (power !== undefined) params[1035] = power;
+      const after = { ...d, params: parameters(params), main_sw_version: '3.4.3.1' };
+      const inv = discover([owner(), after]);
+      f.transport.reconcileSettings(inv);
+      await f.transport.load(inv.raw, inv);
+      f.session.connected = true;
+      f.station.emit('encryption ready', f.station, 'lan-derived');
+      f.report({ 1702: 0 });
+      assert.equal(f.row().enabled, null);
+      assert.equal(f.transport.cameraCapabilities(f.id).enable.available, false);
+      assert.equal(f.settings().motion_detection.writable, false);
+      await fails(f.set('motion_detection', false), 'unsupported_setting');
+      await fails(f.transport.setEnabled(f.id, true), 'operation_outside_hardware_scope');
+      const events = [];
+      f.transport.on('device', (row) => events.push(row));
+      f.report({ 1035: 1 });
+      assert.equal(events.at(-1).enabled, false);
+      assert.equal(f.transport.cameraCapabilities(f.id).enable.available, true);
+      assert.equal(f.settings().motion_detection.writable, false);
+      f.report({ 1035: 0 });
+      assert.equal(f.settings().motion_detection.writable, true);
+      assert.equal(f.commands.length, 0);
+    },
+  );

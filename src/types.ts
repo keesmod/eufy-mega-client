@@ -258,7 +258,9 @@ export interface Device {
    * its enabled parameter that the connection owner last reported in its
    * device information, or the state it last accepted as a camera switch
    * command, whichever came last. Before either, the value of that parameter
-   * in the cloud inventory. `null` while unknown, after a camera switch
+   * in the cloud inventory except on the T8213, where only discovery shows
+   * the cloud value and live state requires local confirmation.
+   * `null` while unknown, after a camera switch
    * command without a result until the next report, and on a route without
    * the switch. Absent on every other device.
    */

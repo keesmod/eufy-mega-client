@@ -1877,9 +1877,11 @@ Whichever of these comes last sets it:
 | A `setEnabled` that the connection owner accepted                                       | The accepted value          |
 | A `setEnabled` that ends with `enable_switch_unconfirmed`                               | `null` until the next reply |
 
-Before either, the parameter of the camera's cloud inventory row gives the
-state. Discovery rows, from `discoverDevices` and `listDevices`, carry that
-cloud value too. A HomeBase 3 sends no report of its own after a switch, also
+Discovery rows from `discoverDevices` and `listDevices` carry the cloud
+value. For the T8213, `getDeviceState` and device events give `null`
+until the HomeBase confirms the switch on this connection. The other
+models use the cloud value until their first local reading or command.
+A HomeBase 3 sends no report of its own after a switch, also
 not to its other sessions when another client, such as the Eufy app, switches
 the camera. Its device information carries the parameter for every camera on
 every reply, also without a change. The client requests it when a session
