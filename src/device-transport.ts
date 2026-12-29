@@ -1893,13 +1893,17 @@ export class DeviceTransport extends EventEmitter {
       return;
     for (const [serial, row] of this.raw) {
       if (serial !== id && row.parent_sn !== id) continue;
-      const bindings = this.settingBindings(serial);
+      const parameters = new Set(this.settingBindings(serial).map((b) => b.parameter));
+      // A pending discovery may be about to introduce this switch. Its
+      // earlier reading cannot override a truncated local notification.
+      if (this.pendingSettings && row.device_model === 'T8213')
+        parameters.add(CommandType.CMD_DOORBELL_DUAL_PACKAGE_GUARD_SWITCH);
       this.enablingRtsp.delete(serial);
       const address = this.endpoints.delete(serial);
       if (exactDeviceProfile(row)?.reportedEnable) this.observeEnabled(serial, null);
-      if (!bindings.length && !address) continue;
+      if (!parameters.size && !address) continue;
       const state = this.settingState(serial);
-      for (const { parameter } of bindings) state.invalidate(parameter);
+      for (const parameter of parameters) state.invalidate(parameter);
       if (serial === id) this.emit('station', this.state(id));
       else this.emit('device', this.device(serial));
     }
@@ -1943,25 +1947,17 @@ export class DeviceTransport extends EventEmitter {
       return;
     }
     const binding = this.settingBindings(serial).find((candidate) => candidate.parameter === type);
-    if (!binding) {
-      // A T8213 may supply an unrecognized Package Guarding reading during
-      // discovery. A fresh switch bit is complete on its own. Run it through
-      // the normal model and metadata checks, independently of the schedule.
-      if (
-        type !== CommandType.CMD_DOORBELL_DUAL_PACKAGE_GUARD_SWITCH ||
-        this.raw.get(serial)?.device_model !== 'T8213' ||
-        !value
-      )
-        return;
-      const bit = settingBit(value);
-      if (bit !== 0 && bit !== 1) return;
-    } else if (
-      !value ||
-      (binding.shared && type !== CommandType.CMD_SET_MOTION_DETECTION_TYPE_HB3)
-    ) {
+    // A T8213 can report Package Guarding after an unrecognized inventory
+    // value. Even an invalid report supersedes an older pending inventory.
+    // The catalogue checks the bit and metadata before exposing the switch.
+    const packageGuard =
+      type === CommandType.CMD_DOORBELL_DUAL_PACKAGE_GUARD_SWITCH &&
+      this.raw.get(serial)?.device_model === 'T8213';
+    if (!binding && !packageGuard) return;
+    if (!value || (binding?.shared && type !== CommandType.CMD_SET_MOTION_DETECTION_TYPE_HB3)) {
       // Only a full camera report grants another grouped edit.
       this.settingState(serial).invalidate(type);
-      if (binding.setting.key === 'rtsp_stream') {
+      if (binding?.setting.key === 'rtsp_stream') {
         this.enablingRtsp.delete(serial);
         this.endpoints.delete(serial);
       }

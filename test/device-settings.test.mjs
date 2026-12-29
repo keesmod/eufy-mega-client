@@ -338,6 +338,15 @@ test('a T8213 can regain Package Guarding from a valid hub report without using 
   await fails(f.set(key, true), 'unsupported_setting');
   report('true');
   assert.equal(seen.at(-1), true);
+  for (const value of [false, true]) {
+    report(value);
+    assert.equal(f.settings()[key].value, null);
+    assert.equal(f.settings()[key].writable, false);
+    f.station.onCameraInfo({
+      params: [{ dev_type: d.device_channel, param_type: 2709, param_value: value }],
+    });
+    assert.equal(f.settings()[key].value, value);
+  }
   assert.equal(f.commands.length, 0);
   for (const wanted of [false, true]) {
     const change = f.set(key, wanted);
@@ -382,6 +391,30 @@ test('a full T8213 report restores both switch states without a notification or 
   assert.deepEqual(f.settings()[key], { key, type: 'switch', value: true, writable: false });
   await fails(f.set(key, false), 'unsupported_setting');
   assert.equal(f.commands.length, 0);
+});
+
+test('a later invalid T8213 notification cannot revive Package Guarding from a pending inventory', async (t) => {
+  for (const invalid of ['7', 'x'.repeat(65), false, 'truncated']) {
+    const doorbell = (value) => camera({ 2709: value }, 'T8213', 91);
+    const f = await fixture(t, [owner(), doorbell(77)]);
+    const inv = discover([owner(), doorbell(1)]);
+    f.transport.reconcileSettings(inv);
+    const entry = { dev_type: 2, param_type: 2709, param_value: invalid };
+    notify(f, 1829, { params: invalid === 'truncated' ? Array(33).fill(entry) : [entry] });
+    await f.transport.load(inv.raw, inv);
+    assert.notEqual(f.settings().package_guarding?.writable, true, String(invalid));
+    assert.equal(f.settings().package_guarding?.value ?? null, null);
+    await fails(f.set('package_guarding', false), 'unsupported_setting');
+    assert.equal(f.commands.length, 0);
+    notify(f, 1829, { params: [{ ...entry, param_value: 0 }] });
+    assert.equal(f.settings().package_guarding.value, false);
+    if (invalid === 'truncated') {
+      // The hub may also have omitted a power change.
+      assert.equal(f.settings().package_guarding.writable, false);
+      f.report({ 1035: 0 });
+    }
+    assert.equal(f.settings().package_guarding.writable, true, String(invalid));
+  }
 });
 
 test('the setting API validates exact input and dependencies before staging a command', async (t) => {

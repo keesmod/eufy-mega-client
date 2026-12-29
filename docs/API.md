@@ -1749,9 +1749,10 @@ If a channel is ambiguous or a notification is truncated, wait for a fresh
 report. Only a result for the addressed channel acknowledges a command.
 
 On the T8213, `package_guarding` requires its own switch reading (2709).
-The client accepts booleans, 0 or 1, and their exact lowercase text forms.
-A fresh camera report or a complete switch bit in a HomeBase notification
-can supply a missing reading. Other numbers have no defined meaning here.
+A full camera report can supply a boolean, 0 or 1, or the exact text
+`true`, `false`, `0` or `1`. Short HomeBase notifications (1829) accept
+the same numbers and strings. A JSON boolean in a short notification
+makes the reading unavailable. A fresh valid report restores it.
 Neither `delivery_guard` (2723) nor the two times (2711) sets this switch.
 
 Writes require a current owner account, or an explicit matching administrator
