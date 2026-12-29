@@ -13,7 +13,7 @@ import {
   variantProfile,
   type AccessoryProfile,
 } from './device-profiles.js';
-import { observedDeviceState } from './device-state.js';
+import { observedDeviceState, observedInteger } from './device-state.js';
 import { cloudEnabled, enableForm } from './enable.js';
 import { customGuardModeNames } from './guard-mode-names.js';
 import { lanAddress } from './network.js';
@@ -89,11 +89,38 @@ export interface Inventory {
    * inventory address is shared.
    */
   accountRows: WireDevice[];
+  /** A sibling with an invalid or duplicate identity can still share this channel. */
+  settingConflicts: ReadonlySet<string>;
   owners: Map<string, ConnectionOwner>;
   relationships: Map<string, DeviceRelationship>;
   /** ha-eufy-cam#275: admitted accessories in inventory order. */
   accessories: Map<string, AccessoryRow>;
 }
+/** Reserve the channel before filtering IDs. Never retain rejected rows in the inventory. */
+export function settingConflicts(rows: readonly WireDevice[]) {
+  const conflicts = new Set<string>();
+  for (const row of rows) {
+    if (
+      !identity(row.parent_sn) ||
+      !identity(row.device_sn) ||
+      row.device_sn === row.parent_sn ||
+      !Number.isInteger(row.device_channel)
+    )
+      continue;
+    if (
+      rows.some(
+        (other) =>
+          other !== row &&
+          other.device_sn !== row.parent_sn &&
+          other.parent_sn === row.parent_sn &&
+          observedInteger(other.device_channel, 254) === row.device_channel,
+      )
+    )
+      conflicts.add(row.device_sn);
+  }
+  return conflicts;
+}
+
 const identity = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value);
 export function discover(items: unknown, options: DiscoveryOptions = {}): Inventory {
@@ -409,6 +436,7 @@ export function discover(items: unknown, options: DiscoveryOptions = {}): Invent
     },
     raw,
     accountRows,
+    settingConflicts: settingConflicts(securityRows),
     owners,
     relationships,
     accessories,

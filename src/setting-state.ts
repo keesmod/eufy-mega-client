@@ -7,6 +7,12 @@ import type { DeviceSetting, SettingValue } from './types.js';
  * raw parameters. An ambiguous command leaves the value unknown until another
  * device report. A grouped command needs all siblings from the current session.
  */
+interface SettingWrite {
+  parameter: number;
+  dispatched: boolean;
+  reported: boolean;
+}
+
 interface Pending {
   key: string;
   value: SettingValue | null;
@@ -20,15 +26,16 @@ const customRecording = new Set([
 
 export class SettingState {
   private readonly pending = new Map<number, Pending>();
+  private readonly invalid = new Set<number>();
   private readonly observed = new Map<number, unknown>();
-  private inFlight?: { parameter: number; reported: boolean };
+  private inFlight?: SettingWrite;
 
-  begin(parameter: number) {
-    return (this.inFlight = { parameter, reported: false });
+  begin(parameter: number): SettingWrite {
+    return (this.inFlight = { parameter, dispatched: false, reported: false });
   }
 
   finish(binding: SettingBinding, value: SettingValue | null | undefined) {
-    if (value !== undefined && !this.inFlight?.reported) {
+    if (value !== undefined && (value === null || !this.inFlight?.reported)) {
       this.pending.set(binding.parameter, { key: binding.setting.key, value });
     }
     this.inFlight = undefined;
@@ -39,7 +46,13 @@ export class SettingState {
     if (parameter < 0 || !Number.isSafeInteger(parameter) || parameter > 65535) return false;
     if (this.inFlight?.parameter === parameter) this.inFlight.reported = true;
     this.observed.delete(parameter);
-    return this.pending.delete(parameter);
+    const invalid = this.invalid.delete(parameter);
+    return this.pending.delete(parameter) || invalid;
+  }
+
+  invalidate(parameter: number) {
+    this.report(parameter);
+    this.invalid.add(parameter);
   }
 
   /** Retain a reference only for recognized grouped readings. An inventory
@@ -63,6 +76,7 @@ export class SettingState {
     for (const { setting, parameter, shared } of rows) {
       const current = this.pending.get(parameter);
       if (current?.key === setting.key) setting.value = current.value;
+      if (this.invalid.has(parameter)) setting.value = null;
       if (
         !control ||
         setting.value === null ||

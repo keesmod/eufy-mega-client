@@ -26,7 +26,8 @@ route is admitted. No physical setting changes have been verified.
   anti-theft, LED and RTSP. A missing parameter suppresses its setting.
 - T8030 with the T8213/type 91 battery Dual. Additional synthetic reports
   exercise its three LED states, chime, view, radar, loitering, packages and
-  automatic responses. Private voice data and schedules stay local.
+  automatic responses. Single-rule start and end times and the package
+  check time require complete readings. Private voice data stays local.
 - T8010/type 0 on firmware 3.4.2.6 with T8140-R/type 14. Separate fixtures
   exercise PIR levels and the motion selector. The five T8030 detection
   flags do not apply here. Only the owner can change these settings.

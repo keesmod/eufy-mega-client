@@ -176,11 +176,18 @@ export class Catalogue {
         return;
       raw = active.quality;
     }
-    const code = settingInteger(
-      member && typeof raw === 'object' && raw && Object.hasOwn(raw, member)
-        ? (raw as Record<string, unknown>)[member]
-        : raw,
-    );
+    if (member) {
+      // The writer replaces the whole loitering parameter with this one field.
+      if (
+        !raw ||
+        typeof raw !== 'object' ||
+        !Object.hasOwn(raw, member) ||
+        Object.keys(raw).length !== 1
+      )
+        return;
+      raw = (raw as Record<string, unknown>)[member];
+    }
+    const code = settingInteger(raw);
     if (code === undefined) return;
     const options = new Map<string, number>();
     let value: string | undefined;

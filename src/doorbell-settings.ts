@@ -14,6 +14,8 @@ import { CommandType } from './vendor/p2p/types.js';
 
 const notification = CommandType.CMD_BAT_DOORBELL_SET_NOTIFICATION_MODE;
 const radar = CommandType.CMD_DOORBELL_DUAL_RADAR_WD_DETECTION_SENSITIVITY;
+const guarding = CommandType.CMD_DOORBELL_DUAL_PACKAGE_GUARD_TIME;
+const uncollected = CommandType.CMD_DOORBELL_DUAL_PACKAGE_STRAND_TIME;
 const loiter = CommandType.CMD_DOORBELL_DUAL_RADAR_WD_AUTO_RESPONSE;
 const ring = CommandType.CMD_DOORBELL_DUAL_RING_AUTO_RESPONSE;
 
@@ -210,17 +212,32 @@ function sensitivity(station: Station, camera: Device): SettingBinding[] {
   return result;
 }
 
-const responseFields = [
-  'active',
-  'auto_voice_id',
-  'auto_voice_name',
-  'auto_voice_resp',
-  'familiar_id',
-  'start_hour',
-  'start_min',
-  'end_hour',
-  'end_min',
-];
+type TimeKey =
+  | `${'ring_auto_response' | 'loitering_response' | 'package_guarding'}_${'start' | 'end'}`
+  | 'uncollected_package_check_time';
+
+function localTime(
+  parameter: typeof ring | typeof loiter | typeof guarding | typeof uncollected,
+  property: P,
+  key: TimeKey,
+  value: string,
+  send: (value: string) => void,
+): SettingBinding {
+  return {
+    parameter,
+    property,
+    shared: true,
+    setting: { key, type: 'time', value, writable: true },
+    write(next) {
+      if (typeof next !== 'string' || !/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(next))
+        throw new EufyError('invalid_setting');
+      send(next);
+    },
+  };
+}
+
+// Keep the exact components for the untouched time. The SDK pads them
+// while reading, then sends both ends of a window as strings on every edit.
 function time(hour: unknown, minute: unknown) {
   if (
     typeof hour === 'string' &&
@@ -233,6 +250,74 @@ function time(hour: unknown, minute: unknown) {
       decoded: `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`,
     };
 }
+
+const guardStart = P.DeviceDeliveryGuardPackageGuardingActivatedTimeFrom;
+const guardEnd = P.DeviceDeliveryGuardPackageGuardingActivatedTimeTo;
+const checkAt = P.DeviceDeliveryGuardUncollectedPackageAlertTimeToCheck;
+
+function guardWindow(camera: Device) {
+  const raw: unknown = camera.getRawProperty(guarding);
+  if (!exact(raw, ['start_h', 'start_m', 'end_h', 'end_m'])) return;
+  const from = time(raw.start_h, raw.start_m);
+  const to = time(raw.end_h, raw.end_m);
+  const matches = reported(camera, guarding);
+  if (from && to && matches(guardStart, from.decoded) && matches(guardEnd, to.decoded))
+    return { from, to };
+}
+
+function packageCheck(camera: Device) {
+  const raw: unknown = camera.getRawProperty(uncollected);
+  if (!exact(raw, ['start_h', 'start_m'])) return;
+  const check = time(raw.start_h, raw.start_m);
+  if (check && reported(camera, uncollected)(checkAt, check.decoded)) return check.decoded;
+}
+
+function packageTimes(station: Station, camera: Device): SettingBinding[] {
+  const result: SettingBinding[] = [];
+  const window = guardWindow(camera);
+  if (window) {
+    const device = () => {
+      const current = guardWindow(camera);
+      if (!current) throw new EufyError('unsupported_setting');
+      const view: Device = Object.create(camera);
+      view.getPropertyValue = (property) => {
+        if (property === guardStart) return current.from.wire;
+        if (property === guardEnd) return current.to.wire;
+        return camera.getPropertyValue(property);
+      };
+      return view;
+    };
+    result.push(
+      localTime(guarding, guardStart, 'package_guarding_start', window.from.decoded, (v) =>
+        station.setDeliveryGuardPackageGuardingActivatedTimeFrom(device(), v),
+      ),
+      localTime(guarding, guardEnd, 'package_guarding_end', window.to.decoded, (v) =>
+        station.setDeliveryGuardPackageGuardingActivatedTimeTo(device(), v),
+      ),
+    );
+  }
+  const check = packageCheck(camera);
+  if (check)
+    result.push(
+      localTime(uncollected, checkAt, 'uncollected_package_check_time', check, (v) => {
+        if (!packageCheck(camera)) throw new EufyError('unsupported_setting');
+        station.setDeliveryGuardUncollectedPackageAlertTimeToCheck(camera, v);
+      }),
+    );
+  return result;
+}
+
+const responseFields = [
+  'active',
+  'auto_voice_id',
+  'auto_voice_name',
+  'auto_voice_resp',
+  'familiar_id',
+  'start_hour',
+  'start_min',
+  'end_hour',
+  'end_min',
+];
 
 function response(camera: Device, parameter: typeof ring | typeof loiter) {
   const raw: unknown = camera.getRawProperty(parameter);
@@ -293,8 +378,8 @@ function response(camera: Device, parameter: typeof ring | typeof loiter) {
     name,
     start,
     end,
-    from: from.wire,
-    to: to.wire,
+    from,
+    to,
     enabled: active === 1,
     voice: voice === 1,
     homebase: rule.homebase_alert === 1,
@@ -313,8 +398,8 @@ function responseDevice(camera: Device, parameter: typeof ring | typeof loiter):
     return rule.name;
   };
   view.getPropertyValue = (property) => {
-    if (property === rule.start) return rule.from;
-    if (property === rule.end) return rule.to;
+    if (property === rule.start) return rule.from.wire;
+    if (property === rule.end) return rule.to.wire;
     if (parameter === ring && property === P.DeviceRingAutoResponseVoiceResponse) return rule.voice;
     return camera.getPropertyValue(property);
   };
@@ -325,10 +410,35 @@ function responses(
   station: Station,
   camera: Device,
   parameter: typeof ring | typeof loiter,
+  allowTimes: boolean,
 ): SettingBinding[] {
   const rule = response(camera, parameter);
   if (!rule) return [];
   const device = () => responseDevice(camera, parameter);
+  const times = allowTimes
+    ? [
+        localTime(
+          parameter,
+          rule.start,
+          parameter === ring ? 'ring_auto_response_start' : 'loitering_response_start',
+          rule.from.decoded,
+          (v) =>
+            parameter === ring
+              ? station.setRingAutoResponseTimeFrom(device(), v)
+              : station.setLoiteringCustomResponseTimeFrom(device(), v),
+        ),
+        localTime(
+          parameter,
+          rule.end,
+          parameter === ring ? 'ring_auto_response_end' : 'loitering_response_end',
+          rule.to.decoded,
+          (v) =>
+            parameter === ring
+              ? station.setRingAutoResponseTimeTo(device(), v)
+              : station.setLoiteringCustomResponseTimeTo(device(), v),
+        ),
+      ]
+    : [];
   if (parameter === ring)
     return [
       toggle(ring, P.DeviceRingAutoResponse, 'ring_auto_response', rule.enabled, (v) =>
@@ -341,6 +451,7 @@ function responses(
         rule.voice,
         (v) => station.setRingAutoResponseVoiceResponse(device(), v),
       ),
+      ...times,
     ];
   return [
     toggle(
@@ -364,6 +475,7 @@ function responses(
       rule.phone,
       (v) => station.setLoiteringCustomResponsePhoneNotification(device(), v),
     ),
+    ...times,
   ];
 }
 
@@ -377,11 +489,13 @@ export function doorbellSettings(station: Station, camera: Device): SettingBindi
   )
     return [];
   const result = notifications(station, camera);
+  const allowTimes = type === DeviceType.BATTERY_DOORBELL_PLUS && camera.getModel() === 'T8213';
   if (type === DeviceType.BATTERY_DOORBELL_PLUS) {
-    result.push(...sensitivity(station, camera), ...responses(station, camera, loiter));
+    result.push(...sensitivity(station, camera), ...responses(station, camera, loiter, allowTimes));
   }
   if (type === DeviceType.BATTERY_DOORBELL_PLUS || type === DeviceType.BATTERY_DOORBELL_PLUS_E340) {
-    result.push(...responses(station, camera, ring));
+    result.push(...responses(station, camera, ring, allowTimes));
   }
+  if (allowTimes) result.push(...packageTimes(station, camera));
   return result;
 }

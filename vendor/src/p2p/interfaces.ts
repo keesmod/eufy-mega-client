@@ -92,6 +92,7 @@ export interface P2PClientProtocolEvents {
   "hub notify update": () => void;
   /** Client addition, 0.31.0: the parameters of a CMD_HUB_NOTIFY_UPDATE notification. */
   "param report": (reports: ParamReport[]) => void;
+  "invalid parameter": (channel: number, type: number) => void;
 }
 
 /**

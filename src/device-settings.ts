@@ -47,7 +47,8 @@ function homeBaseDetections(station: Station, camera: Device): SettingBinding[] 
         if (
           typeof requested !== 'boolean' ||
           requested === value ||
-          (!requested && (mask & ~bits) === 0)
+          (!requested &&
+            !result.some((other) => other.property !== property && other.setting.value === true))
         )
           throw new EufyError('invalid_setting');
         station.setMotionDetectionTypeHB3(camera, type, requested);
@@ -57,21 +58,30 @@ function homeBaseDetections(station: Station, camera: Device): SettingBinding[] 
   return result;
 }
 
+const stationParameters = { prompt: 1292, alarm: 1235, tone: 1281, time: 1253 };
+export const isStationSetting = (type: number) => Object.values(stationParameters).includes(type);
+
 export function stationSettings(station: Station): SettingBinding[] {
   const c = new Catalogue(station);
-  c.number('prompt_volume', P.StationPromptVolume, 1292, (v) => station.setStationPromptVolume(v));
-  c.number('alarm_volume', P.StationAlarmVolume, 1235, (v) =>
+  c.number('prompt_volume', P.StationPromptVolume, stationParameters.prompt, (v) =>
+    station.setStationPromptVolume(v),
+  );
+  c.number('alarm_volume', P.StationAlarmVolume, stationParameters.alarm, (v) =>
     station.setStationAlarmRingtoneVolume(v),
   );
   c.select(
     'alarm_tone',
     P.StationAlarmTone,
-    1281,
+    stationParameters.tone,
     { 'Alarm sound 1': 'alarm_1', 'Alarm sound 2': 'alarm_2' },
     (v) => station.setStationAlarmTone(v),
   );
-  c.select('time_format', P.StationTimeFormat, 1253, { '12h': '12h', '24h': '24h' }, (v) =>
-    station.setStationTimeFormat(v),
+  c.select(
+    'time_format',
+    P.StationTimeFormat,
+    stationParameters.time,
+    { '12h': '12h', '24h': '24h' },
+    (v) => station.setStationTimeFormat(v),
   );
   return c.bindings;
 }
@@ -294,7 +304,7 @@ export function cameraSettings(s: Station, d: Device): SettingBinding[] {
     P.DeviceAudioRecording,
     1288,
     (v) => s.setAudioRecording(d, v),
-    type !== DeviceType.FLOODLIGHT_CAMERA_8423,
+    type !== DeviceType.FLOODLIGHT_CAMERA_8423 && !d.isWallLightCam() && !d.isGarageCamera(),
   );
   c.toggle('audio_recording', P.DeviceAudioRecording, 6012, (v) => s.setAudioRecording(d, v));
   c.select(

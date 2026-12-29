@@ -1160,7 +1160,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     if (this.preparingSetting) {
       if (!customData?.property || customData.dispatchOnce || p2pcommand.channel === undefined)
         throw new Error("Unexpected setting command");
-      const data = { ...customData };
+      const data: CustomData = { ...customData, requireSettingResult: true };
       this.preparingSetting.push({
         commandType: nestedCommandType ?? p2pcommand.commandType,
         channel: p2pcommand.channel,
@@ -2467,8 +2467,12 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
               );
             }
           }
-          return_code = message.data.subarray(0, 4).readUInt32LE() | 0;
-          resultData = message.data.subarray(4);
+          if (message.data.length >= 4) {
+            return_code = message.data.readInt32LE();
+            resultData = message.data.subarray(4);
+          } else {
+            return_code = ErrorCode.ERROR_COMMAND_TIMEOUT;
+          }
         }
         const error_codeStr = ErrorCode[return_code];
 
@@ -2506,6 +2510,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
         }
         if (msg_state) {
           if (msg_state.commandType === message.commandId) {
+            if (msg_state.customData?.requireSettingResult && !resultData)
+              return_code = ErrorCode.ERROR_COMMAND_TIMEOUT;
             this._clearTimeout(msg_state.timeout);
             // A result can arrive before the transport ACK. Never resend it afterwards.
             this._clearTimeout(msg_state.retryTimeout);
@@ -4315,7 +4321,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                   `Handle DATA ${P2PDataType[message.dataType]} - CMD_NOTIFY_PAYLOAD StorageInfo HB3 update`,
                   { stationSN: this.rawStation.station_sn, body: payload?.body }
                 );
-                if (payload) {
+                if (payload?.mIntRet === 0) {
                   this.emit("storage info hb3", message.channel, payload.body);
                 }
               } else if (json.cmd === 6246) {
@@ -4343,7 +4349,9 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                 );
                 this.emit("hub notify update");
                 // Client addition, 0.31.0 (ha-eufy-cam#275): pass on the reported parameters.
-                this.emit("param report", parseParamReports(json.payload));
+                const omitted: [number, number][] = [];
+                this.emit("param report", parseParamReports(json.payload, (channel, type) => omitted.push([channel, type])));
+                for (const [channel, type] of omitted) this.emit("invalid parameter", channel, type);
               } else if (json.cmd === CommandType.CMD_CAMERA_PUSH_NOTIFY) {
                 // P2P camera push notification from HB3 station (motion, person detection, etc.)
                 // The outer payload is a JSON string that must be parsed separately.

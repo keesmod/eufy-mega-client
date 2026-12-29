@@ -22,6 +22,9 @@ export function checkSetting(setting: DeviceSetting | undefined, value: SettingV
       )
         return;
       break;
+    case 'time':
+      if (typeof value === 'string' && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(value)) return;
+      break;
     case 'select':
       if (typeof value === 'string' && setting.options.includes(value)) return;
       break;

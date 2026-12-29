@@ -233,6 +233,18 @@ test('a T8140-R on T8010 has its own ranges and PIR encoding, with no HomeBase 3
   assert.equal(f.settings().motion_detection_sensitivity, undefined);
 });
 
+test('T8213 loitering controls require a complete, single-field report', async (t) => {
+  const f = await fixture(t, [owner(), camera({}, 'T8213', 91)]);
+  f.report({ 2707: { radar_wd_distance: 2, extra: 1 }, 2708: { radar_wd_time: 4, extra: 0 } });
+  assert.equal(f.settings().loitering_detection_length, undefined);
+  assert.equal(f.settings().loitering_detection_range, undefined);
+  await fails(f.set('loitering_detection_range', '2ft'), 'unsupported_setting');
+  assert.equal(f.commands.length, 0);
+  f.report({ 2707: { radar_wd_distance: 2 }, 2708: { radar_wd_time: 4 } });
+  assert.equal(f.settings().loitering_detection_length.value, '30s');
+  assert.equal(f.settings().loitering_detection_range.value, '4ft');
+});
+
 test('T8213 doorbell LED keeps all three choices and its own chime, view and power controls', async (t) => {
   const f = await fixture(t, [
     owner(),
@@ -795,4 +807,227 @@ test('clip options wait for the physical custom mode reading, including after a 
   f.result();
   await clip;
   assert.equal(f.settings().recording_clip_length.value, 43);
+});
+
+function notify(f, cmd, payload, channel = 0) {
+  f.session.handleDataControl({
+    commandId: C.CMD_NOTIFY_PAYLOAD,
+    channel,
+    signCode: 0,
+    type: 0,
+    seqNo: 0,
+    dataType: P2PDataType.CONTROL,
+    data: Buffer.from(JSON.stringify({ cmd, payload }) + '\0'),
+  });
+}
+
+function realQueue(f) {
+  const { session } = f;
+  delete session._sendCommand;
+  session.sendMessage = async () => {};
+  session.socket.send = (msg, _port, _host, cb) => cb?.(null, msg.length);
+  return (data) => {
+    const messages = [...session.messageStates.values()];
+    assert.equal(messages.length, 1);
+    const [state] = messages;
+    session.handleData({
+      dataType: P2PDataType.DATA,
+      type: 1,
+      seqNo: state.sequence,
+      commandId: state.commandType,
+      bytesToRead: data.length,
+      signCode: 0,
+      channel: 0,
+      data,
+    });
+  };
+}
+
+test('wall light cameras use an audio enable bit, not the eufyCam mute bit', async (t) => {
+  const f = await fixture(t, [owner(), camera({ 1288: 1 }, 'T81A0', 10005)]);
+  assert.equal(f.settings().audio_recording.value, true);
+  const mute = f.set('audio_recording', false);
+  assert.equal(JSON.parse(f.commands[0].p2pCommand.value).data, 0);
+  f.result();
+  await mute;
+  assert.equal(f.settings().audio_recording.value, false);
+});
+
+test('a report before physical dispatch does not cancel a later accepted RTSP change', async (t) => {
+  const f = await fixture(t);
+  f.session.keyWithoutAnswerPending = true;
+  const on = f.set('rtsp_stream', true);
+  f.report({ 1145: 0 });
+  assert.equal(f.commands.length, 0);
+  f.session.keyWithoutAnswerPending = false;
+  f.session.sendQueuedMessage();
+  f.result();
+  await on;
+  assert.equal(f.settings().rtsp_stream.value, true);
+  const off = f.set('rtsp_stream', false);
+  assert.equal(f.commands.length, 2);
+  f.result();
+  await off;
+  assert.equal(f.settings().rtsp_stream.value, false);
+});
+
+test('a hub notification withdraws a queued group and turning off RTSP drops the address', async (t) => {
+  const f = await fixture(t);
+  f.report({ 1298: 3, 1145: 1 });
+  f.station.emit('rtsp url', f.station, 2, 'rtsp://' + ip + '/live2');
+  assert.equal(f.row().rtspEndpoint.host, ip);
+  f.session.keyWithoutAnswerPending = true;
+  const update = f.set('motion_vehicle', true);
+  notify(f, 1829, {
+    params: [
+      { dev_type: 2, param_type: 1298, param_value: '11' },
+      { dev_type: 2, param_type: 1145, param_value: '0' },
+    ],
+  });
+  f.session.keyWithoutAnswerPending = false;
+  f.session.sendQueuedMessage();
+  if (f.commands.length) f.result();
+  await fails(update, 'unsupported_setting');
+  assert.equal(f.commands.length, 0);
+  assert.equal(f.settings().motion_pet.value, true);
+  assert.equal(f.settings().rtsp_stream.value, false);
+  assert.equal(f.row().rtspEndpoint, undefined);
+});
+
+test('invalid or duplicate device identities still occupy their HomeBase channel', async (t) => {
+  for (const other of [[{ device_sn: '' }], [{ device_sn: 'DUP' }, { device_sn: 'DUP' }]]) {
+    const conflict = other.map((x) => ({ ...camera(), device_channel: '02', ...x }));
+    const target = camera({ 1145: 0 });
+    const client = new EufyMegaClient(
+      cloudFixture({ inventory: [owner(), target, ...conflict] }).options,
+    );
+    t.after(() => client.close());
+    await client.connect();
+    await client.discoverDevices();
+    assert.equal((await client.getDeviceState(target.device_sn)).settings, undefined);
+    await fails(
+      client.setDeviceSetting(target.device_sn, 'rtsp_stream', true),
+      'unsupported_setting',
+    );
+  }
+});
+
+test('a validated T8010 accepts a single storage read per idle period and parses the real result', async (t) => {
+  const list = activeHomeBase2Inventory();
+  const base = list.at(-1),
+    d = list[0];
+  const f = await fixture(t, [base, d]);
+  const reply = realQueue(f);
+  f.transport.refreshStorage(f.parent, f.station);
+  f.transport.refreshStorage(f.parent, f.station);
+  assert.equal(f.session.sendQueue.length, 0);
+  assert.deepEqual(
+    [...f.session.messageStates.values()].map((s) => s.commandType),
+    [1144],
+  );
+  const data = Buffer.alloc(12);
+  data.writeUInt32LE(15000, 4);
+  data.writeUInt32LE(10000, 8);
+  reply(data);
+  assert.equal(f.stationSettings().storage_total.value, 14305);
+  assert.equal(f.stationSettings().storage_free.value, 9536);
+});
+
+test('a malformed or oversized new doorbell group revokes its previous reading', async (t) => {
+  const group = { notification_ring_onoff: 1, notification_motion_onoff: 1, notification_style: 2 };
+  const f = await fixture(t, [owner(), camera({}, 'T8213', 91)]);
+  for (const report of [
+    () => f.report({ 1710: '{' }),
+    () =>
+      notify(f, 1829, { params: [{ dev_type: 2, param_type: 1710, param_value: 'x'.repeat(65) }] }),
+  ]) {
+    f.report({ 1710: group });
+    assert.equal(f.settings().notification_ring.writable, true);
+    report();
+    assert.notEqual(f.settings().notification_ring?.writable, true);
+    await fails(f.set('notification_ring', false), 'unsupported_setting');
+    assert.equal(f.commands.length, 0);
+  }
+});
+
+test('an unrelated bit or partial category cannot be the last detection', async (t) => {
+  const f = await fixture(t);
+  for (const mask of [8195, 3 | 65536, 3 | 131072]) {
+    f.report({ 1298: mask });
+    assert.throws(
+      () =>
+        prepareSetting(
+          f.station,
+          2,
+          f.transport.settingBindings(f.id).find((x) => x.setting.key === 'motion_human'),
+          false,
+        ),
+      { code: 'invalid_setting' },
+    );
+  }
+  assert.equal(f.commands.length, 0);
+});
+
+test('new firmware cannot inherit previous settings from the camera cache', async (t) => {
+  const f = await fixture(t);
+  const d = { ...camera(), main_sw_version: '3.4.4.0' };
+  const inventory = discover([owner(), d]);
+  await f.transport.load(inventory.raw, inventory);
+  assert.deepEqual(f.settings(), {});
+  await fails(f.set('rtsp_stream', true), 'unsupported_setting');
+});
+
+test('the last event includes the final group grants and the first station report even at the default', async (t) => {
+  const f = await fixture(t);
+  const devices = [],
+    stations = [];
+  f.report({ 1298: 3 });
+  f.transport.on('device', (row) => devices.push(row));
+  f.transport.on('station', (row) => stations.push(row));
+  f.report({ 1298: 3, 2111: 1 });
+  f.station.updateRawProperty(1235, '26', 'p2p');
+  f.station.updateRawProperty(1253, '0', 'p2p');
+  await turn();
+  assert.equal(settings(devices.at(-1)).motion_vehicle.writable, true);
+  assert.deepEqual(settings(devices.at(-1)), f.settings());
+  assert.equal(settings(stations.at(-1)).time_format.value, '12h');
+  assert.deepEqual(settings(stations.at(-1)), f.stationSettings());
+});
+
+test('T8030 storage rejects command errors and drops a missing disk via the real parser', async (t) => {
+  const f = await fixture(t);
+  const info = { emmc_info: { disk_size: 14500, disk_used: 3500, work_status: 0, health: 0 } };
+  notify(f, 1307, { mIntRet: 0, body: info });
+  assert.equal(f.stationSettings().storage_free.value, 11000);
+  notify(f, 1307, { mIntRet: -1, body: { emmc_info: { ...info.emmc_info, disk_used: 0 } } });
+  assert.equal(f.stationSettings().storage_free.value, 11000);
+  notify(f, 1307, { mIntRet: 0, body: { emmc_info: null, hdd_info: null } });
+  assert.equal(f.stationSettings().storage_free, undefined);
+});
+
+test('an empty or short command result cannot acknowledge a setting', async (t) => {
+  for (const length of [0, 1, 3]) {
+    const f = await fixture(t);
+    const reply = realQueue(f);
+    const change = f.set('speaker', false);
+    reply(Buffer.alloc(length));
+    await fails(change, 'device_request_timeout');
+    assert.equal(f.settings().speaker.value, null);
+  }
+});
+
+test('storage requests wait for an idle round outside the key exchange and active commands', async (t) => {
+  const f = await fixture(t);
+  const reads = [];
+  f.station.getStorageInfoEx = () => reads.push(true);
+  f.station.getCameraInfo = () => f.station.emit('camera info params', f.station, []);
+  f.station.emit('encryption ready', f.station, 'lan-derived');
+  assert.equal(reads.length, 0);
+  f.transport.commands.add(hub);
+  f.transport.refreshEnabled();
+  assert.equal(reads.length, 0);
+  f.transport.commands.delete(hub);
+  f.transport.refreshEnabled();
+  f.transport.refreshEnabled();
+  assert.equal(reads.length, 1);
 });

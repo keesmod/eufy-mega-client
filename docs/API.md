@@ -1723,7 +1723,9 @@ experimental on [eligible models](MODEL_MATRIX.md#device-settings-03119).
 Each `DeviceSetting` has a stable `key`, a `type`, a `value` and a boolean
 `writable`. Use a boolean for a `switch`, an integer within the inclusive
 `min` and `max` at the reported `step` for a `number`, or one of the exact
-string IDs in `options` for a `select`. A `sensor` is read-only. Missing or
+string IDs in `options` for a `select`. A `time` uses the device's local
+24-hour clock, with exactly two digits each for hours and minutes, such as
+`"08:05"`. A `sensor` is read-only. Missing or
 unrecognized readings do not have a default. A `null` value is unknown.
 
 ```ts
@@ -1756,9 +1758,8 @@ partially succeeded.
 
 Storage sensors `storage_total`, `storage_used` and `storage_free` describe
 internal media in MiB. The corresponding `disk_*` keys describe a separate
-SATA disk. The T8030 gets a storage query on an idle encrypted session at
-most once per ten minutes per connection. The T8010 uses passive readings
-only. A local `rtspEndpoint` can appear on the camera while `rtsp_stream` is
+SATA disk. An eligible T8030 or T8010 gets a storage query on an idle
+encrypted session at most once per ten minutes per connection. A local `rtspEndpoint` can appear on the camera while `rtsp_stream` is
 enabled if the camera reports a matching private LAN host. Its only fields
 are `host`, `port` and `path`. It does not contain credentials. Treat the
 address as private and discard it on disconnect.

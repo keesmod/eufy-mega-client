@@ -318,6 +318,7 @@ export class Station extends TypedEmitter<StationEvents> {
     this.p2pSession.on("hub notify update", () => this.onHubNotifyUpdate());
     // Client addition, 0.31.0 (ha-eufy-cam#275).
     this.p2pSession.on("param report", (reports: ParamReport[]) => this.emit("param report", this, reports));
+    this.p2pSession.on("invalid parameter", (channel, type) => this.emit("invalid parameter", this, channel, type));
     this.p2pSession.on("push notification", (message: PushMessage) => this.onPushNotification(message));
   }
 
@@ -1535,6 +1536,11 @@ export class Station extends TypedEmitter<StationEvents> {
             value: parsedValue,
             source: "p2p",
           };
+        } else {
+          // A malformed group must revoke an older write grant, even when
+          // the earlier value appeared in this same camera information reply.
+          delete devices[device_sn][type];
+          this.emit("invalid parameter", this, channel, type);
         }
       }
     }

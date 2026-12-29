@@ -200,6 +200,8 @@ export type SettingValue = boolean | number | string;
 /** A supported setting with its current reading and the limits of this device. */
 export type DeviceSetting = { key: string; writable: boolean } & (
   | { type: 'switch'; value: boolean | null }
+  /** Device-local 24-hour HH:MM, at minute precision. */
+  | { type: 'time'; value: string | null }
   | { type: 'select'; options: readonly string[]; value: string | null }
   | { type: 'number'; min: number; max: number; step: number; value: number | null }
   | { type: 'sensor'; writable: false; value: number | null }

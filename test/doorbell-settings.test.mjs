@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { doorbellSettings } from '../dist/doorbell-settings.js';
+import { prepareSetting } from '../dist/setting-command.js';
 import { BatteryDoorbellCamera, PropertyName as P, Station } from '../dist/vendor/http/index.js';
 import { P2PClientProtocol } from '../dist/vendor/p2p/session.js';
 
@@ -30,6 +31,8 @@ const loiter = {
   push_notify: 0,
 };
 const profile = (rule) => ({ num: 1, setting: [rule] });
+const guarding = { start_h: '7', start_m: '2', end_h: '9', end_m: '8' };
+const uncollected = { start_h: '20', start_m: '0' };
 
 // Real vendor decoder, property setters and command staging. Stop at the
 // in-memory queue, without creating any connection, socket or cloud account.
@@ -73,13 +76,16 @@ async function fixture(params = {}, model = 'T8213', type = 91) {
     assert.equal(binding.parameter, parameter);
     assert.equal(binding.property, property);
     const before = settings();
-    const parts = station.prepareSetting(() => binding.write(value));
+    const parts = prepareSetting(station, camera.getChannel(), binding, value);
     assert.equal(parts.length, 1);
     assert.equal(session.sendQueue.length, 0);
     const [part] = parts;
     assert.equal(part.commandType, parameter);
     assert.equal(part.channel, 4);
-    assert.deepEqual(part.data, { property: { name: property, value: encoded } });
+    assert.deepEqual(part.data, {
+      property: { name: property, value: encoded },
+      requireSettingResult: true,
+    });
     part.send(() => true);
     assert.equal(session.sendQueue.length, 1);
     const { p2pCommand, customData } = session.sendQueue.shift();
@@ -268,15 +274,19 @@ test('2715 and 2716 preserve the exact private voice, schedule and independent n
     loitering_voice_response: false,
     loitering_homebase_notification: true,
     loitering_phone_notification: false,
+    loitering_response_start: '22:08',
+    loitering_response_end: '06:35',
     ring_auto_response: false,
     ring_auto_response_voice_response: true,
+    ring_auto_response_start: '22:08',
+    ring_auto_response_end: '06:35',
   };
   assert.deepEqual(
     settings(),
     Object.fromEntries(
       Object.entries(expected).map(([key, value]) => [
         key,
-        { key, type: 'switch', value, writable: true },
+        { key, type: typeof value === 'string' ? 'time' : 'switch', value, writable: true },
       ]),
     ),
   );
@@ -317,6 +327,183 @@ test('2715 and 2716 preserve the exact private voice, schedule and independent n
   assert.equal(camera.getPropertyValue(P.DeviceRingAutoResponseVoiceResponse), false);
 });
 
+test('response time writes preserve the other time, original voice and independent flags', async () => {
+  for (const [parameter, key, start, end, rule] of [
+    [
+      2715,
+      'loitering_response',
+      P.DeviceLoiteringCustomResponseTimeFrom,
+      P.DeviceLoiteringCustomResponseTimeTo,
+      loiter,
+    ],
+    [
+      2716,
+      'ring_auto_response',
+      P.DeviceRingAutoResponseTimeFrom,
+      P.DeviceRingAutoResponseTimeTo,
+      ring,
+    ],
+  ]) {
+    const report = { ...rule, start_hour: '9', start_min: '2', end_hour: '7', end_min: '3' };
+    const { camera, settings, write } = await fixture({ [parameter]: profile(report) });
+    assert.equal(settings()[key + '_start'].value, '09:02');
+    assert.equal(settings()[key + '_end'].value, '07:03');
+    assert.deepEqual(
+      write(key + '_start', '23:59', parameter, start),
+      profile({ ...report, start_hour: '23', start_min: '59' }),
+    );
+    assert.deepEqual(
+      write(key + '_end', '00:00', parameter, end),
+      profile({ ...report, end_hour: '00', end_min: '00' }),
+    );
+    assert.deepEqual(camera.getRawProperty(parameter), profile(report));
+    assert.equal(camera.getVoiceName(report.auto_voice_id), '');
+  }
+});
+
+test('2711 edits only the chosen end of the window and 2713 edits only the check time', async () => {
+  const { camera, settings, write } = await fixture({ 2711: guarding, 2713: uncollected });
+  assert.deepEqual(settings(), {
+    package_guarding_start: {
+      key: 'package_guarding_start',
+      type: 'time',
+      value: '07:02',
+      writable: true,
+    },
+    package_guarding_end: {
+      key: 'package_guarding_end',
+      type: 'time',
+      value: '09:08',
+      writable: true,
+    },
+    uncollected_package_check_time: {
+      key: 'uncollected_package_check_time',
+      type: 'time',
+      value: '20:00',
+      writable: true,
+    },
+  });
+  assert.deepEqual(
+    write(
+      'package_guarding_start',
+      '00:00',
+      2711,
+      P.DeviceDeliveryGuardPackageGuardingActivatedTimeFrom,
+    ),
+    { ...guarding, start_h: '00', start_m: '00' },
+  );
+  assert.deepEqual(
+    write(
+      'package_guarding_end',
+      '23:59',
+      2711,
+      P.DeviceDeliveryGuardPackageGuardingActivatedTimeTo,
+    ),
+    { ...guarding, end_h: '23', end_m: '59' },
+  );
+  assert.deepEqual(
+    write(
+      'uncollected_package_check_time',
+      '08:05',
+      2713,
+      P.DeviceDeliveryGuardUncollectedPackageAlertTimeToCheck,
+    ),
+    { start_h: '08', start_m: '05' },
+  );
+  assert.deepEqual(camera.getRawProperty(2711), guarding);
+  assert.deepEqual(camera.getRawProperty(2713), uncollected);
+  camera.updateProperty(P.DeviceDeliveryGuardPackageGuardingActivatedTimeTo, '12:00');
+  assert.deepEqual(Object.keys(settings()), ['uncollected_package_check_time']);
+  camera.updateProperty(P.DeviceDeliveryGuardUncollectedPackageAlertTimeToCheck, '20:01');
+  assert.deepEqual(settings(), {});
+});
+
+test('package defaults and malformed or unrepresentable schedules cannot authorize a write', async () => {
+  const { camera, settings, bindings, station } = await fixture();
+  assert.equal(
+    camera.getPropertyValue(P.DeviceDeliveryGuardUncollectedPackageAlertTimeToCheck),
+    '20:00',
+  );
+  assert.deepEqual(settings(), {});
+  for (const [parameter, report] of [
+    [2711, guarding],
+    [2713, uncollected],
+  ]) {
+    camera.updateRawProperty(parameter, JSON.stringify(report), 'p2p');
+    const prior = bindings();
+    assert.equal(prior.length, parameter === 2711 ? 2 : 1);
+    for (const bad of [
+      ...Object.keys(report).map((field) => ({ ...report, [field]: undefined })),
+      ...[
+        { extra: 'private' },
+        { start_h: '24' },
+        { start_h: '-1' },
+        { start_m: '60' },
+        { start_m: '' },
+        { start_h: true },
+        { start_m: null },
+        { start_h: '0x1' },
+        { start_m: '1\n' },
+        ...(parameter === 2711
+          ? [{ end_h: 9 }, { start_m: 2 }, { end_h: '024' }, { end_m: '６' }]
+          : []),
+      ].map((patch) => ({ ...report, ...patch })),
+    ]) {
+      camera.updateRawProperty(parameter, JSON.stringify(bad), 'p2p');
+      assert.deepEqual(settings(), {});
+      for (const binding of prior)
+        assert.throws(() => station.prepareSetting(() => binding.write('08:15')), {
+          code: 'unsupported_setting',
+        });
+    }
+  }
+  assert.deepEqual(station.p2pSession.sendQueue, []);
+});
+
+test('all seven local times are T8213 only and reject anything except a single ASCII HH:MM', async () => {
+  const params = { 2711: guarding, 2713: uncollected, 2715: profile(loiter), 2716: profile(ring) };
+  for (const [model, type] of [
+    ['T8214', 94],
+    ['T8213-other', 91],
+    ['T8213', 94],
+  ]) {
+    const { bindings } = await fixture(params, model, type);
+    assert.ok(!bindings().some(({ setting }) => setting.type === 'time'));
+  }
+  const { bindings, station } = await fixture(params);
+  const times = bindings().filter(({ setting }) => setting.type === 'time');
+  assert.equal(times.length, 7);
+  for (const binding of times) {
+    for (const value of [
+      '24:00',
+      '23:60',
+      '-1:00',
+      '8:05',
+      '08:5',
+      '12:30:00',
+      '12:30Z',
+      '12:30+01:00',
+      ' 12:30',
+      '12:30\n',
+      '１２:３０',
+      '2026-01-01T12:30',
+      ring.auto_voice_name,
+      1230,
+      true,
+      null,
+      ['12:30'],
+      { start: '12:30' },
+      profile(ring),
+    ]) {
+      assert.throws(() => station.prepareSetting(() => binding.write(value)), {
+        code: 'invalid_setting',
+        message: 'invalid_setting',
+      });
+    }
+  }
+  assert.deepEqual(station.p2pSession.sendQueue, []);
+});
+
 test('a later E340 report preserves its own voice and single-digit times during encoding', async () => {
   const { camera, settings, write } = await fixture({ 2716: profile(ring) }, 'T8214', 94);
   const report = {
@@ -348,7 +535,7 @@ test('single-profile encoders refuse partial reports, extra fields, schedules or
     [2716, ring],
   ]) {
     const { camera, settings, bindings } = await fixture({ [parameter]: profile(rule) });
-    const [binding] = bindings();
+    const prior = bindings();
     for (const bad of [
       { num: 2, setting: [rule, rule] },
       { num: 1, setting: [rule, rule] },
@@ -375,15 +562,26 @@ test('single-profile encoders refuse partial reports, extra fields, schedules or
     ]) {
       camera.updateRawProperty(parameter, JSON.stringify(bad), 'p2p');
       assert.deepEqual(settings(), {});
-      assert.throws(() => binding.write(true), { code: 'unsupported_setting' });
+      for (const binding of prior)
+        assert.throws(() => binding.write(binding.setting.type === 'time' ? '08:15' : true), {
+          code: 'unsupported_setting',
+        });
     }
   }
 });
 
 test('a report cannot grant support beyond its device metadata or its known setter', async () => {
-  const all = { 1710: notification, 2705: standard, 2715: profile(loiter), 2716: profile(ring) };
+  const all = {
+    1710: notification,
+    2705: standard,
+    2715: profile(loiter),
+    2716: profile(ring),
+    2711: guarding,
+    2713: uncollected,
+  };
+  const dual = [1710, 2705, 2715, 2716, 2711, 2713];
   for (const [model, type, parameters] of [
-    ['T8213', 91, [1710, 2705, 2715, 2716]],
+    ['T8213', 91, dual],
     ['T8214', 94, [1710, 2716]],
     ['T8224', 95, [1710]],
     ['T8215', 97, []],
@@ -410,6 +608,9 @@ test('a report cannot grant support beyond its device metadata or its known sett
     [P.DeviceLoiteringCustomResponseHomeBaseNotification, { writeable: false }, 2715],
     [P.DeviceRingAutoResponseTimeFrom, { readable: false }, 2716],
     [P.DeviceRingAutoResponseVoiceResponseVoice, undefined, 2716],
+    [P.DeviceDeliveryGuardPackageGuardingActivatedTimeTo, { readable: false }, 2711],
+    [P.DeviceDeliveryGuardPackageGuardingActivatedTimeFrom, { key: 2713 }, 2711],
+    [P.DeviceDeliveryGuardUncollectedPackageAlertTimeToCheck, { writeable: false }, 2713],
   ]) {
     camera.getPropertiesMetadata = () => {
       const metadata = original();
@@ -418,12 +619,12 @@ test('a report cannot grant support beyond its device metadata or its known sett
     };
     assert.deepEqual(
       [...new Set(bindings().map((item) => item.parameter))],
-      [1710, 2705, 2715, 2716].filter((item) => item !== excluded),
+      dual.filter((item) => item !== excluded),
     );
   }
 });
 
-test('grouped writes do not coerce values, accept arbitrary strings or expose writable schedules', async () => {
+test('grouped switches, numbers and selects reject coercion and arbitrary strings', async () => {
   const { bindings, station } = await fixture({
     1710: notification,
     2705: standard,

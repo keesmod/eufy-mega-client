@@ -22,7 +22,7 @@ const integer = (value: unknown): value is number =>
  * `param_value` of at most 64 characters are kept, at most MAX_PARAM_REPORTS.
  * Anything else yields an empty list, never an error.
  */
-export function parseParamReports(payload: unknown): ParamReport[] {
+export function parseParamReports(payload: unknown, omitted?: (channel: number, type: number) => void): ParamReport[] {
   let body = payload;
   if (typeof body === "string") {
     if (body.length > 16384) return [];
@@ -32,7 +32,7 @@ export function parseParamReports(payload: unknown): ParamReport[] {
       return [];
     }
   }
-  return reportsOf((body as { params?: unknown } | null | undefined)?.params, MAX_PARAM_REPORTS);
+  return reportsOf((body as { params?: unknown } | null | undefined)?.params, MAX_PARAM_REPORTS, omitted);
 }
 
 /** A CMD_CAMERA_INFO reply lists every channel's parameters. More are dropped. */
@@ -63,7 +63,7 @@ export function cameraInfoReports(params: unknown, encoded?: unknown): ParamRepo
   return reports.concat(reportsOf(decoded, room));
 }
 
-function reportsOf(params: unknown, limit: number): ParamReport[] {
+function reportsOf(params: unknown, limit: number, omitted?: (channel: number, type: number) => void): ParamReport[] {
   if (!Array.isArray(params)) return [];
   const reports: ParamReport[] = [];
   for (const entry of params.slice(0, limit)) {
@@ -72,7 +72,11 @@ function reportsOf(params: unknown, limit: number): ParamReport[] {
     if (!integer(channel) || !integer(type)) continue;
     const value =
       typeof raw === "string" ? raw : typeof raw === "number" && Number.isFinite(raw) ? String(raw) : undefined;
-    if (value === undefined || value.length > 64) continue;
+    if (value === undefined || value.length > 64) {
+      // Client addition (#563). Invalidate a previous reading without retaining the rejected value.
+      omitted?.(channel, type);
+      continue;
+    }
     reports.push({ channel, type, value });
   }
   return reports;

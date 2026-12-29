@@ -17,7 +17,7 @@ import {
   type CameraMediaFeature,
   type CommandRoute,
 } from './device-profiles.js';
-import { cameraSettings, stationSettings } from './device-settings.js';
+import { cameraSettings, isStationSetting, stationSettings } from './device-settings.js';
 import { rtspEndpoint } from './rtsp-endpoint.js';
 import { asSettings, SettingState } from './setting-state.js';
 import type { SettingBinding } from './setting-binding.js';
@@ -30,6 +30,7 @@ import {
   isFloodlightCamera,
   isSoloCamera,
   isStation,
+  settingConflicts,
   type Inventory,
 } from './discovery.js';
 import { LocalPortPool, hostSubnetContains, lanAddress, validLocalP2pPorts } from './network.js';
@@ -358,6 +359,9 @@ export class DeviceTransport extends EventEmitter {
   private readonly lifetime = new AbortController();
   private readonly recordingService?: RecordingService;
   private readonly deletionCamera?: (id: string, stationId: string) => WireDevice | undefined;
+  private settingChannelConflicts: ReadonlySet<string> = new Set();
+  /** Coalesce property changes until the whole device report has been applied. */
+  private readonly reportingSettings = new Map<string, boolean>();
   private readonly settingStates = new Map<string, SettingState>();
   private readonly endpoints = new Map<string, NonNullable<Device['rtspEndpoint']>>();
   private readonly enablingRtsp = new Set<string>();
@@ -550,9 +554,16 @@ export class DeviceTransport extends EventEmitter {
         .filter(([id, owner]) => owner.transport === 'lan-experimental' && raw.has(id))
         .map(([id]) => id),
     );
-    const changed = (id: string) =>
+    const replaced = (id: string) =>
       previousStandalone.has(id) !== standalone.has(id) ||
+      previous.get(id)?.main_sw_version !== raw.get(id)?.main_sw_version ||
       connectionChanged(previous.get(id), raw.get(id));
+    // The vendored device keeps its raw readings across update(). Rebuild
+    // both levels on a firmware/owner change before using any settings.
+    const changed = (id: string) => {
+      const parent = raw.get(id)?.parent_sn;
+      return replaced(id) || (!!parent && parent !== id && replaced(parent));
+    };
     for (const [owner, reports] of this.switchReports)
       for (const id of reports.keys())
         if (changed(id) || raw.get(id)?.main_sw_version !== '3.0.8.6') reports.delete(id);
@@ -571,13 +582,7 @@ export class DeviceTransport extends EventEmitter {
     }
     for (const id of this.settingStates.keys()) {
       const row = raw.get(id);
-      if (
-        !row ||
-        changed(id) ||
-        (row.parent_sn && changed(row.parent_sn)) ||
-        row.main_sw_version !== previous.get(id)?.main_sw_version
-      )
-        this.settingStates.delete(id);
+      if (!row || changed(id)) this.settingStates.delete(id);
     }
     for (const id of this.stations.keys())
       if (changed(id)) {
@@ -588,6 +593,7 @@ export class DeviceTransport extends EventEmitter {
     this.staleDetections.clear();
     this.raw = raw;
     this.accountRows = accountRows;
+    this.settingChannelConflicts = inventory?.settingConflicts ?? settingConflicts(accountRows);
     this.standalone = standalone;
     // ha-eufy-cam#275: before the stations, because an admitted keypad joins its station wire.
     this.accessoryRows = new Map(inventory?.accessories ?? []);
@@ -667,7 +673,11 @@ export class DeviceTransport extends EventEmitter {
                 });
             });
           }
-          camera.on('property changed', () => this.emit('device', this.device(device.device_sn)));
+          camera.on('property changed', () => {
+            if (this.reportingSettings.has(device.device_sn))
+              this.reportingSettings.set(device.device_sn, true);
+            else this.emit('device', this.device(device.device_sn));
+          });
           camera.initialize();
         } catch {
           const camera = this.cameras.get(device.device_sn);
@@ -873,13 +883,7 @@ export class DeviceTransport extends EventEmitter {
         !Number.isInteger(row.device_channel) ||
         row.device_channel < 0 ||
         row.device_channel >= Station.CHANNEL ||
-        this.accountRows.some(
-          (other) =>
-            other.device_sn !== id &&
-            other.device_sn !== ownerId &&
-            other.parent_sn === ownerId &&
-            observedInteger(other.device_channel, 254) === row.device_channel,
-        )
+        this.settingChannelConflicts.has(id)
       )
         return [];
       if (isHomeBase2(owner)) {
@@ -955,6 +959,12 @@ export class DeviceTransport extends EventEmitter {
         )
           return false;
         checkSetting(latest.setting, value);
+        // A pre-dispatch reading can revoke a grouped write, but can never
+        // count as the result of a command that has not gone out yet.
+        if (!change.dispatched) {
+          change.dispatched = true;
+          change.reported = false;
+        }
         return true;
       });
       outcome = value;
@@ -994,10 +1004,14 @@ export class DeviceTransport extends EventEmitter {
     const owner = this.raw.get(id);
     if (
       !owner ||
-      owner.device_model !== 'T8030' ||
-      owner.device_type !== 18 ||
+      (isHomeBase2(owner)
+        ? !homeBase2Firmware(owner)
+        : owner.device_model !== 'T8030' || owner.device_type !== 18) ||
       !this.canConfigure?.(owner, owner) ||
       !this.settingSession(id) ||
+      this.connecting.has(id) ||
+      this.guardRequests.has(id) ||
+      this.diagnosticReads.has(station) ||
       this.commands.has(id) ||
       this.recordings.busy(id) ||
       this.lives.has(id) ||
@@ -1708,13 +1722,78 @@ export class DeviceTransport extends EventEmitter {
       msgType: pushInteger(message.msg_type),
     };
   }
+  /** A 1829 report supersedes the last snapshot too. Only refresh previously
+   * recognized settings here. A truncated group requires new camera info. */
+  private settingReport(
+    id: string,
+    station: Station,
+    channel: number,
+    type: number,
+    value?: string,
+  ) {
+    if (this.stations.get(id) !== station || !this.settingSession(id) || this.standalone.has(id))
+      return;
+    if (channel === Station.CHANNEL || channel === Station.CHANNEL_INDOOR) {
+      if (!isStationSetting(type)) return;
+      if (value) station.updateRawProperty(type, value, 'p2p');
+      else {
+        this.settingState(id).invalidate(type);
+        this.emit('station', this.state(id));
+      }
+      return;
+    }
+    const serial = [...this.cameras].find(
+      ([, camera]) => camera.getStationSerial() === id && camera.getChannel() === channel,
+    )?.[0];
+    if (!serial) return;
+    const binding = this.settingBindings(serial).find((candidate) => candidate.parameter === type);
+    if (!binding) return;
+    // The short notification format cannot guarantee a complete structured
+    // value. Only a full camera report grants another grouped edit.
+    if (!value || (binding.shared && type !== CommandType.CMD_SET_MOTION_DETECTION_TYPE_HB3)) {
+      this.settingState(serial).invalidate(type);
+      if (binding.setting.key === 'rtsp_stream') this.endpoints.delete(serial);
+      this.emit('device', this.device(serial));
+      return;
+    }
+    this.cameraReport(id, station, serial, { [type]: { value, source: 'p2p' } });
+  }
+
+  private cameraReport(id: string, station: Station, serial: string, params: RawValues) {
+    const camera = this.cameras.get(serial);
+    if (camera?.getStationSerial() !== id || this.stations.get(id) !== station) return;
+    this.reportEnabled(id, serial, params);
+    const before = this.settingBindings(serial).map((b) => b.setting);
+    const authorized = this.settingSession(id);
+    this.reportingSettings.set(serial, false);
+    let changed = false;
+    try {
+      for (const [type, p] of Object.entries(params)) {
+        if (authorized && p.source === 'p2p') this.settingState(serial).report(Number(type));
+        camera.updateRawProperty(Number(type), p.value, p.source);
+      }
+      changed = this.reportingSettings.get(serial) === true;
+    } finally {
+      this.reportingSettings.delete(serial);
+    }
+    // Some reports change sibling fields without any decoded property event.
+    const after = this.settingBindings(serial, authorized ? params : undefined).map(
+      (b) => b.setting,
+    );
+    if (!after.some((s) => s.key === 'rtsp_stream' && s.value === true))
+      this.endpoints.delete(serial);
+    if (changed || JSON.stringify(before) !== JSON.stringify(after))
+      this.emit('device', this.device(serial));
+  }
+
   private bind(station: Station): void {
     const id = station.getSerial();
     station.on('encryption ready', (_station, mode) => {
       if (this.stations.get(id) !== station || this.lifetime.signal.aborted) return;
       this.encryption.set(id, mode);
       this.checkSession(id, station);
-      this.refreshStorage(id, station);
+      // The encryption handshake can also run during a recording operation.
+      // Leave storage to the idle maintenance round.
       this.emit('station', this.state(id));
     });
     station.on('rtsp url', (source, channel, input) => {
@@ -1742,7 +1821,7 @@ export class DeviceTransport extends EventEmitter {
         (channel !== 0 && channel !== Station.CHANNEL) ||
         !info ||
         typeof info !== 'object' ||
-        (!info.emmc_info && !info.hdd_info)
+        (!Object.hasOwn(info, 'emmc_info') && !Object.hasOwn(info, 'hdd_info'))
       )
         return;
       this.storage.set(id, homeBase3Storage(info));
@@ -1808,16 +1887,23 @@ export class DeviceTransport extends EventEmitter {
       this.emit('fault', new EufyError('device_connection_failed')),
     );
     station.on('property changed', () => this.emit('station', this.state(id)));
+    let stationUpdatePending = false;
     station.on('parameter observed', (_s, type, value, source) => {
       // A standalone camera's own arming state is not admitted on its route.
       if (this.standalone.has(id)) return;
       // ha-eufy-cam#275: 6 (Off) is read on every HomeBase.
-      if (source === 'p2p' && this.settingSession(id) && this.settingState(id).report(type)) {
-        // The vendor emits before updating the raw parameter.
-        queueMicrotask(() => {
-          if (this.stations.get(id) === station && !this.lifetime.signal.aborted)
-            this.emit('station', this.state(id));
-        });
+      if (source === 'p2p' && this.settingSession(id) && isStationSetting(type)) {
+        const updated = this.settingState(id).report(type);
+        // A first reading can equal the adapter default and cause no property
+        // change. The observation arrives before the raw reading is stored.
+        if (!stationUpdatePending && (updated || station.getRawProperty(type) !== value)) {
+          stationUpdatePending = true;
+          queueMicrotask(() => {
+            stationUpdatePending = false;
+            if (this.stations.get(id) === station && !this.lifetime.signal.aborted)
+              this.emit('station', this.state(id));
+          });
+        }
       }
       const mode = observedGuardMode(value);
       if (source !== 'p2p' || mode === undefined) return;
@@ -1833,7 +1919,13 @@ export class DeviceTransport extends EventEmitter {
       this.observedModes.set(id, state);
       this.emit('station', this.state(id));
     });
-    station.on('param report', (_s, reports) => {
+    station.on('invalid parameter', (source, channel, type) => {
+      if (source === station) this.settingReport(id, station, channel, type);
+    });
+    station.on('param report', (source, reports) => {
+      if (source === station)
+        for (const { channel, type, value } of reports)
+          this.settingReport(id, station, channel, type, value);
       this.countLightReports(id, 'hub_notify', reports);
       this.paramReport(id, reports);
     });
@@ -1849,25 +1941,7 @@ export class DeviceTransport extends EventEmitter {
     station.on('sensor status', (_s, channel, status) => this.sensorStatus(id, channel, status));
     station.on('raw device property changed', (serial, params) => {
       if (this.accessories.has(serial)) return this.deviceParams(id, serial, params);
-      const camera = this.cameras.get(serial);
-      if (camera?.getStationSerial() === id) {
-        // First, so the vendored camera's own change event already carries the new state.
-        this.reportEnabled(id, serial, params);
-        const before = this.settingBindings(serial).map((b) => b.setting);
-        const authorized = this.stations.get(id) === station && this.settingSession(id);
-        for (const [type, p] of Object.entries(params)) {
-          if (authorized && p.source === 'p2p') this.settingState(serial).report(Number(type));
-          camera.updateRawProperty(Number(type), p.value, p.source);
-        }
-        // Some grouped reports change siblings without a decoded property event.
-        const after = this.settingBindings(serial, authorized ? params : undefined).map(
-          (b) => b.setting,
-        );
-        if (!after.some((s) => s.key === 'rtsp_stream' && s.value === true))
-          this.endpoints.delete(serial);
-        if (JSON.stringify(before) !== JSON.stringify(after))
-          this.emit('device', this.device(serial));
-      }
+      this.cameraReport(id, station, serial, params);
     });
     station.on('runtime state', (_s, channel, battery) => {
       const camera = [...this.cameras.values()].find(
