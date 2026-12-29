@@ -28,6 +28,9 @@ route is admitted. No physical setting changes have been verified.
   exercise its three LED states, chime, view, radar, loitering, packages and
   automatic responses. Single-rule start and end times and the package
   check time require complete readings. Private voice data stays local.
+  The camera switch uses the existing 1035 route with a known reading,
+  a unique channel, configuration rights and an encrypted connection.
+  Synthetic tests cover both directions and revocation before dispatch.
 - T8030 with T8425/type 47. Motion lighting needs the complete four-field
   group. Schedule brightness needs a separate brightness-only report.
   T8426/type 87 has no matching grouped writer.

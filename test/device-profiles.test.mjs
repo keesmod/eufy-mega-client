@@ -66,11 +66,12 @@ test('pan and tilt admission matches each exact pair and its command routes', ()
   }
 });
 
-test('ha-eufy-cam#396 and #488: only six exact models offer the camera switch', () => {
+test('ha-eufy-cam#396, #488 and #563: only seven exact models offer the camera switch', () => {
   // ha-eufy-cam#488: the T8400 and T8410 on both routes, under a HomeBase 3 and standalone.
   const routes = {
     'T8114-Z': ['h3'],
     T8160: ['h3'],
+    T8213: ['h3'],
     T8214: ['h3'],
     T8425: ['h3'],
     T8400: ['h3', 'standalone'],
@@ -78,6 +79,7 @@ test('ha-eufy-cam#396 and #488: only six exact models offer the camera switch', 
   };
   for (const [model, profile] of Object.entries(deviceProfiles)) {
     assert.deepEqual(profile.enable, routes[model], model);
+    assert.equal(profile.reportedEnable, model === 'T8213' ? true : undefined, model);
     if (routes[model]) {
       assert.equal(Object.isFrozen(profile.enable), true, model);
     }

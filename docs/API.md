@@ -1779,11 +1779,17 @@ and `elapsedMs`, the time from the send to that result.
 Only these exact profiles have the operation, on the routes below. The
 `enable` field of [`getCameraCapabilities`](CAMERA_CAPABILITIES.md) reports it.
 
-| Route                                          | Models and types                                | Admission                                                                                                               |
-| ---------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| HomeBase 3                                     | `T8114-Z`/9, `T8160`/19, `T8214`/94, `T8425`/47 | The same owner admission as camera media: the actual `T8030` parent, its serial prefix and firmware at or above 2.0.9.7 |
-| HomeBase 3                                     | `T8400`/30, `T8410`/31                          | The same owner admission, and four-part numeric camera firmware at or above 2.3.1.0                                     |
-| [Standalone](#experimental-standalone-cameras) | `T8400`/30, `T8410`/31                          | The camera on the experimental standalone route, with `experimentalStandalone`                                          |
+| Route                                          | Models and types                                            | Admission                                                                                                               |
+| ---------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| HomeBase 3                                     | `T8114-Z`/9, `T8160`/19, `T8213`/91, `T8214`/94, `T8425`/47 | The same owner admission as camera media: the actual `T8030` parent, its serial prefix and firmware at or above 2.0.9.7 |
+| HomeBase 3                                     | `T8400`/30, `T8410`/31                                      | The same owner admission, and four-part numeric camera firmware at or above 2.3.1.0                                     |
+| [Standalone](#experimental-standalone-cameras) | `T8400`/30, `T8410`/31                                      | The camera on the experimental standalone route, with `experimentalStandalone`                                          |
+
+For the battery Video Doorbell Dual `T8213`, 0.31.19 requires a switch
+reading, a unique camera channel and the same account privileges as device
+settings. The command needs an open encrypted HomeBase 3 connection and
+checks the grant again before sending. A newer device report takes
+precedence over the acknowledgement. This path is software-tested only.
 
 The `T8400` and `T8410` under a HomeBase 3 are admitted since 0.31.15, for
 [ha-eufy-cam#488](https://github.com/keesmod/ha-eufy-cam/issues/488), whose
@@ -1796,7 +1802,7 @@ other model are refused with `operation_outside_hardware_scope` too.
 The command is the unchanged vendored `Station.enableDevice` from
 bropat/eufy-security-client 4.1.1-1, commit
 `d75e7996d4cbce3839a6075bed95b752ccc3ee43`, under the MIT license in
-[NOTICE.md](../NOTICE.md). For the `T8114-Z`, `T8160`, `T8214` and `T8425`, and
+[NOTICE.md](../NOTICE.md). For the `T8114-Z`, `T8160`, `T8213`, `T8214` and `T8425`, and
 on the standalone route, it sends one `CMD_DEVS_SWITCH` (1035) with the camera's
 channel and the account's administrator user ID, and the result arrives as
 command 1035 on the camera's channel. Under a HomeBase 3 the value is inverted: 1

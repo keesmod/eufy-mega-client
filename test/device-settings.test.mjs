@@ -1610,3 +1610,92 @@ test('a queued valid storage result and the following request retain their own s
   assert.equal(f.stationSettings().storage_free.value, 9536);
   assert.equal(f.session.p2pSeqMapping.size, 0);
 });
+
+test('T8213 uses the existing camera switch on its own channel with a real reading and exact grant', async (t) => {
+  const f = await fixture(t, [owner(), camera({ 1035: 0 }, 'T8213', 91)]);
+  const { transport: tr, id } = f;
+  assert.equal(tr.cameraCapabilities(id).enable.available, true);
+  assert.equal(f.row().enabled, true);
+  assert(!('camera_enabled' in f.settings()));
+  await fails(f.set('camera_enabled', false), 'unsupported_setting');
+  for (const enabled of [false, true]) {
+    const change = tr.setEnabled(id, enabled);
+    await turn();
+    const cmd = f.commands.at(-1);
+    assert.equal(cmd.p2pCommand.commandType, 1035);
+    assert.equal(cmd.p2pCommand.channel, 2);
+    assert.equal(cmd.p2pCommand.value, enabled ? 0 : 1);
+    assert.equal(cmd.p2pCommand.valueSub, 2);
+    assert.equal(typeof cmd.customData.dispatchOnce, 'function');
+    f.result(0, f.commands.length - 1, { channel: 1 });
+    assert.equal(f.row().enabled, !enabled);
+    f.result();
+    assert.equal((await change).enabled, enabled);
+    assert.equal(f.row().enabled, enabled);
+    f.report({ 1035: enabled ? 0 : 1 });
+  }
+  assert.equal(f.commands.length, 2);
+  f.report({ 1035: 'unknown' });
+  await fails(tr.setEnabled(id, false), 'operation_outside_hardware_scope');
+  assert.equal(f.commands.length, 2);
+});
+
+test('T8213 requires an encrypted, undisputed channel, ownership or admin rights and a switch report', async (t) => {
+  const d = camera({ 1035: 1 }, 'T8213', 91);
+  for (const [device, extra, allowed] of [
+    [camera({}, 'T8213', 91), [], true],
+    [d, [], false],
+    [d, [camera({ 1035: 0 })], true],
+    [camera({ 1035: 0 }, 'T8213', 91, 255), [], true],
+  ]) {
+    const f = await fixture(t, [owner(), device, ...extra], { canConfigure: () => allowed });
+    assert.equal(f.transport.cameraCapabilities(f.id).enable.available, false);
+    await fails(f.transport.setEnabled(f.id, true), 'operation_outside_hardware_scope');
+    assert.equal(f.commands.length, 0);
+  }
+  const f = await fixture(t, [owner(), d]);
+  f.transport.encryption.set(hub, 'none');
+  await fails(f.transport.setEnabled(f.id, true), 'device_disconnected');
+  f.transport.encryption.set(hub, 'cipher');
+  let allowed = true;
+  f.transport.canConfigure = () => allowed;
+  f.session.keyWithoutAnswerPending = true;
+  const change = f.transport.setEnabled(f.id, true);
+  await turn();
+  assert.equal(f.session.sendQueue.length, 1);
+  allowed = false;
+  f.session.keyWithoutAnswerPending = false;
+  f.session.sendQueuedMessage();
+  await fails(change, 'operation_outside_hardware_scope');
+  assert.equal(f.commands.length, 0);
+});
+
+test('the doorbell camera switch preserves fresh readings and sends no repeat after uncertain acceptance', async (t) => {
+  const f = await fixture(t, [owner(), camera({ 1035: 0 }, 'T8213', 91)]);
+  const write = (enabled) => f.transport.setEnabled(f.id, enabled);
+  const a = write(false);
+  await turn();
+  f.report({ 1035: 0 });
+  f.result();
+  assert.equal((await a).enabled, false);
+  assert.equal(f.row().enabled, true);
+  const b = write(false);
+  await turn();
+  f.result(7);
+  await fails(b, 'enable_switch_rejected');
+  assert.equal(f.row().enabled, true);
+  const queued = write(false);
+  await turn();
+  f.result(ErrorCode.ERROR_FAILED_TO_REQUEST);
+  await fails(queued, 'enable_switch_unconfirmed');
+  assert.equal(f.row().enabled, null);
+  await fails(write(true), 'operation_outside_hardware_scope');
+  assert.equal(f.commands.length, 3);
+  assert.equal(f.commands.at(-1).customData.dispatchOnce(), false);
+  f.report({ 1035: 1 });
+  assert.equal(f.row().enabled, false);
+  const ctrl = new AbortController();
+  ctrl.abort();
+  await fails(f.transport.setEnabled(f.id, true, ctrl.signal), 'cancelled');
+  assert.equal(f.commands.length, 3);
+});

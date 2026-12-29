@@ -68,6 +68,7 @@ import {
   enableForm,
   enableParameters,
   switchEnabled,
+  switchReportedCamera,
   type EnableForm,
 } from './enable.js';
 import { LightReportCounter, lightValue } from './light-reports.js';
@@ -387,6 +388,7 @@ export class DeviceTransport extends EventEmitter {
   private settingChannelConflicts: ReadonlySet<string> = new Set();
   /** Coalesce property changes until the whole device report has been applied. */
   private readonly reportingSettings = new Map<string, boolean>();
+  private readonly pendingCameraSwitches = new Map<string, { reported: boolean }>();
   private readonly settingStates = new Map<string, SettingState>();
   private readonly endpoints = new Map<string, NonNullable<Device['rtspEndpoint']>>();
   private readonly enablingRtsp = new Set<string>();
@@ -1343,7 +1345,7 @@ export class DeviceTransport extends EventEmitter {
   }
   /**
    * ha-eufy-cam#396, #488: an admitted camera switch profile on one of its own
-   * routes: an admitted T8114-Z, T8160, T8214, T8425, or T8400 or T8410 on
+   * routes: an admitted T8114-Z, T8160, T8213, T8214, T8425, or T8400 or T8410 on
    * firmware 2.3.1.0 or later, under a HomeBase 3, or a T8400 or T8410 on the
    * experimental standalone route.
    */
@@ -1356,6 +1358,22 @@ export class DeviceTransport extends EventEmitter {
       (form !== 'standalone' && !hasCameraEnable(raw, this.raw.get(this.ownerOf(raw) ?? '')))
     )
       throw new EufyError('operation_outside_hardware_scope');
+    if (raw && exactDeviceProfile(raw)?.reportedEnable) {
+      const owner = this.raw.get(raw.parent_sn);
+      if (
+        !owner ||
+        !this.canConfigure?.(owner, raw) ||
+        this.staleSettingRoutes.has(id) ||
+        this.settingChannelConflicts.has(id) ||
+        this.enabledState(id) === null ||
+        camera.getStationSerial() !== owner.device_sn ||
+        camera.getChannel() !== raw.device_channel ||
+        !Number.isInteger(raw.device_channel) ||
+        raw.device_channel < 0 ||
+        raw.device_channel >= Station.CHANNEL
+      )
+        throw new EufyError('operation_outside_hardware_scope');
+    }
     return camera;
   }
   private switchCameras(stationId: string): Map<string, HomeBase2SwitchReport> {
@@ -2322,6 +2340,8 @@ export class DeviceTransport extends EventEmitter {
     if (named !== 1) return;
     const param = params[enableParameters[form]];
     if (param?.source !== 'p2p') return;
+    const pending = this.pendingCameraSwitches.get(id);
+    if (pending) pending.reported = true;
     this.enableState(id, enabledValue(form, param.value));
   }
   /** ha-eufy-cam#360: synchronous, no I/O. Counts since this transport was created. */
@@ -3495,6 +3515,17 @@ export class DeviceTransport extends EventEmitter {
     if (typeof enabled !== 'boolean') throw new EufyError('invalid_enable_value');
     const stationId = camera.getStationSerial(),
       station = this.station(stationId);
+    const row = this.raw.get(id)!;
+    const guarded = exactDeviceProfile(row)?.reportedEnable === true;
+    if (guarded && !this.settingSession(stationId)) throw new EufyError('device_disconnected');
+    if (
+      guarded &&
+      (this.extraBusy(stationId) ||
+        this.connecting.has(stationId) ||
+        this.guardRequests.has(stationId) ||
+        this.diagnosticReads.has(station))
+    )
+      throw new EufyError('station_busy');
     // The rule of preset moves before ha-eufy-cam#430: every live stream on the primary
     // session holds it. Streams on extra sessions leave the primary session free.
     if (
@@ -3505,18 +3536,32 @@ export class DeviceTransport extends EventEmitter {
     )
       throw new EufyError('station_busy');
     const abort = AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]);
+    if (abort.aborted) throw new EufyError('cancelled');
     this.commands.add(stationId);
+    const pending = { reported: false };
     try {
       // connect() closes its own failed attempt. connection_busy leaves the other attempt alone.
-      await this.connect(stationId, abort);
+      if (!guarded) await this.connect(stationId, abort);
       try {
-        const elapsedMs = await switchEnabled(station, camera, enabled, form, abort);
-        this.enableState(id, enabled);
+        const elapsedMs = guarded
+          ? await switchReportedCamera(station, camera, enabled, abort, () => {
+              if (
+                this.raw.get(id) !== row ||
+                this.stations.get(stationId) !== station ||
+                !this.settingSession(stationId) ||
+                this.enableCamera(id) !== camera
+              )
+                return false;
+              this.pendingCameraSwitches.set(id, pending);
+              return true;
+            })
+          : await switchEnabled(station, camera, enabled, form, abort);
+        if (!pending.reported) this.enableState(id, enabled);
         return { enabled, elapsedMs };
       } catch (error) {
         if (error instanceof EufyError && error.code === 'enable_switch_unconfirmed') {
           // The camera may have switched. The next device information tells.
-          this.enableState(id, null);
+          if (!pending.reported) this.enableState(id, null);
           // No result arrived for this command. Closing drops any queued or
           // repeated copy, so an older command never lands after a newer one.
           if (error.remoteCode === undefined) await station.close();
@@ -3524,6 +3569,7 @@ export class DeviceTransport extends EventEmitter {
         throw error;
       }
     } finally {
+      this.pendingCameraSwitches.delete(id);
       this.commands.delete(stationId);
     }
   }

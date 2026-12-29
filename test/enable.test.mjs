@@ -78,6 +78,7 @@ test('an Indoor camera under a HomeBase 3 takes the privacy form from firmware 2
   for (const [model, type] of [
     ['T8114-Z', 9],
     ['T8160', 19],
+    ['T8213', 91],
     ['T8214', 94],
     ['T8425', 47],
   ])
@@ -302,6 +303,7 @@ test('HomeBase 3 admission needs an exact camera switch profile under an admitte
   for (const [model, type] of [
     ['T8114-Z', 9],
     ['T8160', 19],
+    ['T8213', 91],
     ['T8214', 94],
     ['T8425', 47],
     // ha-eufy-cam#488: the transport checks their camera firmware.
@@ -323,7 +325,8 @@ test('HomeBase 3 admission needs an exact camera switch profile under an admitte
     ['T8114', 9],
     ['T8160-C', 19],
     ['T8160', 9],
-    ['T8213', 91],
+    ['T8210', 7],
+    ['T8213', 94],
     ['T8426', 87],
     ['T8170', 48],
     ['T8410C', 31],
@@ -854,7 +857,8 @@ test('the enabled state follows the cloud parameter, then reports and accepted c
 
 test('only a camera switch profile carries the field, null off its route', async () => {
   for (const [options, expected] of [
-    [{ model: 'T8213', type: 91, params: { [SWITCH]: '0' } }, undefined],
+    [{ model: 'T8213', type: 91, params: { [SWITCH]: '0' } }, true],
+    [{ model: 'T8210', type: 7, params: { [SWITCH]: '0' } }, undefined],
     [{ model: 'T8114', type: 9, params: { [SWITCH]: '0' } }, undefined],
     // Under an unadmitted HomeBase firmware the state still reads.
     [{ firmware: '2.0.9.6', params: { [SWITCH]: '0' } }, true],
@@ -1102,6 +1106,7 @@ test('discovery rows carry the cloud value on the profile route only', () => {
     h3Camera('T8214', 94, 3, [{ param_type: SWITCH, param_value: 'x' }]),
     h3Camera('T8114-Z', 9, 4, []),
     h3Camera('T8213', 91, 5, [{ param_type: SWITCH, param_value: '0' }]),
+    h3Camera('T8210', 7, 9, [{ param_type: SWITCH, param_value: '0' }]),
     // ha-eufy-cam#488: an Indoor camera under a HomeBase 3 reads the privacy parameter from
     // firmware 2.3.1.0, and has no value below it.
     { ...h3Camera('T8400', 30, 6, [{ param_type: 2001, param_value: '1' }]) },
@@ -1129,7 +1134,8 @@ test('discovery rows carry the cloud value on the profile route only', () => {
     T8425_FIXTURE: true,
     T8214_FIXTURE: null,
     'T8114-Z_FIXTURE': null,
-    T8213_FIXTURE: undefined,
+    T8213_FIXTURE: true,
+    T8210_FIXTURE: undefined,
     T8400_FIXTURE: null,
     T8410_HOMEBASE: false,
     T8400_HOMEBASE: true,
@@ -1436,7 +1442,7 @@ test('an owner with a camera on its switch route asks for device information eve
   }
   // Other models, and a profile off its route, get no extra requests.
   for (const options of [
-    { model: 'T8213', type: 91 },
+    { model: 'T8210', type: 7 },
     { model: 'T8400', type: 30 },
     { model: 'T8400', type: 30, cameraFirmware: '2.3.0.9' },
     { model: 'T8425', type: 47, standalone: true },
@@ -1468,8 +1474,8 @@ test('an owner with an accessory and a camera on its switch route gets one reque
     // Five minute rounds and no second request when the accessory round is due.
     assert.equal(asks, 5);
     // Without a camera on its route the accessory round asks again every five minutes.
-    f.t.raw.get('CAM').device_model = 'T8213';
-    f.t.raw.get('CAM').device_type = 91;
+    f.t.raw.get('CAM').device_model = 'T8210';
+    f.t.raw.get('CAM').device_type = 7;
     t.mock.timers.tick(300_000);
     assert.equal(asks, 6);
   } finally {
