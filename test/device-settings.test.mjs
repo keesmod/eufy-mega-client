@@ -1559,7 +1559,13 @@ function storageWire(f) {
     msg.writeUInt16BE(msg.length - 4, 2);
     submit(msg);
   };
-  return { read, send, acknowledge, combine };
+  const fragment = (seq, ...buffers) => {
+    const msg = Buffer.concat([packet(seq, 255).subarray(0, 8), ...buffers]);
+    msg.writeUInt16BE(msg.length - 4, 2);
+    submit(msg);
+  };
+  const payload = (free, code = 0) => packet(0, 255, free, C.CMD_SDINFO_EX, code).subarray(8);
+  return { read, send, acknowledge, combine, fragment, payload };
 }
 
 for (const seq of [0, 1])
@@ -1983,4 +1989,106 @@ test('overlapping acknowledged storage reads keep their individual replies', asy
   assert.equal(f.stationSettings().storage_free.value, 11444);
   assert.equal(f.session.messageStates.size, 0);
   assert.equal(f.session.p2pSeqMapping.size, 0);
+});
+
+for (const split of [16, 3, 17, 27])
+  test('a split storage result started before the retry, split at ' + split, async (t) => {
+    const rows = activeHomeBase2Inventory();
+    const f = await fixture(t, [rows.at(-1), rows[0]]);
+    const { read, send, fragment, payload, acknowledge } = storageWire(f);
+    const request = read();
+    const results = [];
+    f.station.on('sd info ex', (_s, _status, _total, free) => results.push(free));
+    const old = payload(9000);
+    fragment(0, payload(0, ErrorCode.ERROR_FAILED_TO_REQUEST), old.subarray(0, split));
+    assert.equal(request.sequence, 1);
+    acknowledge(request);
+    fragment(1, old.subarray(split));
+    assert.deepEqual(results, []);
+    send(2, 255, 12000);
+    assert.deepEqual(results, [12000]);
+    read();
+    send(3, 255, 10000);
+    assert.deepEqual(results, [12000, 10000]);
+    assert.equal(f.session.messageStates.size, 0);
+    assert.equal(f.session.p2pSeqMapping.size, 0);
+  });
+
+test('queued replies on the same storage channel remain bound to their own attempts', async (t) => {
+  const rows = activeHomeBase2Inventory();
+  const f = await fixture(t, [rows.at(-1), rows[0]]);
+  const { read, send, acknowledge } = storageWire(f);
+  const request = read();
+  f.session.sendCommandWithInt({ commandType: C.CMD_CAMERA_INFO, value: 255, channel: 255 });
+  acknowledge(f.session.messageStates.get(1));
+  const results = [];
+  f.station.on('sd info ex', (_s, _status, _total, free) => results.push(free));
+  send(2, 2);
+  send(2, 255, 9000);
+  send(0, 255, 0, C.CMD_SDINFO_EX, ErrorCode.ERROR_FAILED_TO_REQUEST);
+  assert.equal(request.sequence, 2);
+  acknowledge(request);
+  send(2, 255, 12000);
+  send(2, 255, 5000);
+  assert.deepEqual(results, []);
+  send(1, 255, 0, C.CMD_CAMERA_INFO);
+  assert.deepEqual(results, [12000]);
+  assert.equal(f.session.messageStates.size, 0);
+  assert.equal(f.session.p2pSeqMapping.size, 0);
+});
+
+test('a delayed ACK preserves both the queued storage reading and the following sequence', async (t) => {
+  const rows = activeHomeBase2Inventory();
+  const f = await fixture(t, [rows.at(-1), rows[0]]);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { read, send, acknowledge } = storageWire(f);
+  f.session.sendCommandWithInt({ commandType: C.CMD_CAMERA_INFO, value: 255, channel: 255 });
+  acknowledge(f.session.messageStates.get(0));
+  f.station.getStorageInfoEx();
+  const request = f.session.messageStates.get(1);
+  const results = [];
+  f.station.on('sd info ex', (_s, _status, _total, free) => results.push(free));
+  send(1, 255, 12000);
+  t.mock.timers.tick(f.session.MAX_AKNOWLEDGE_TIMEOUT + 1);
+  assert.equal(request.sequence, 1);
+  assert.equal(request.retries, 1);
+  acknowledge(request);
+  send(0, 255, 0, C.CMD_CAMERA_INFO);
+  assert.deepEqual(results, [12000]);
+  read();
+  send(2, 255, 10000);
+  assert.deepEqual(results, [12000, 10000]);
+  assert.equal(f.session.messageStates.size, 0);
+  assert.equal(f.session.p2pSeqMapping.size, 0);
+});
+
+test('every storage header and payload boundary preserves a following non-storage result', async (t) => {
+  const rows = activeHomeBase2Inventory();
+  const f = await fixture(t, [rows.at(-1), rows[0]]);
+  const { read, send, fragment, payload, acknowledge } = storageWire(f);
+  const values = [];
+  f.station.on('sd info ex', (_s, _status, _total, free) => values.push(free));
+  const results = [];
+  f.station.on('command result', (_s, reply) => results.push(reply.command_type));
+  let seq = 65530;
+  f.session.expectedSeqNo[P2PDataType.DATA] = seq;
+  f.session.p2pDataSeqNumber = seq;
+  const next = () => seq++ & 65535;
+  for (let split = 1; split < payload(0).length; split++) {
+    read();
+    const value = 9500 + split;
+    const bytes = payload(value);
+    const start = next(),
+      finish = next();
+    fragment(finish, bytes.subarray(split));
+    fragment(start, bytes.subarray(0, split));
+    assert.equal(values.at(-1), value, 'split at ' + split);
+    f.session.sendCommandWithInt({ commandType: C.CMD_CAMERA_INFO, value: 255, channel: 255 });
+    acknowledge([...f.session.messageStates.values()].at(-1));
+    send(next(), 255, 0, C.CMD_CAMERA_INFO);
+    assert.deepEqual(results.splice(0), [C.CMD_SDINFO_EX, C.CMD_CAMERA_INFO]);
+    assert.equal(f.session.messageStates.size, 0);
+    assert.equal(f.session.p2pSeqMapping.size, 0);
+  }
+  assert.equal(values.length, 27);
 });

@@ -332,8 +332,10 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   private storageAttempt = 0;
   private readonly storageSent = new WeakMap<P2PMessageState, number>();
   private readonly storageAtReceipt = new WeakMap<P2PMessage, number>();
+  private readonly storageCopies = new WeakMap<P2PMessage, Map<number, P2PMessage>>();
+  private partialDataReceipt?: number;
   private misplacedStorage?: { request: P2PMessageState; sequence: number };
-  private extraStorageDatagrams = 0;
+  private extraDataDatagrams = 0;
   private p2pDataSeqNumber = 0;
 
   private connectAddress: Address | undefined = undefined;
@@ -438,7 +440,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     this.messageVideoStates.clear();
     this.p2pSeqMapping.clear();
     this.misplacedStorage = undefined;
-    this.extraStorageDatagrams = 0;
+    this.extraDataDatagrams = 0;
 
     for (let datatype = 0; datatype < 4; datatype++) {
       this.expectedSeqNo[datatype] = 0;
@@ -467,6 +469,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   }
 
   private initializeMessageState(datatype: P2PDataType, rsaKey: NodeRSA | null = null): void {
+    if (datatype === P2PDataType.DATA) this.partialDataReceipt = undefined;
     // These callbacks read currentMessageState when they fire. Cancel them before
     // replacing their owner, including timers armed by late packets on an idle
     // stream. Otherwise an old transfer can stop media on a new connection.
@@ -1326,6 +1329,10 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
       ) {
         if (message.returnCode === ErrorCode.ERROR_FAILED_TO_REQUEST) {
           this.finishStorage(message);
+          if (message.commandType === CommandType.CMD_SDINFO_EX) {
+            message.acknowledged = false;
+            message.returnCode = undefined;
+          }
           this.messageStates.delete(message.sequence);
           message.sequence = this.seqNumber;
           message.data.writeUInt16BE(message.sequence, 2);
@@ -1393,9 +1400,12 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
       }, this.RESEND_NOT_ACKNOWLEDGED_COMMAND);
     }
 
-    if (messageState.commandType === CommandType.CMD_SDINFO_EX)
+    // A missing transport ACK retransmits the same request and sequence.
+    // Only the first send or a new request after 503 gets a new result slot.
+    const reissued = messageState.commandType === CommandType.CMD_SDINFO_EX && this.storageSent.has(messageState);
+    if (messageState.commandType === CommandType.CMD_SDINFO_EX && !reissued)
       this.storageSent.set(messageState, ++this.storageAttempt);
-    if (messageState.commandType !== CommandType.CMD_PING) {
+    if (messageState.commandType !== CommandType.CMD_PING && !reissued) {
       this.p2pSeqMapping.set(this.p2pDataSeqNumber, message.sequence);
       rootP2PLogger.trace(`Added sequence number mapping`, {
         stationSN: this.rawStation.station_sn,
@@ -1625,7 +1635,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   }
 
   private dataSequence(wire: number): number {
-    return (wire + this.offsetDataSeqNumber - this.extraStorageDatagrams) & this.MAX_SEQUENCE_NUMBER;
+    return (wire + this.offsetDataSeqNumber - this.extraDataDatagrams) & this.MAX_SEQUENCE_NUMBER;
   }
 
   /** Restrict duplicate handling to a single complete storage result. */
@@ -1636,21 +1646,34 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     return data[12];
   }
 
-  /** The command mapping is unknown until all earlier replies are parsed.
-   * Select the complete station-channel copy without choosing a request.
-   * handleData checks the actual mapped read, its channel and its send order. */
-  private preferStorageCopy(queued: P2PMessage, message: P2PMessage): boolean {
+  /** Earlier packets can contain multiple results or reissue a read. Keep
+   * the first complete correction per eligible attempt until the gap closes.
+   * Never replace an already eligible result with a later duplicate. */
+  private queueStorageCopy(queued: P2PMessage, message: P2PMessage): void {
     const channel = this.storageChannel(message);
-    if (channel === undefined) return false;
+    if (channel === undefined) return;
     const previous = this.storageChannel(queued);
-    if (previous === undefined || previous === channel) return false;
-    let matches = false;
+    if (previous === undefined) return;
+    const received = this.storageAtReceipt.get(queued) ?? 0;
     for (const request of this.messageStates.values()) {
-      if (request.commandType !== CommandType.CMD_SDINFO_EX) continue;
-      if (request.channel === previous) return false;
-      if (request.channel === channel) matches = true;
+      if (request.commandType !== CommandType.CMD_SDINFO_EX || request.channel !== channel) continue;
+      const attempt = this.storageSent.get(request);
+      if (attempt === undefined || (previous === channel && received >= attempt)) continue;
+      let copies = this.storageCopies.get(queued);
+      if (!copies) this.storageCopies.set(queued, (copies = new Map()));
+      if (!copies.has(attempt)) {
+        this.storageAtReceipt.set(message, this.storageAttempt);
+        copies.set(attempt, message);
+      }
     }
-    return matches;
+  }
+
+  private drainStorageCopy(queued: P2PMessage): void {
+    const pending = this.misplacedStorage;
+    if (!pending) return;
+    const attempt = this.storageSent.get(pending.request);
+    const copy = attempt !== undefined && this.storageCopies.get(queued)?.get(attempt);
+    if (copy && this.replacesStorage(copy)) this.parseDataMessage(copy);
   }
 
   /** For a processed copy, accept only the still-pending read. */
@@ -1668,6 +1691,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
 
   private finishStorage(request: P2PMessageState): void {
     if (request.commandType !== CommandType.CMD_SDINFO_EX) return;
+    this.storageSent.delete(request);
     if (this.misplacedStorage?.request === request) this.misplacedStorage = undefined;
     for (const [seq, mapped] of this.p2pSeqMapping)
       if (mapped === request.sequence) this.p2pSeqMapping.delete(seq);
@@ -2125,6 +2149,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
             });
             this.expectedSeqNo[dataType] = this._incrementSequence(this.expectedSeqNo[dataType]);
             this.parseDataMessage(queuedMessage);
+            if (dataType === P2PDataType.DATA) this.drainStorageCopy(queuedMessage);
             this.currentMessageState[dataType].queuedData.delete(queuedMessage.seqNo);
             queuedMessage = this.currentMessageState[dataType].queuedData.get(this.expectedSeqNo[dataType]);
           }
@@ -2161,7 +2186,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
             }, this.streamTimeouts.expectedSeqNoWait);
 
           const queued = this.currentMessageState[dataType].queuedData.get(message.seqNo);
-          if (!queued || this.preferStorageCopy(queued, message)) {
+          if (!queued) {
             if (dataType === P2PDataType.DATA) this.storageAtReceipt.set(message, this.storageAttempt);
             this.currentMessageState[dataType].queuedData.set(message.seqNo, message);
             if (transfer !== undefined && dataType === P2PDataType.BINARY)
@@ -2182,6 +2207,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
               }
             );
           } else {
+            this.queueStorageCopy(queued, message);
             rootP2PLogger.trace(
               `Received message - DATA ${P2PDataType[message.type]} - Received duplicate of a queued sequence`,
               {
@@ -2295,6 +2321,11 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   private parseDataMessage(message: P2PMessage): void {
     // All replies in this datagram arrived before any of them caused a retry.
     const received = this.storageAtReceipt.get(message) ?? this.storageAttempt;
+    // A result is only as recent as its earliest fragment. A following
+    // result in the same datagram starts at that datagram's original receipt.
+    const isData = message.type === P2PDataType.DATA;
+    let firstReceipt = isData ? Math.min(received, this.partialDataReceipt ?? received) : received;
+    let completed = 0;
     // Client addition (ha-eufy-cam#403): BINARY data of an observed transfer.
     const transfer = message.type === P2PDataType.BINARY ? this.transferCounts : undefined;
     if (
@@ -2319,6 +2350,13 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
       let data = message.data;
       let runaway_limit = 0;
       do {
+        // A split DATA header may end anywhere, including inside the magic word.
+        if (isData && data.length < this.P2P_DATA_HEADER_BYTES &&
+          !this.currentMessageBuilder[message.type].header.bytesToRead &&
+          MAGIC_WORD.startsWith(data.subarray(0, 4).toString())) {
+          this.currentMessageState[message.type].leftoverData = data;
+          break;
+        }
         // is this the first message?
         const firstPartMessage = data.subarray(0, 4).toString() === MAGIC_WORD;
 
@@ -2423,6 +2461,11 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           this.currentMessageBuilder[message.type].bytesRead ===
           this.currentMessageBuilder[message.type].header.bytesToRead
         ) {
+          // Count completed results, not just header prefixes at a packet boundary.
+          if (isData) {
+            if (completed) this.offsetDataSeqNumber++;
+            completed++;
+          }
           const completeMessage = sortP2PMessageParts(this.currentMessageBuilder[message.type].messages);
           const data_message: P2PDataMessage = {
             ...this.currentMessageBuilder[message.type].header,
@@ -2432,7 +2475,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
             dataType: message.type,
             data: completeMessage,
           };
-          this.handleData(data_message, received);
+          this.handleData(data_message, firstReceipt);
+          firstReceipt = received;
           this.initializeMessageBuilder(message.type);
           if (data.length > 0 && message.type === P2PDataType.DATA) {
             rootP2PLogger.debug(`Parsing message - DATA ${P2PDataType[message.type]} - Parsed data`, {
@@ -2445,7 +2489,6 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
               seqNumber: this.seqNumber,
               p2pDataSeqNumber: this.p2pDataSeqNumber,
             });
-            this.offsetDataSeqNumber++;
           }
         }
         runaway_limit++;
@@ -2465,6 +2508,13 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           }
         );
         this.initializeMessageBuilder(message.type);
+      }
+      if (isData) {
+        const partial = this.currentMessageState[message.type].leftoverData.length ||
+          this.currentMessageBuilder[message.type].header.bytesToRead;
+        this.partialDataReceipt = partial ? firstReceipt : undefined;
+        if (partial && !completed)
+          this.extraDataDatagrams = this._incrementSequence(this.extraDataDatagrams);
       }
     }
   }
@@ -2559,7 +2609,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           this.messageStates.get(pending.request.sequence) === pending.request &&
           this.messageStates.get(this.p2pSeqMapping.get(message.seqNo) ?? message.seqNo)?.commandType !== CommandType.CMD_SDINFO_EX
         ) {
-          this.extraStorageDatagrams = this._incrementSequence(this.extraStorageDatagrams);
+          this.extraDataDatagrams = this._incrementSequence(this.extraDataDatagrams);
           message.seqNo = pending.sequence;
         }
         const goodSeqNumber = this.p2pSeqMapping.get(message.seqNo);
