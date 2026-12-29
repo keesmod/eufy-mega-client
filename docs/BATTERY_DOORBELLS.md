@@ -184,13 +184,13 @@ upstream catalogue and its C30/C31 issue contain no other observation of the pai
 
 [#183](https://github.com/keesmod/eufy-mega-client/issues/183) admits exactly
 T8224/96 through `reportedTypes` on the T8224 profile, with the same H3 topology
-and media policy as T8224/95. Every other model keeps one exact type, and T8224
+and media policy as T8224/95. At 0.18.1 every other model kept one exact type. T8224
 with any other type, including 97, stays `unsupported_device`. The vendored
 adapter selects its behavior from the received type, so T8224/96 follows the C31
 branches. The C30 and C31 property metadata and command lists in the pinned
 catalogue are identical, both select `BatteryDoorbellCamera`, and both use the
-generic C30/C31 live payload. The only type-specific difference is a motion
-sensitivity setter this client does not expose.
+generic C30/C31 live payload. The motion sensitivity setter also sends the same
+command for both types.
 
 The per-model [adapter tests](../test/battery-doorbell.test.mjs), the
 [shared media fixtures](../test/fixtures/battery-doorbell-media.mjs) and the
