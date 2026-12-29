@@ -417,6 +417,32 @@ test('a later invalid T8213 notification cannot revive Package Guarding from a p
   }
 });
 
+test('a failed T8213 cannot prevent truncation from revoking another doorbell switch', async (t) => {
+  const broken = { ...camera({}, 'T8213', 91, 2), params: [null] };
+  const working = camera({ 2709: 1 }, 'T8213', 91, 3);
+  const rows = [owner(), broken, working];
+  const f = await fixture(t, rows);
+  assert.throws(f.row, { code: 'device_initialization_failed' });
+  const switchRow = () => settings(f.transport.device(working.device_sn)).package_guarding;
+  assert.equal(switchRow().writable, true);
+  const inv = discover(rows);
+  f.transport.reconcileSettings(inv);
+  notify(f, 1829, {
+    params: [
+      ...Array(32).fill({ dev_type: 2, param_type: 1241, param_value: '1' }),
+      { dev_type: 3, param_type: 2709, param_value: '0' },
+    ],
+  });
+  assert.equal(switchRow().value, null);
+  await f.transport.load(inv.raw, inv);
+  assert.equal(switchRow().writable, false);
+  await fails(
+    f.transport.setDeviceSetting(working.device_sn, 'package_guarding', false),
+    'unsupported_setting',
+  );
+  assert.equal(f.commands.length, 0);
+});
+
 test('the setting API validates exact input and dependencies before staging a command', async (t) => {
   const f = await fixture(t);
   for (const [key, value] of [

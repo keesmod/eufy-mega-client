@@ -1904,6 +1904,8 @@ export class DeviceTransport extends EventEmitter {
       if (!parameters.size && !address) continue;
       const state = this.settingState(serial);
       for (const parameter of parameters) state.invalidate(parameter);
+      // A failed device has no public row. Keep invalidating its neighbours.
+      if (this.failures.has(serial)) continue;
       if (serial === id) this.emit('station', this.state(id));
       else this.emit('device', this.device(serial));
     }
