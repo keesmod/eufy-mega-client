@@ -78,6 +78,10 @@ Open a [local session](docs/API.md#read-only-local-mower-session-0130) for mower
 Call `connect()` explicitly and pass authentication challenges to your own user interface. The
 library does not retry authentication or physical commands automatically.
 
+The 0.31.19 candidate adds [camera, doorbell and HomeBase settings](docs/API.md#device-settings-03119).
+Read the current device or station state to find its controls and limits. A
+model name alone cannot tell you which settings are available.
+
 ## Feature status
 
 Status labels:

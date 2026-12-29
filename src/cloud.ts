@@ -353,6 +353,27 @@ export class MegaCloud {
     );
   }
 
+  /** #563. A shared administrator needs the grant on the actual device and
+   * its HomeBase. A guest or an ambiguous share never inherits the owner's ID. */
+  canConfigure(owner: WireDevice, target: WireDevice): boolean {
+    const user = this.session?.userId;
+    const admin = owner.member?.admin_user_id;
+    if (
+      !this.connected ||
+      typeof user !== 'string' ||
+      !user.trim() ||
+      typeof admin !== 'string' ||
+      !admin.trim()
+    )
+      return false;
+    if (this.ownsStation(owner)) return !target.member || target.member.admin_user_id === user;
+    if (owner.device_model !== 'T8030') return false;
+    const administrator = (row: WireDevice) =>
+      row.member?.member_user_id === user &&
+      row.member.member_type === 1 &&
+      row.member.admin_user_id === owner.member.admin_user_id;
+    return administrator(owner) && administrator(target);
+  }
   canDeleteRecording(owner: WireDevice, camera: WireDevice): boolean {
     return this.allowDeletion && homeBase2Pair(camera, owner) && this.ownsStation(owner);
   }

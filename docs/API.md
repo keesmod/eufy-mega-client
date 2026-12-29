@@ -1712,6 +1712,57 @@ a HomeBase 3, see the
 [model matrix](MODEL_MATRIX.md#reported-t8425-light-state-2026-12-05). Which
 route carries it is unknown.
 
+## Device settings, 0.31.19
+
+Read `(await client.getDeviceState(cameraId)).settings` or
+`(await client.getStationState(stationId)).settings` and follow subsequent
+device and station events. The optional array belongs to that state only.
+Discovery rows do not include it. Replace it on every update. Settings are
+experimental on [eligible models](MODEL_MATRIX.md#device-settings-03119).
+
+Each `DeviceSetting` has a stable `key`, a `type`, a `value` and a boolean
+`writable`. Use a boolean for a `switch`, an integer within the inclusive
+`min` and `max` at the reported `step` for a `number`, or one of the exact
+string IDs in `options` for a `select`. A `sensor` is read-only. Missing or
+unrecognized readings do not have a default. A `null` value is unknown.
+
+```ts
+const { settings } = await client.getDeviceState(cameraId);
+const clip = settings?.find((row) => row.key === 'recording_clip_length');
+if (clip?.type === 'number' && clip.writable && clip.min <= 30 && clip.max >= 30) {
+  await client.setDeviceSetting(cameraId, clip.key, 30);
+}
+```
+
+`setDeviceSetting(id, key, value, signal?)` resolves after the HomeBase
+accepts every part, or immediately for an unchanged setting. This is not a
+physical read-back. The next local report takes precedence, even if it
+repeats the previous reading. The client requests fresh camera information
+after acceptance. In custom recording mode the clip length, retrigger
+interval and early stop controls unlock after the camera reports that mode.
+Editing a shared value such as a radar sector or a detection category needs
+a complete local reading on this connection. Wait for a new report before
+editing another member of that group. Keep at least one detection category.
+
+Writes require a current owner account, or an explicit matching administrator
+grant on both the T8030 and target. Use an open encrypted LAN connection.
+An active stream or recording operation can yield `station_busy`. A missing
+grant or unsupported control yields `unsupported_setting`, an invalid choice
+or range yields `invalid_setting`, and an explicit refusal yields
+`setting_rejected`. A cancellation, lost connection or
+`device_request_timeout` can leave a change uncertain. Do not retry
+automatically. Check the next device report. A two-part LED change can have
+partially succeeded.
+
+Storage sensors `storage_total`, `storage_used` and `storage_free` describe
+internal media in MiB. The corresponding `disk_*` keys describe a separate
+SATA disk. The T8030 gets a storage query on an idle encrypted session at
+most once per ten minutes per connection. The T8010 uses passive readings
+only. A local `rtspEndpoint` can appear on the camera while `rtsp_stream` is
+enabled if the camera reports a matching private LAN host. Its only fields
+are `host`, `port` and `path`. It does not contain credentials. Treat the
+address as private and discard it on disconnect.
+
 ## Camera switch, 0.31.11
 
 `setEnabled(cameraId, enabled, signal?)` switches a camera itself on (`true`) or

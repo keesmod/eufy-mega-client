@@ -1,0 +1,798 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setImmediate as turn } from 'node:timers/promises';
+import { EufyMegaClient } from '../dist/index.js';
+import { DeviceTransport } from '../dist/device-transport.js';
+import { discover } from '../dist/discovery.js';
+import { deviceProfiles } from '../dist/device-profiles.js';
+import { cameraSettings } from '../dist/device-settings.js';
+import { prepareSetting, sendSetting } from '../dist/setting-command.js';
+import { rtspEndpoint } from '../dist/rtsp-endpoint.js';
+import { CommandType as C, ErrorCode, P2PDataType } from '../dist/vendor/p2p/types.js';
+import { cloudFixture } from './fixtures/mega-cloud.mjs';
+import { activeHomeBase2Inventory } from './fixtures/homebase2.mjs';
+
+const hub = 'T8030_FIXTURE';
+const ip = '192.168.11.210';
+const owner = () => ({
+  category: 'eufy_security',
+  device_sn: hub,
+  parent_sn: '',
+  device_model: 'T8030',
+  device_type: 18,
+  main_sw_version: '3.8.9.4',
+  p2p_did: 'SYNTHETIC-000002-ABCDE',
+  p2p_license: 'SYNTHETIC',
+  member: { admin_user_id: 'fixture-user' },
+  params: parameters({ 1176: ip }),
+});
+function parameters(record) {
+  return Object.entries(record).map(([key, v]) => ({
+    param_type: Number(key),
+    param_value: typeof v === 'object' ? JSON.stringify(v) : String(v),
+  }));
+}
+const camera = (record = {}, model = 'T8160', type = 19, channel = 2) => ({
+  category: 'eufy_security',
+  device_sn: model + '_FIXTURE_' + channel,
+  parent_sn: hub,
+  device_model: model,
+  device_type: type,
+  device_channel: channel,
+  device_name: 'Fixture',
+  main_sw_version: '3.4.3.0',
+  params: parameters(record),
+});
+const settings = (row) => Object.fromEntries((row.settings ?? []).map((s) => [s.key, s]));
+const fails = (p, code) => assert.rejects(p, { code });
+const sample = {
+  1011: 1,
+  1015: 1,
+  1045: 1,
+  1145: 0,
+  1210: 5,
+  1214: 1,
+  1230: 95,
+  1240: 0,
+  1241: 1,
+  1246: 2,
+  1249: 30,
+  1250: 12,
+  1251: 0,
+  1277: 2,
+  1286: 3,
+  1288: 0,
+  1289: 2,
+  1293: 1,
+  1298: 3,
+  1401: 70,
+  1403: 1,
+  1705: 5,
+};
+
+async function fixture(t, rows = [owner(), camera(sample)], options = {}) {
+  const [base, d] = rows;
+  const id = d.device_sn,
+    parent = base.device_sn;
+  const transport = new DeviceTransport({ canConfigure: () => true, ...options });
+  const inventory = discover(rows);
+  await transport.load(inventory.raw, inventory);
+  const station = transport.stations.get(parent);
+  const session = station.p2pSession;
+  const commands = [];
+  let refresh = 0,
+    closes = 0;
+  session.connected = true;
+  session.connectAddress = { host: ip, port: 32108 };
+  transport.encryption.set(parent, 'lan-derived');
+  session._sendCommand = async (msg) => {
+    commands.push(msg);
+  };
+  station.getCameraInfo = () => {
+    refresh++;
+  };
+  station.close = async () => {
+    closes++;
+    session.connected = false;
+    station.emit('close', station);
+  };
+  t.after(async () => {
+    session.connected = false;
+    await transport.close();
+  });
+  return {
+    id,
+    parent,
+    transport,
+    station,
+    session,
+    commands,
+    refresh: () => refresh,
+    closes: () => closes,
+    row: () => transport.device(id),
+    settings: () => settings(transport.device(id)),
+    stationSettings: () => settings(transport.state(parent)),
+    set: (key, value, signal, current) =>
+      transport.setDeviceSetting(id, key, value, signal, current),
+    report: (record) =>
+      station.onCameraInfo({
+        params: parameters(record).map((p) => ({ ...p, dev_type: d.device_channel })),
+      }),
+    result: (code = 0, index = commands.length - 1, overrides = {}) => {
+      const msg = commands[index];
+      assert.ok(msg);
+      station.emit('command result', station, {
+        channel: msg.p2pCommand.channel,
+        command_type: msg.nestedCommandType ?? msg.p2pCommand.commandType,
+        return_code: code,
+        customData: msg.customData,
+        ...overrides,
+      });
+    },
+  };
+}
+
+test('T8160 reports its actual levels, timings and inverted bits without protocol defaults', async (t) => {
+  const f = await fixture(t);
+  const all = f.settings();
+  assert.equal(Object.keys(all).length, 26);
+  assert.deepEqual(all.recording_clip_length, {
+    key: 'recording_clip_length',
+    type: 'number',
+    min: 5,
+    max: 120,
+    step: 1,
+    value: 30,
+    writable: true,
+  });
+  assert.equal(all.recording_retrigger_interval.min, 5);
+  assert.equal(all.recording_retrigger_interval.max, 60);
+  assert.equal(all.power_working_mode.value, 'custom_recording');
+  assert.equal(all.motion_detection_sensitivity.value, 5);
+  assert.equal(all.night_vision.value, 'spotlight');
+  assert.equal(all.speaker_volume.value, 'medium');
+  assert.equal(all.light_brightness.value, 'medium');
+  assert.equal(all.watermark.value, 'timestamp');
+  assert.equal(all.microphone.value, false);
+  assert.equal(all.audio_recording.value, true);
+  assert.equal(all.recording_end_clip_motion_stops.value, true);
+  assert.equal(all.notification_type.value, 'include_thumbnail');
+  assert.equal(all.motion_human.value, true);
+  assert.equal(all.motion_human.writable, false);
+  assert.equal(all.motion_vehicle.value, false);
+  assert.equal(all.motion_detection_type, undefined);
+  assert.equal(all.rtsp_stream.value, false);
+  assert.equal(f.commands.length, 0);
+  all.watermark.options.length = 0;
+  assert.equal(f.settings().watermark.options.length, 3);
+  f.report({
+    1210: '5garbage',
+    1246: 'bad',
+    1249: 400,
+    1011: 2,
+    1288: 'off',
+    1251: 1,
+    1277: 3,
+    1230: 98,
+    1401: 55,
+  });
+  const after = f.settings();
+  for (const key of [
+    'motion_detection_sensitivity',
+    'power_working_mode',
+    'recording_clip_length',
+    'motion_detection',
+    'audio_recording',
+    'night_vision',
+    'speaker_volume',
+    'light_brightness',
+  ])
+    assert.equal(after[key], undefined, key);
+  assert.equal(after.recording_end_clip_motion_stops.value, false);
+  assert.equal(after.recording_end_clip_motion_stops.writable, false);
+});
+
+test('missing settings, firmware mismatch, unlisted variants and ambiguous channels do not grant writes', async (t) => {
+  const blank = await fixture(t, [owner(), camera()]);
+  assert.equal(blank.row().settings, undefined);
+  assert.equal(blank.stationSettings().alarm_volume, undefined);
+  for (const rows of [
+    [{ ...owner(), main_sw_version: 'invalid' }, camera(sample)],
+    [owner(), camera(sample, 'T8160-X', 19)],
+    [owner(), camera(sample), camera(sample, 'T8213', 91, 2)],
+    [owner(), camera(sample), camera({}, 'T9999', 999, '02')],
+    [owner(), camera(sample, 'T8160', 19, 255)],
+    [owner(), camera(sample, 'T8530', 55)],
+  ]) {
+    const f = await fixture(t, rows);
+    assert.deepEqual(f.settings(), {});
+    await fails(f.set('status_led', false), 'unsupported_setting');
+    assert.equal(f.commands.length, 0);
+  }
+});
+
+test('a T8140-R on T8010 has its own ranges and PIR encoding, with no HomeBase 3 mask or light', async (t) => {
+  const list = activeHomeBase2Inventory();
+  const base = list.at(-1),
+    d = list[0];
+  d.params = parameters({ 1210: 118, 1230: 92, 1252: 2, 1298: 3, 1401: 70, 1277: 1, 1013: 1 });
+  const f = await fixture(t, [base, d]);
+  const all = f.settings();
+  assert.equal(all.motion_detection_type.value, 'all_motions');
+  assert.equal(all.speaker_volume.value, 'medium');
+  assert.equal(all.auto_night_vision.value, true);
+  assert.equal(all.night_vision, undefined);
+  assert.equal(all.motion_human, undefined);
+  assert.equal(all.light_brightness, undefined);
+  assert.equal(all.motion_detection_sensitivity.value, 2);
+  const p = f.set('motion_detection_sensitivity', 6);
+  assert.equal(f.commands[0].p2pCommand.value, 20);
+  f.result();
+  await p;
+  f.report({ 1210: 119 });
+  assert.equal(f.settings().motion_detection_sensitivity, undefined);
+});
+
+test('T8213 doorbell LED keeps all three choices and its own chime, view and power controls', async (t) => {
+  const f = await fixture(t, [
+    owner(),
+    camera(
+      {
+        1716: 0,
+        1246: 0,
+        1249: 60,
+        1250: 2,
+        1702: 1,
+        1703: 0,
+        1704: 1,
+        1708: 37,
+        1717: 10,
+        1718: 7,
+        2700: 12,
+        2707: { radar_wd_distance: 2 },
+        2708: { radar_wd_time: 4 },
+        2723: { ai_bottom_switch: 0, ai_front_switch: 0 },
+        2709: 1,
+        2712: 0,
+        2714: 1,
+        1145: 1,
+        1214: 1,
+      },
+      'T8213',
+      91,
+    ),
+  ]);
+  const all = f.settings();
+  assert.equal(all.rtsp_stream, undefined);
+  assert.equal(all.status_led, undefined);
+  assert.deepEqual(all.status_led_mode.options, ['off', 'all_day', 'at_night']);
+  assert.equal(all.chime_homebase_ringtone_type.value, 'ding');
+  assert.equal(all.power_working_mode.value, 'balanced_surveillance');
+  assert.equal(all.recording_retrigger_interval.min, 2);
+  assert.equal(all.recording_clip_length.writable, false);
+  assert.equal(all.watermark.value, 'off');
+  assert.equal(all.dual_cam_view.value, 'split_view');
+  assert.equal(all.loitering_detection_length.value, '30s');
+  assert.equal(all.loitering_detection_range.value, '4ft');
+  assert.equal(all.delivery_guard.value, false);
+  assert.equal(all.package_guarding.value, true);
+  assert.equal(all.package_live_check.value, true);
+  assert.equal(all.uncollected_package_alert.value, false);
+  assert.equal(all.ringtone_volume.value, 37);
+  await fails(f.set('recording_clip_length', 40), 'unsupported_setting');
+  for (const [name, n] of [
+    ['at_night', 2],
+    ['all_day', 1],
+    ['off', 0],
+  ]) {
+    const p = f.set('status_led_mode', name);
+    assert.equal(JSON.parse(f.commands.at(-1).p2pCommand.value).payload.light_enable, n);
+    f.result();
+    await p;
+  }
+  f.report({ 2723: { ai_bottom_switch: 1024, ai_front_switch: 1 } });
+  assert.equal(f.settings().delivery_guard, undefined);
+});
+
+test('the setting API validates exact input and dependencies before staging a command', async (t) => {
+  const f = await fixture(t);
+  for (const [key, value] of [
+    ['speaker_volume', 95],
+    ['recording_clip_length', '30'],
+    ['recording_clip_length', 30.5],
+    ['recording_retrigger_interval', 4],
+    ['recording_clip_length', 121],
+    ['speaker', 1],
+    ['rtsp_stream', 'false'],
+    ['watermark', 'on'],
+    ['motion_detection_sensitivity', NaN],
+  ])
+    await fails(f.set(key, value), 'invalid_setting');
+  for (const key of [
+    '__proto__',
+    'setGuardMode',
+    'alarm_volume',
+    'rtsp_password',
+    'custom_rtspStreamUrl',
+    'format',
+    '',
+  ])
+    await fails(f.set(key, true), 'unsupported_setting');
+  await fails(f.set('speaker', false, AbortSignal.abort()), 'cancelled');
+  await f.set('speaker', true);
+  assert.equal(f.commands.length, 0);
+  const p = f.set('power_working_mode', 'optimal_surveillance');
+  f.result();
+  await p;
+  assert.equal(f.settings().recording_clip_length.writable, false);
+  await fails(f.set('recording_clip_length', 40), 'unsupported_setting');
+  f.report({ 1246: 2 });
+  assert.equal(f.settings().recording_clip_length.writable, true);
+  assert.equal(f.refresh(), 1);
+  f.transport.encryption.clear();
+  await fails(f.set('speaker', false), 'device_disconnected');
+});
+
+test('only the exact command result counts, both LEDs must accept and concurrent operations stay out', async (t) => {
+  const f = await fixture(t);
+  const p = f.set('status_led', false);
+  assert.equal(f.commands[0].p2pCommand.commandType, 1045);
+  assert.equal(f.commands[0].p2pCommand.value, 0);
+  assert.equal(f.commands[0].p2pCommand.channel, 2);
+  assert.equal(f.commands[0].customData.dispatchOnce(), false);
+  f.result(0, 0, { customData: { ...f.commands[0].customData } });
+  f.result(0, 0, { channel: 3 });
+  f.result(0, 0, { command_type: 1056 });
+  assert.equal(f.commands.length, 1);
+  await fails(f.set('motion_detection', false), 'station_busy');
+  await fails(f.transport.load(new Map()), 'devices_busy');
+  f.result();
+  assert.equal(f.commands[1].p2pCommand.commandType, 1056);
+  assert.equal(f.commands[1].p2pCommand.value, 0);
+  assert.equal(f.settings().status_led.value, true);
+  f.result(0, 0);
+  assert.equal(f.transport.commands.has(hub), true);
+  f.result();
+  await p;
+  assert.equal(f.settings().status_led.value, false);
+  assert.equal(f.transport.commands.has(hub), false);
+  assert.equal(f.refresh(), 1);
+  // Even an identical report supersedes an assumed setting.
+  f.report({ 1045: 1 });
+  assert.equal(f.settings().status_led.value, true);
+});
+
+test('one HomeBase 3 choice preserves siblings, ignores a repeated Off and waits for a new report', async (t) => {
+  const f = await fixture(t);
+  await fails(f.set('motion_vehicle', true), 'unsupported_setting');
+  f.report({ 1298: 3 });
+  await f.set('motion_vehicle', false);
+  assert.equal(f.commands.length, 0);
+  await fails(f.set('motion_human', false), 'invalid_setting');
+  f.report({ 1298: 3 | 8192 });
+  const p = f.set('motion_vehicle', true);
+  const first = f.commands.at(-1);
+  assert.equal(first.nestedCommandType, 1298);
+  assert.deepEqual(JSON.parse(first.p2pCommand.value).payload, {
+    ai_detect_type: 8199,
+    channel: 2,
+  });
+  f.result();
+  await p;
+  assert.equal(f.settings().motion_vehicle.value, true);
+  assert.equal(f.settings().motion_pet.writable, false);
+  await fails(f.set('motion_pet', true), 'unsupported_setting');
+  f.report({ 1298: 8199 });
+  assert.equal(f.settings().motion_pet.writable, true);
+  const next = f.set('motion_recognition', true);
+  assert.equal(
+    JSON.parse(f.commands.at(-1).p2pCommand.value).payload.ai_detect_type,
+    8199 | 131072 | 65536,
+  );
+  // A concurrent device report wins over the older command's acknowledgement.
+  f.report({ 1298: 7 });
+  f.result();
+  await next;
+  assert.equal(f.settings().motion_recognition.value, false);
+  f.station.emit('close', f.station);
+  assert.equal(f.settings().motion_human.writable, false);
+});
+
+test('rejection preserves a reading, partial LED results and timeouts leave it unknown', async (t) => {
+  const f = await fixture(t);
+  const a = f.set('speaker', false);
+  f.result(451);
+  await fails(a, 'setting_rejected');
+  assert.equal(f.closes(), 0);
+  assert.equal(f.settings().speaker.value, true);
+  const p = f.set('status_led', false);
+  f.result();
+  f.result(451);
+  await fails(p, 'device_request_timeout');
+  assert.equal(f.closes(), 1);
+  assert.equal(f.settings().status_led.value, null);
+  assert.equal(f.settings().status_led.writable, false);
+  f.report({ 1045: 0 });
+  assert.equal(f.settings().status_led.value, null);
+  f.session.connected = true;
+  f.transport.encryption.set(hub, 'cipher');
+  f.report({ 1045: 0 });
+  assert.equal(f.settings().status_led.value, false);
+  const g = await fixture(t);
+  const failed = g.set('speaker', false);
+  g.result(ErrorCode.ERROR_FAILED_TO_REQUEST);
+  await fails(failed, 'device_request_timeout');
+  assert.equal(g.commands.length, 1);
+  assert.equal(g.settings().speaker.value, null);
+});
+
+test('queued settings lose their send grant on cancellation, changed identity or a newer shared report', async (t) => {
+  for (const reason of ['cancel', 'identity', 'report']) {
+    const f = await fixture(t);
+    const controller = new AbortController();
+    let current = true;
+    f.report({ 1298: 3 });
+    f.session.keyWithoutAnswerPending = true;
+    const p = f.set('motion_vehicle', true, controller.signal, () => current);
+    assert.equal(f.commands.length, 0);
+    assert.equal(f.session.sendQueue.length, 1);
+    const queued = f.session.sendQueue[0];
+    if (reason === 'identity') current = false;
+    if (reason === 'report') f.report({ 1298: 11 });
+    if (reason === 'cancel') controller.abort();
+    f.session.keyWithoutAnswerPending = false;
+    f.session.sendQueuedMessage();
+    await fails(p, reason === 'cancel' ? 'cancelled' : 'unsupported_setting');
+    assert.equal(queued.customData.dispatchOnce(), false);
+    assert.equal(f.commands.length, 0);
+    assert.equal(f.transport.commands.size, 0);
+  }
+});
+
+test('settings settle once on timeout without listeners, data or a later dispatch', async (t) => {
+  const f = await fixture(t);
+  const before = f.station.listenerCount('command result');
+  const binding = f.transport
+    .settingBindings(f.id)
+    .find((b) => b.setting.key === 'power_working_mode');
+  const parts = prepareSetting(f.station, 2, binding, 'optimal_surveillance');
+  await fails(
+    sendSetting(f.station, parts, new AbortController().signal, () => true, 10),
+    'device_request_timeout',
+  );
+  assert.equal(f.station.listenerCount('command result'), before);
+  assert.equal(f.commands[0].customData.dispatchOnce(), false);
+  assert.throws(() => parts[0].send(() => true));
+  assert.equal(f.commands.length, 1);
+  const bad = { ...binding, write: () => {} };
+  assert.throws(() => prepareSetting(f.station, 2, bad, 'optimal_surveillance'), {
+    code: 'unsupported_setting',
+  });
+  assert.throws(() => prepareSetting(f.station, 3, binding, 'optimal_surveillance'), {
+    code: 'unsupported_setting',
+  });
+  assert.throws(
+    () => prepareSetting(f.station, 2, { ...binding, property: 'other' }, 'optimal_surveillance'),
+    { code: 'unsupported_setting' },
+  );
+});
+
+test('HomeBase settings and storage are separate from the camera, with no unsolicited writes', async (t) => {
+  const base = owner();
+  base.params.push(...parameters({ 1292: 15, 1235: 10, 1281: 1, 1253: 0 }));
+  const f = await fixture(t, [base, camera(sample)]);
+  assert.equal(f.stationSettings().time_format.value, '12h');
+  assert.equal(f.stationSettings().prompt_volume.min, 0);
+  assert.equal(f.stationSettings().alarm_volume.min, 1);
+  assert.equal(f.stationSettings().alarm_tone.value, 'alarm_1');
+  assert.equal(f.settings().prompt_volume, undefined);
+  await fails(f.transport.setDeviceSetting(hub, 'microphone', true), 'unsupported_setting');
+  const p = f.transport.setDeviceSetting(hub, 'prompt_volume', 22);
+  assert.equal(f.commands[0].p2pCommand.channel, 255);
+  assert.equal(f.commands[0].nestedCommandType, 1292);
+  f.result();
+  await p;
+  assert.equal(f.stationSettings().prompt_volume.value, 22);
+  f.station.updateRawProperty(1292, '15', 'p2p');
+  await turn();
+  assert.equal(f.stationSettings().prompt_volume.value, 15);
+  const info = {
+    emmc_info: { disk_size: 14500, disk_used: 3500, work_status: 0, health: 0 },
+    hdd_info: {
+      disk_size_1024: 225600,
+      system_size: 10,
+      system_size_data: 10,
+      video_used: 20,
+      work_status: 0,
+      health: 0,
+      parted_status: 1,
+    },
+  };
+  f.station.emit('storage info hb3', f.station, 2, info);
+  assert.equal(f.stationSettings().storage_free, undefined);
+  f.station.emit('storage info hb3', f.station, 0, info);
+  assert.equal(f.stationSettings().storage_free.value, 11000);
+  assert.equal(f.stationSettings().disk_used.value, 40);
+  await fails(f.transport.setDeviceSetting(hub, 'disk_used', 1), 'unsupported_setting');
+  f.station.emit('storage info hb3', f.station, 255, { emmc_info: info.emmc_info });
+  assert.equal(f.stationSettings().disk_used, undefined);
+  f.transport.refreshStorage(hub, f.station);
+  f.transport.refreshStorage(hub, f.station);
+  assert.equal(f.commands.filter((c) => c.nestedCommandType === 1307).length, 1);
+  f.station.emit('close', f.station);
+  assert.equal(f.stationSettings().storage_total, undefined);
+});
+
+test('only sanitized, owner-bound RTSP information leaves the authenticated session', async (t) => {
+  const f = await fixture(t);
+  const url = 'rtsp://synthetic:private@' + ip + '/live7';
+  const event = (value = url, channel = 2) => f.station.emit('rtsp url', f.station, channel, value);
+  event();
+  assert.equal(f.row().rtspEndpoint, undefined);
+  f.report({ 1145: 1 });
+  event(url, 3);
+  assert.equal(f.row().rtspEndpoint, undefined);
+  event();
+  assert.deepEqual(f.row().rtspEndpoint, { host: ip, port: 554, path: '/live7' });
+  assert.equal(JSON.stringify(f.row()).includes('private'), false);
+  f.row().rtspEndpoint.port = 500;
+  assert.equal(f.row().rtspEndpoint.port, 554);
+  event('rtsp://' + ip + ':8554/live');
+  assert.equal(f.row().rtspEndpoint.port, 8554);
+  f.report({ 1145: 0 });
+  f.report({ 1145: 1 });
+  assert.equal(f.row().rtspEndpoint, undefined);
+  for (const entry of [
+    url + '?password=private',
+    url + '#private',
+    url + '/../live0',
+    'rtsp://192.168.11.211/live7',
+    'rtsp://' + ip + ':0/live',
+    'rtsp://' + ip + ':65536/live',
+    'https://' + ip + '/live2',
+    'rtsp://' + ip + '/secret',
+    'rtsp://' + ip + '/live9000',
+    undefined,
+  ]) {
+    event(entry ?? '');
+    assert.equal(f.row().rtspEndpoint, undefined);
+  }
+  assert.equal(rtspEndpoint('rtsp://8.8.8.8/live2', '8.8.8.8'), undefined);
+  event();
+  f.station.emit('close', f.station);
+  f.transport.encryption.set(hub, 'lan-derived');
+  assert.equal(f.row().rtspEndpoint, undefined);
+});
+
+test('the public API binds an administrative grant to the signed-in user and the exact device', async (t) => {
+  const base = owner(),
+    d = camera({ 1241: 1, 1298: 3 });
+  const rows = [base, d];
+  const cloud = cloudFixture({ inventory: rows });
+  const client = new EufyMegaClient(cloud.options);
+  t.after(() => client.close());
+  await client.connect();
+  const refresh = async () => {
+    const result = await client.discoverDevices();
+    assert.equal(
+      result.devices.some((row) => row.settings),
+      false,
+    );
+    return settings(await client.getDeviceState(d.device_sn)).speaker.writable;
+  };
+  assert.equal(await refresh(), true);
+  const admin = { admin_user_id: 'other-owner', member_type: 1, member_user_id: 'fixture-user' };
+  base.member = { ...admin };
+  assert.equal(await refresh(), false);
+  d.member = { ...admin, member_type: 0 };
+  assert.equal(await refresh(), false);
+  await fails(client.setDeviceSetting(d.device_sn, 'speaker', false), 'unsupported_setting');
+  d.member = { ...admin, member_user_id: 'different' };
+  assert.equal(await refresh(), false);
+  d.member = { ...admin };
+  assert.equal(await refresh(), true);
+  d.member.admin_user_id = '';
+  base.member.admin_user_id = '';
+  assert.equal(client.cloud.canConfigure(base, d), false);
+  d.member.admin_user_id = 'other-owner';
+  base.member.admin_user_id = 'other-owner';
+  const tr = client.transport;
+  const station = tr.stations.get(hub),
+    session = station.p2pSession;
+  session.connected = true;
+  tr.encryption.set(hub, 'lan-derived');
+  session._sendCommand = async () => assert.fail('stale discovery must never send');
+  session.keyWithoutAnswerPending = true;
+  const p = client.setDeviceSetting(d.device_sn, 'speaker', false);
+  await turn();
+  assert.equal(session.sendQueue.length, 1);
+  d.member.member_type = 0;
+  await client.discoverDevices();
+  session.keyWithoutAnswerPending = false;
+  session.sendQueuedMessage();
+  await fails(p, 'unsupported_setting');
+  session.connected = false;
+  assert.equal(await refresh(), false);
+});
+
+test('a shared HomeBase 2 account cannot set camera parameters or volumes', async (t) => {
+  const rows = activeHomeBase2Inventory();
+  for (const d of rows)
+    d.member = { admin_user_id: 'different', member_type: 1, member_user_id: 'fixture-user' };
+  rows[0].params = parameters({ 1230: 90 });
+  rows.at(-1).params = parameters({ 1235: 7 });
+  const client = new EufyMegaClient(cloudFixture({ inventory: rows }).options);
+  t.after(() => client.close());
+  await client.connect();
+  const id = rows[0].device_sn;
+  await fails(client.setDeviceSetting(id, 'speaker_volume', 'high'), 'unsupported_setting');
+  await fails(
+    client.setDeviceSetting(rows.at(-1).device_sn, 'alarm_volume', 9),
+    'unsupported_setting',
+  );
+  rows.at(-1).member.admin_user_id = 'fixture-user';
+  await client.discoverDevices();
+  assert.equal(settings(await client.getDeviceState(id)).speaker_volume.writable, false);
+  rows[0].member = { admin_user_id: 'fixture-user' };
+  await client.discoverDevices();
+  assert.equal(settings(await client.getDeviceState(id)).speaker_volume.writable, true);
+});
+
+test('a real vendor queue and result parser forward the exact property and cannot retry it', async (t) => {
+  const f = await fixture(t);
+  const { session } = f;
+  delete session._sendCommand;
+  const frames = [];
+  session.connectAddress = { host: '192.0.2.1', port: 32108 };
+  session.sendMessage = async (_name, _address, _type, data) => {
+    frames.push(data);
+  };
+  session.socket.send = (msg, _port, _host, cb) => cb?.(null, msg.length);
+  const reply = (code) => {
+    const messages = [...session.messageStates.values()];
+    assert.equal(messages.length, 1);
+    const [state] = messages;
+    assert.equal(state.channel, 2);
+    const ack = Buffer.from([0xf1, 0xd1, 0, 6, 0xd1, P2PDataType.DATA, 0, 1, 0, 0]);
+    ack.writeUInt16BE(state.sequence, 8);
+    session.handleMsg(ack, { address: '192.0.2.1', port: 32108, family: 'IPv4', size: 10 });
+    const data = Buffer.alloc(4);
+    data.writeInt32LE(code);
+    session.handleData({
+      dataType: P2PDataType.DATA,
+      type: 1,
+      seqNo: state.sequence,
+      commandId: state.commandType,
+      bytesToRead: 4,
+      signCode: 0,
+      channel: 0,
+      data,
+    });
+  };
+  const write = f.set('notification_type', 'text_only');
+  assert.equal(frames.length, 1);
+  reply(0);
+  await write;
+  assert.equal(f.settings().notification_type.value, 'text_only');
+  const next = f.set('microphone', true);
+  reply(ErrorCode.ERROR_FAILED_TO_REQUEST);
+  await fails(next, 'device_request_timeout');
+  await turn();
+  assert.equal(frames.length, 2);
+  assert.equal(f.settings().microphone.value, null);
+});
+
+// Exercise the adapter's own encoders for every admitted type, without
+// manufacturing hardware support for the resulting commands.
+test('every advertised scalar choice and range endpoint prepares for the correct nonzero channel', async (t) => {
+  const rows = [];
+  for (const [model, profile] of Object.entries(deviceProfiles)) {
+    if (
+      profile.kind !== 'camera' ||
+      profile.family === 'integrated' ||
+      profile.features.live === 'blocked'
+    )
+      continue;
+    for (const type of [profile.type, ...(profile.reportedTypes ?? [])])
+      rows.push(camera({}, model, type, rows.length + 1));
+  }
+  const f = await fixture(t, [owner(), ...rows]);
+  assert.equal(f.transport.cameras.size, rows.length);
+  const keys = new Set();
+  for (const [id, d] of f.transport.cameras) {
+    for (const m of Object.values(d.getPropertiesMetadata())) {
+      if (!m.writeable || !m.readable || typeof m.key !== 'number') continue;
+      let seed = String(
+        m.type === 'boolean' ? 1 : m.states ? Object.keys(m.states)[0] : (m.min ?? 1),
+      );
+      if (m.key === 1210 && d.isCamera2Product()) seed = '118';
+      if (m.key === 1210 && [1, 4].includes(d.getDeviceType())) seed = '190';
+      if (m.key === 1298) seed = String(3 | 4 | 8 | 32768 | 65536 | 131072);
+      if (m.key === 1710)
+        seed = JSON.stringify({
+          notification_ring_onoff: 1,
+          notification_motion_onoff: 1,
+          notification_style: 2,
+        });
+      if (m.key === 2707) seed = JSON.stringify({ radar_wd_distance: 2 });
+      if (m.key === 2708) seed = JSON.stringify({ radar_wd_time: 2 });
+      if (m.key === 2723) seed = JSON.stringify({ ai_front_switch: 0, ai_bottom_switch: 1024 });
+      if (m.key === 1246) seed = '2';
+      if ([2705, 2716, 2715, 1421, 1422].includes(m.key)) continue;
+      if ([2730, 2731].includes(m.key))
+        seed = Buffer.from(
+          JSON.stringify({
+            cur_mode: 0,
+            mode_0: { quality: Number(seed) },
+            mode_1: { quality: 1 },
+          }),
+        ).toString('base64');
+      d.updateRawProperty(m.key, seed, 'p2p');
+    }
+    const bindings = cameraSettings(f.station, d);
+    assert.equal(new Set(bindings.map((b) => b.setting.key)).size, bindings.length, id);
+    for (const binding of bindings) {
+      const row = binding.setting;
+      keys.add(row.key);
+      const inputs =
+        row.type === 'switch'
+          ? [true, false]
+          : row.type === 'number'
+            ? [row.min, row.max]
+            : row.options;
+      for (const value of inputs) {
+        if (row.value === value && binding.shared) continue;
+        assert.doesNotThrow(
+          () => prepareSetting(f.station, d.getChannel(), binding, value),
+          id + ' ' + row.key + ' ' + value,
+        );
+      }
+    }
+  }
+  assert.ok(
+    keys.has('motion_tracking') && keys.has('light_brightness') && keys.has('chime_homebase'),
+  );
+  assert.equal(f.commands.length, 0);
+});
+
+test('only an encrypted session grants writes, shared reports, storage or an RTSP address', async (t) => {
+  const f = await fixture(t);
+  const event = () => f.station.emit('rtsp url', f.station, 2, 'rtsp://' + ip + '/live2');
+  f.transport.encryption.set(hub, 'none');
+  await fails(f.set('speaker', false), 'device_disconnected');
+  f.report({ 1298: 3, 1145: 1 });
+  event();
+  f.transport.refreshStorage(hub, f.station);
+  assert.equal(f.commands.length, 0);
+  f.transport.encryption.set(hub, 'cipher');
+  assert.equal(f.settings().motion_vehicle.writable, false);
+  assert.equal(f.row().rtspEndpoint, undefined);
+  f.report({ 1298: 3 });
+  assert.equal(f.settings().motion_vehicle.writable, true);
+  f.transport.cameras.get(f.id).updateRawProperty(1298, '7', 'push');
+  assert.equal(f.settings().motion_vehicle.writable, false);
+  f.session.connectAddress.host = '192.168.11.211';
+  event();
+  assert.equal(f.row().rtspEndpoint, undefined);
+  f.session.connectAddress.host = ip;
+  event();
+  assert.equal(f.row().rtspEndpoint.host, ip);
+  f.session.connectAddress.host = '192.168.11.211';
+  assert.equal(f.row().rtspEndpoint, undefined);
+});
+
+test('clip options wait for the physical custom mode reading, including after a successful command', async (t) => {
+  const f = await fixture(t);
+  f.report({ 1246: 0 });
+  assert.equal(f.settings().recording_clip_length.writable, false);
+  const p = f.set('power_working_mode', 'custom_recording');
+  f.result();
+  await p;
+  assert.equal(f.settings().power_working_mode.value, 'custom_recording');
+  await fails(f.set('recording_clip_length', 43), 'unsupported_setting');
+  f.report({ 1246: 2 });
+  const clip = f.set('recording_clip_length', 43);
+  f.result();
+  await clip;
+  assert.equal(f.settings().recording_clip_length.value, 43);
+});

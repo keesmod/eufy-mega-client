@@ -153,6 +153,14 @@ const transferCount = (value: number): number => Math.min(99999, value + 1);
 /** Client addition: a DID part cut at its first NUL, trimmed and upper-cased. */
 const didPart = (value: string): string => value.split("\0", 1)[0].trim().toUpperCase();
 
+/** Client addition (#563). One part of a setting. The payload stays private. */
+export interface PreparedSettingCommand {
+  readonly commandType: CommandType;
+  readonly channel: number;
+  readonly data: CustomData;
+  send(dispatchOnce: () => boolean): void;
+}
+
 export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
   private readonly MAX_RETRIES = 10;
   private readonly MAX_COMMAND_RESULT_WAIT = 30 * 1000;
@@ -760,6 +768,11 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     await this.sendMessage(`Cloud lookup addresses with turn server`, address, msgId, payload);
   }
 
+  /** Client addition (#563). Match LAN endpoints against the actual peer. */
+  public getConnectedHost(): string | undefined {
+    return this.connected ? this.connectAddress?.host : undefined;
+  }
+
   public isConnected(): boolean {
     return this.connected;
   }
@@ -1121,6 +1134,22 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     this.closeEnergySavingDevice();
   }
 
+  // Client addition (#563). Some setters issue more than one command. Stage
+  // the synchronous setter before sending anything, so the caller can check
+  // the whole operation and match every result by its own CustomData object.
+  private preparingSetting?: PreparedSettingCommand[];
+  public prepareSetting(encode: () => void): PreparedSettingCommand[] {
+    if (this.preparingSetting) throw new Error("Nested setting");
+    const parts: PreparedSettingCommand[] = [];
+    this.preparingSetting = parts;
+    try {
+      encode();
+      return parts;
+    } finally {
+      this.preparingSetting = undefined;
+    }
+  }
+
   private sendCommand(
     p2pcommand: P2PCommand,
     p2pcommandType: InternalP2PCommandType,
@@ -1128,6 +1157,22 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     customData?: CustomData,
     nested_commandType2?: number
   ): void {
+    if (this.preparingSetting) {
+      if (!customData?.property || customData.dispatchOnce || p2pcommand.channel === undefined)
+        throw new Error("Unexpected setting command");
+      const data = { ...customData };
+      this.preparingSetting.push({
+        commandType: nestedCommandType ?? p2pcommand.commandType,
+        channel: p2pcommand.channel,
+        data,
+        send: (dispatchOnce) => {
+          if (data.dispatchOnce || !this.connected) throw new Error("Setting unavailable");
+          data.dispatchOnce = dispatchOnce;
+          this.sendCommand(p2pcommand, p2pcommandType, nestedCommandType, data, nested_commandType2);
+        },
+      });
+      return;
+    }
     const message: P2PQueueMessage = {
       p2pCommand: p2pcommand,
       nestedCommandType: nestedCommandType,
@@ -3355,26 +3400,10 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
         case CommandType.CMD_NAS_SWITCH:
           try {
             const str = getNullTerminatedString(data, "utf8");
-            rootP2PLogger.debug(`Handle DATA ${P2PDataType[message.dataType]} - CMD_NAS_SWITCH`, {
-              stationSN: this.rawStation.station_sn,
-              payload: str,
-            });
+            // Client change (#563). A NAS response may contain credentials.
             this.emit("rtsp url", message.channel, str);
-          } catch (err) {
-            const error = ensureError(err);
-            rootP2PLogger.error(`Handle DATA ${P2PDataType[message.dataType]} - CMD_NAS_SWITCH - Error`, {
-              error: getError(error),
-              stationSN: this.rawStation.station_sn,
-              message: {
-                seqNo: message.seqNo,
-                channel: message.channel,
-                commandType: CommandType[message.commandId],
-                signCode: message.signCode,
-                type: message.type,
-                dataType: P2PDataType[message.dataType],
-                data: message.data.toString("hex"),
-              },
-            });
+          } catch {
+            rootP2PLogger.error("Invalid NAS response");
           }
           break;
         case CommandType.SUB1G_REP_UNPLUG_POWER_LINE:

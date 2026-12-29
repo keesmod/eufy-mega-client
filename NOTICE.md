@@ -17,6 +17,15 @@ MIT-licensed protocol code and research are reused from bropat/eufy-security-cli
 
 Source: https://github.com/bropat/eufy-security-client/tree/d75e7996d4cbce3839a6075bed95b752ccc3ee43
 
+The device settings adapter uses the vendored property definitions and
+synchronous Station methods. Local changes stage commands, retain the Dual
+doorbell's numeric LED mode and restrict RTSP data to the connected LAN peer.
+Storage units and share roles use the MIT protocol notes from
+alaraun/python-eufy-home-security at commit
+`ebeaa0b7d5820a8ea22f2e3316275be6ea00957f`
+([storage](https://github.com/alaraun/python-eufy-home-security/blob/ebeaa0b7d5820a8ea22f2e3316275be6ea00957f/docs/protocol/commands.md#storage-1307-verified)
+and [roles](https://github.com/alaraun/python-eufy-home-security/blob/ebeaa0b7d5820a8ea22f2e3316275be6ea00957f/docs/protocol/cloud.md#L336-L348)).
+
 The HomeBase 2 single-record delete adapts the vendored type 0 station
 database method. Local changes preserve reply transactions and explicit data
 status and prevent queuing or retransmitting this opt-in delete. See the

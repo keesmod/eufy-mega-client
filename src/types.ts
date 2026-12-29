@@ -195,7 +195,21 @@ export interface LightReportCounts {
 export interface LightReportObservation {
   routes: Record<LightReportRoute, LightReportCounts>;
 }
+/** A validated setting value. Select values are stable option identifiers. */
+export type SettingValue = boolean | number | string;
+/** A supported setting with its current reading and the limits of this device. */
+export type DeviceSetting = { key: string; writable: boolean } & (
+  | { type: 'switch'; value: boolean | null }
+  | { type: 'select'; options: readonly string[]; value: string | null }
+  | { type: 'number'; min: number; max: number; step: number; value: number | null }
+  | { type: 'sensor'; writable: false; value: number | null }
+);
+
 export interface Device {
+  /** Private LAN address only, from this session. Never includes RTSP credentials. */
+  rtspEndpoint?: { host: string; port: number; path: string };
+  /** Reported settings for this camera when available. Absent on discovery rows. */
+  settings?: readonly DeviceSetting[];
   /**
    * HomeBase 2 only. False is read-only. True allows only the modes in
    * StationState.availableModes. Other devices keep their existing contract.
@@ -513,6 +527,8 @@ export interface WireDevice extends Record<string, unknown> {
 }
 
 export interface StationState {
+  /** Reported settings for this HomeBase when available. Absent on discovery rows. */
+  settings?: readonly DeviceSetting[];
   id: string;
   connected: boolean;
   guardMode: number | null;

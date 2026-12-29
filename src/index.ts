@@ -7,6 +7,8 @@ export type {
   AuthAnswer,
   Credentials,
   Device,
+  DeviceSetting,
+  SettingValue,
   CameraCapabilities,
   CameraMediaCapability,
   PresetMoveResult,

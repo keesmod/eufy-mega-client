@@ -104,7 +104,7 @@ import {
   StreamTimeoutOptions,
   TransferCounts,
 } from "../p2p/interfaces";
-import { P2PClientProtocol } from "../p2p/session";
+import { P2PClientProtocol, type PreparedSettingCommand } from "../p2p/session";
 import {
   AlarmEvent,
   CalibrateGarageType,
@@ -1038,6 +1038,11 @@ export class Station extends TypedEmitter<StationEvents> {
     }
   }
 
+  /** Client addition (#563). Match LAN endpoints against the actual peer. */
+  public getConnectedHost(): string | undefined {
+    return this.p2pSession.getConnectedHost();
+  }
+
   public isConnected(): boolean {
     return this.p2pSession.isConnected();
   }
@@ -1677,7 +1682,12 @@ export class Station extends TypedEmitter<StationEvents> {
     );
   }
 
-  public setStatusLed(device: Device, value: boolean): void {
+  /** Client addition (#563). Stage a synchronous property setter without I/O. */
+  public prepareSetting(encode: () => void): PreparedSettingCommand[] {
+    return this.p2pSession.prepareSetting(encode);
+  }
+
+  public setStatusLed(device: Device, value: boolean | number): void {
     const propertyData: PropertyData = {
       name: PropertyName.DeviceStatusLed,
       value: value,
@@ -1937,7 +1947,9 @@ export class Station extends TypedEmitter<StationEvents> {
             cmd: CommandType.CMD_BAT_DOORBELL_SET_LED_ENABLE,
             mValue3: 0,
             payload: {
-              light_enable: value === true ? 1 : 0,
+              // Client addition (#563). The Dual reports Off/All day/At night.
+              light_enable: device.getDeviceType() === DeviceType.BATTERY_DOORBELL_PLUS && typeof value === "number"
+                ? value : value === true ? 1 : 0,
             },
           }),
           channel: device.getChannel(),

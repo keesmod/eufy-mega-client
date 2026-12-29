@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.31.19 - Unreleased
+
+- Added [model-specific camera and doorbell settings](https://github.com/keesmod/ha-eufy-cam/issues/563), experimental, not yet confirmed on hardware.
+- Added [HomeBase settings and storage readings](https://github.com/keesmod/ha-eufy-cam/issues/563), experimental, not yet confirmed on hardware.
+- Added [local RTSP address details without credentials](https://github.com/keesmod/ha-eufy-cam/issues/563), software-verified.
+
+Upgrade to 0.31.19 for the optional settings API. Roll back to 0.31.18 to remove it. Rolling back does not undo changes made to a device.
+
 ## 0.31.18 - 2026-12-28
 
 - Added [HomeBase 2 status, snapshots and live audio and video](https://github.com/keesmod/eufy-mega-client/issues/412), confirmed on one T8140-R.

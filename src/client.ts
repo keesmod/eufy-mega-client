@@ -14,6 +14,7 @@ import {
   type AuthState,
   type ClientOptions,
   type Device,
+  type SettingValue,
   type DiscoveryResult,
   type WireDevice,
   type StationState,
@@ -210,6 +211,17 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
             ? current
             : undefined;
         },
+        canConfigure: (owner, target) => {
+          const inventory = this.inventory;
+          const link = inventory?.relationships.get(target.device_sn);
+          return (
+            inventory?.raw.get(owner.device_sn) === owner &&
+            inventory?.raw.get(target.device_sn) === target &&
+            link?.kind === 'station' &&
+            link.ownerId === owner.device_sn &&
+            this.cloud.canConfigure(owner, target)
+          );
+        },
         deletionCamera: (id, stationId) => {
           const relationship = this.inventory?.relationships.get(id);
           return relationship?.kind === 'station' && relationship.ownerId === stationId
@@ -387,6 +399,31 @@ export class EufyMegaClient extends EventEmitter<ClientEvents> {
     signal?: AbortSignal,
   ): Promise<EnableSwitchResult> {
     return (await this.deviceTransport()).setEnabled(cameraId, enabled, signal);
+  }
+  /**
+   * Change one advertised setting on the current camera or HomeBase. The
+   * connection owner must accept every part of the command. No retries.
+   * Since 0.31.19.
+   */
+  async setDeviceSetting(
+    id: string,
+    key: string,
+    value: SettingValue,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const transport = await this.deviceTransport();
+    const inventory = this.inventory;
+    return transport.setDeviceSetting(
+      id,
+      key,
+      value,
+      signal,
+      () =>
+        !this.closed &&
+        this.connected &&
+        this.inventory === inventory &&
+        this.loaded === this.devices,
+    );
   }
   /** Discovery can replace the inventory while the transport loads. Admit synchronously
    * after the freshness check, before another discovery can invalidate the selection. */
