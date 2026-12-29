@@ -1,6 +1,9 @@
+import { isDeepStrictEqual } from 'node:util';
+import { ParameterHelper } from './vendor/http/parameter.js';
+import { settingInteger } from './setting-catalogue.js';
 import type { RawValues } from './vendor/http/interfaces.js';
 import type { SettingBinding } from './setting-binding.js';
-import type { DeviceSetting, SettingValue } from './types.js';
+import type { DeviceSetting, SettingValue, WireDevice } from './types.js';
 
 /**
  * Keep accepted values separate from the protocol's readings. Never synthesize
@@ -61,6 +64,26 @@ export class SettingState {
     for (const { shared, parameter } of rows) {
       const reading = reports[parameter];
       if (shared && reading?.source === 'p2p') this.observed.set(parameter, reading.value);
+    }
+  }
+
+  /** The device adapter prefers P2P over cloud readings. A conflicting
+   * inventory still disqualifies a read-modify-write until the next complete
+   * local report. Parse only the observed groups, without logging any fields. */
+  reconcileGroups(row: WireDevice) {
+    if (!this.observed.size || !Array.isArray(row.params)) return;
+    for (const p of row.params) {
+      const type = settingInteger(p?.param_type);
+      if (type === undefined || !this.observed.has(type)) continue;
+      try {
+        const reported = ParameterHelper.readValue(row.parent_sn, type, p.param_value, {
+          debug() {},
+        });
+        if (isDeepStrictEqual(this.observed.get(type), reported)) continue;
+      } catch {
+        // An unreadable update cannot confirm the group either.
+      }
+      this.invalidate(type);
     }
   }
 

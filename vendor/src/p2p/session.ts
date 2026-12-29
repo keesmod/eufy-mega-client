@@ -2490,11 +2490,16 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
           offsetDataSeqNumber: this.offsetDataSeqNumber,
         });
 
-        let msg_state = this.messageStates.get(message.seqNo);
         const goodSeqNumber = this.p2pSeqMapping.get(message.seqNo);
-        if (goodSeqNumber) {
+        const msg_state = this.messageStates.get(goodSeqNumber ?? message.seqNo);
+        // #563. A foreign storage reply must not consume the request, its
+        // sequence mapping (including sequence zero) or its response timeout.
+        if (
+          (msg_state?.commandType === CommandType.CMD_SDINFO_EX || message.commandId === CommandType.CMD_SDINFO_EX) &&
+          (msg_state?.commandType !== message.commandId || msg_state.channel !== message.channel)
+        ) return;
+        if (goodSeqNumber !== undefined) {
           this.p2pSeqMapping.delete(message.seqNo);
-          msg_state = this.messageStates.get(goodSeqNumber);
           rootP2PLogger.trace(
             `Handle DATA ${P2PDataType[message.dataType]} - Result data received - Detecting correct sequence number`,
             {
@@ -2669,7 +2674,6 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                 this.stopTalkback(msg_state.channel);
               } else if (
                 msg_state.commandType === CommandType.CMD_SDINFO_EX &&
-                message.channel === msg_state.channel &&
                 resultData && return_code >= -1
               ) {
                 // A removal can be only a status word. No capacity is known then.

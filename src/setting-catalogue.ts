@@ -13,6 +13,12 @@ export function settingInteger(value: unknown): number | undefined {
     : undefined;
 }
 
+export function settingBit(raw: unknown) {
+  if (raw === true || raw === 'true') return 1;
+  if (raw === false || raw === 'false') return 0;
+  return settingInteger(raw);
+}
+
 type Options = Readonly<Record<string, string>>;
 type Parameter = number | readonly number[];
 
@@ -87,12 +93,7 @@ export class Catalogue {
     const field = this.field(property, expected);
     if (!field || field.meta.type !== 'boolean') return;
     const { parameter, raw } = field;
-    const bit =
-      raw === true || raw === 'true'
-        ? 1
-        : raw === false || raw === 'false'
-          ? 0
-          : settingInteger(raw);
+    const bit = settingBit(raw);
     if (bit !== 0 && bit !== 1) return;
     this.bindings.push({
       setting: { key, type: 'switch', value: (bit === 1) !== invert, writable: true },

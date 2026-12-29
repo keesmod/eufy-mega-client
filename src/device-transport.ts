@@ -19,6 +19,7 @@ import {
 } from './device-profiles.js';
 import { cameraSettings, isStationSetting, stationSettings } from './device-settings.js';
 import { rtspEndpoint } from './rtsp-endpoint.js';
+import { settingBit, settingInteger } from './setting-catalogue.js';
 import { asSettings, SettingState } from './setting-state.js';
 import type { SettingBinding } from './setting-binding.js';
 import { checkSetting, prepareSetting, sendSetting } from './setting-command.js';
@@ -263,9 +264,8 @@ function rtspWithdrawn(row: WireDevice) {
     Array.isArray(row.params) &&
     row.params.some(
       (p) =>
-        p?.param_type === CommandType.CMD_NAS_SWITCH &&
-        p.param_value !== 'true' &&
-        observedInteger(p.param_value, 1) !== 1,
+        settingInteger(p?.param_type) === CommandType.CMD_NAS_SWITCH &&
+        settingBit(p.param_value) !== 1,
     )
   );
 }
@@ -560,6 +560,7 @@ export class DeviceTransport extends EventEmitter {
         this.settingStates.delete(id);
         this.storage.delete(id);
       }
+      if (after) this.settingStates.get(id)?.reconcileGroups(after);
       if (this.staleSettingRoutes.has(id) || !after || rtspWithdrawn(after)) {
         this.endpoints.delete(id);
         this.enablingRtsp.delete(id);
@@ -636,9 +637,10 @@ export class DeviceTransport extends EventEmitter {
       )
         this.endpoints.delete(id);
     }
-    for (const id of this.settingStates.keys()) {
+    for (const [id, state] of this.settingStates) {
       const row = raw.get(id);
       if (!row || changed(id)) this.settingStates.delete(id);
+      else state.reconcileGroups(row);
     }
     for (const id of this.stations.keys())
       if (changed(id)) {

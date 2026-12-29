@@ -1366,3 +1366,112 @@ test('a HomeBase 2 storage result from another channel cannot change the counter
     assert.equal(f.stationSettings().storage_free.value, 9536);
   }
 });
+
+test('new inventory cannot leave a local motion timer or scheduled light grant behind', async (t) => {
+  const d = (values) => camera(values, 'T8425', 47);
+  const f = await fixture(t, [owner(), d({})]);
+  const local = { 1421: lightParam({ brightness: 40 }), 1422: lightParam(motionLight) };
+  const changed = {
+    1421: lightParam({ brightness: 40, schedule: [] }),
+    1422: lightParam({ ...motionLight, time: 900 }),
+  };
+  const inventory = (values) => discover([owner(), d(values)]);
+  const replace = async (values) => {
+    const inv = inventory(values);
+    await f.transport.load(inv.raw, inv);
+  };
+  f.report(local);
+  await replace({
+    1421: local[1421],
+    1422: lightParam({ time: 60, enable: 1, brightness: 40, mode: 0 }),
+  });
+  for (const key of ['light_brightness_schedule', 'light_brightness_motion'])
+    assert.equal(f.settings()[key].writable, true);
+  await replace(changed);
+  for (const key of ['light_brightness_schedule', 'light_brightness_motion']) {
+    assert.notEqual(f.settings()[key]?.writable, true);
+    await fails(f.set(key, 50), 'unsupported_setting');
+  }
+  assert.equal(f.commands.length, 0);
+  f.report(changed);
+  assert.equal(f.settings().light_brightness_schedule, undefined);
+  assert.equal(f.settings().light_motion_timer.value, '900s');
+  const write = f.set('light_brightness_motion', 50);
+  assert.equal(JSON.parse(f.commands[0].p2pCommand.value).payload.time, 900);
+  f.result();
+  await write;
+});
+
+test('a disputed detection mask revokes a grouped grant even across lazy and malformed inventory', async (t) => {
+  const f = await fixture(t, [owner(), camera({})]);
+  for (const param_value of ['7', 'broken', '03']) {
+    f.report({ 1298: 3 });
+    assert.equal(f.settings().motion_vehicle.writable, true);
+    const dispute = camera({});
+    dispute.params = [{ param_type: '1298', param_value }];
+    f.transport.reconcileSettings(discover([owner(), dispute]));
+    const matching = discover([owner(), camera({ 1298: 3 })]);
+    await f.transport.load(matching.raw, matching);
+    assert.notEqual(f.settings().motion_vehicle?.writable, true);
+    await fails(f.set('motion_vehicle', true), 'unsupported_setting');
+  }
+  assert.equal(f.commands.length, 0);
+});
+
+test('an inventory RTSP off or malformed switch cannot resurrect the last address', async (t) => {
+  for (const [param_type, param_value] of [
+    ['1145', '0'],
+    [1145, '01'],
+    ['1145', 'true '],
+  ]) {
+    const f = await fixture(t, [owner(), camera({ 1145: 1 })]);
+    f.station.emit('rtsp url', f.station, 2, 'rtsp://' + ip + '/live2');
+    assert.equal(f.row().rtspEndpoint.host, ip);
+    const off = camera({});
+    off.params = [{ param_type, param_value }];
+    const inv = discover([owner(), off]);
+    await f.transport.load(inv.raw, inv);
+    f.report({ 1145: 1 });
+    assert.equal(f.settings().rtsp_stream.value, true);
+    assert.equal(f.row().rtspEndpoint, undefined);
+  }
+});
+
+test('SDINFO_EX ignores a wrong channel without consuming the request or sequence mapping', async (t) => {
+  for (const mapped of [false, true]) {
+    const rows = activeHomeBase2Inventory();
+    const f = await fixture(t, [rows.at(-1), rows[0]]);
+    f.station.emit('sd info ex', f.station, 0, 15000, 10000);
+    realQueue(f);
+    f.transport.refreshStorage(f.parent, f.station);
+    const [request] = f.session.messageStates.values();
+    const seqNo = mapped ? 550 : request.sequence;
+    if (mapped) f.session.p2pSeqMapping.set(seqNo, request.sequence);
+    const results = [];
+    f.station.on('command result', (_, r) => results.push(r));
+    const reply = (channel) => {
+      const data = Buffer.alloc(12);
+      data.writeUInt32LE(13000, 4);
+      data.writeUInt32LE(12000, 8);
+      f.session.handleData({
+        dataType: P2PDataType.DATA,
+        type: 1,
+        seqNo,
+        commandId: request.commandType,
+        bytesToRead: data.length,
+        signCode: 0,
+        channel,
+        data,
+      });
+    };
+    reply(2);
+    assert.equal(results.length, 0);
+    assert.equal(f.session.messageStates.size, 1);
+    assert.equal(f.stationSettings().storage_free.value, 9536);
+    reply(request.channel);
+    assert.equal(results.length, 1);
+    assert.equal(f.session.messageStates.size, 0);
+    assert.equal(f.stationSettings().storage_free.value, 11444);
+    if (mapped) assert.equal(f.session.p2pSeqMapping.has(seqNo), false);
+  }
+});
