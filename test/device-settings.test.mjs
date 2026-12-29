@@ -1534,7 +1534,7 @@ function storageWire(f) {
     acknowledge(request);
     return request;
   };
-  const packet = (seq, channel, free = 12000, command = C.CMD_SDINFO_EX) => {
+  const packet = (seq, channel, free = 12000, command = C.CMD_SDINFO_EX, code = 0) => {
     const msg = Buffer.alloc(36);
     msg.writeUInt16BE(0xf1d0);
     msg.writeUInt16BE(msg.length - 4, 2);
@@ -1545,6 +1545,7 @@ function storageWire(f) {
     msg.writeUInt32LE(12, 14);
     msg[20] = channel;
     msg[22] = 1;
+    msg.writeInt32LE(code, 24);
     msg.writeUInt32LE(13000, 28);
     msg.writeUInt32LE(free, 32);
     return msg;
@@ -1932,3 +1933,54 @@ for (const replacement of ['firmware', 'membership'])
       assert.equal(settings(row).prompt_volume?.value, 22);
     },
   );
+
+for (const wrong of [false, true])
+  for (const corrected of [1, 2])
+    test(
+      'an early storage reply cannot complete a later attempt, wrong channel ' +
+        wrong +
+        ', fresh sequence ' +
+        corrected,
+      async (t) => {
+        const rows = activeHomeBase2Inventory();
+        const f = await fixture(t, [rows.at(-1), rows[0]]);
+        const { read, send, acknowledge } = storageWire(f);
+        const request = read();
+        const results = [];
+        f.station.on('sd info ex', (_s, _status, _total, free) => results.push(free));
+        if (wrong) send(1, 2);
+        send(1, 255, 1);
+        send(0, 255, 0, C.CMD_SDINFO_EX, ErrorCode.ERROR_FAILED_TO_REQUEST);
+        assert.equal(request.sequence, 1);
+        assert.deepEqual(results, []);
+        assert.equal(f.session.messageStates.get(1), request);
+        acknowledge(request);
+        send(corrected, 255);
+        assert.deepEqual(results, [12000]);
+        assert.equal(f.session.messageStates.size, 0);
+        assert.equal(f.session.p2pSeqMapping.size, 0);
+        read();
+        send(corrected + 1, 255, 10000);
+        assert.deepEqual(results, [12000, 10000]);
+      },
+    );
+
+test('overlapping acknowledged storage reads keep their individual replies', async (t) => {
+  const rows = activeHomeBase2Inventory();
+  const f = await fixture(t, [rows.at(-1), rows[0]]);
+  const { read, send, acknowledge } = storageWire(f);
+  const first = read();
+  f.station.getStorageInfoEx();
+  const second = [...f.session.messageStates.values()].at(-1);
+  assert.notEqual(first, second);
+  acknowledge(second);
+  const results = [];
+  f.station.on('sd info ex', (_s, _status, _total, free) => results.push(free));
+  send(1, 2);
+  send(1, 255);
+  send(0, 255, 10000);
+  assert.deepEqual(results, [10000, 12000]);
+  assert.equal(f.stationSettings().storage_free.value, 11444);
+  assert.equal(f.session.messageStates.size, 0);
+  assert.equal(f.session.p2pSeqMapping.size, 0);
+});
