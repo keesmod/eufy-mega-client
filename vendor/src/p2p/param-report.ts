@@ -22,17 +22,27 @@ const integer = (value: unknown): value is number =>
  * `param_value` of at most 64 characters are kept, at most MAX_PARAM_REPORTS.
  * Anything else yields an empty list, never an error.
  */
-export function parseParamReports(payload: unknown, omitted?: (channel: number, type: number) => void): ParamReport[] {
+export function parseParamReports(
+  payload: unknown,
+  omitted?: (channel: number, type: number) => void,
+  incomplete?: () => void
+): ParamReport[] {
   let body = payload;
   if (typeof body === "string") {
-    if (body.length > 16384) return [];
+    if (body.length > 16384) {
+      incomplete?.();
+      return [];
+    }
     try {
       body = JSON.parse(body);
     } catch {
+      incomplete?.();
       return [];
     }
   }
-  return reportsOf((body as { params?: unknown } | null | undefined)?.params, MAX_PARAM_REPORTS, omitted);
+  const params = (body as { params?: unknown } | null | undefined)?.params;
+  if (Array.isArray(params) && params.length > MAX_PARAM_REPORTS) incomplete?.();
+  return reportsOf(params, MAX_PARAM_REPORTS, omitted);
 }
 
 /** A CMD_CAMERA_INFO reply lists every channel's parameters. More are dropped. */

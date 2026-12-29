@@ -548,13 +548,17 @@ export class DeviceTransport extends EventEmitter {
       raw = new Map([...raw].filter(([id]) => !this.failures.has(id)));
     }
     const previous = this.raw,
-      previousStandalone = this.standalone;
+      previousStandalone = this.standalone,
+      previousConflicts = this.settingChannelConflicts;
+    const conflicts = inventory?.settingConflicts ?? settingConflicts(accountRows);
     const standalone = new Set(
       [...(inventory?.owners ?? [])]
         .filter(([id, owner]) => owner.transport === 'lan-experimental' && raw.has(id))
         .map(([id]) => id),
     );
     const replaced = (id: string) =>
+      // A disputed channel cannot carry observations into a new assignment.
+      previousConflicts.has(id) !== conflicts.has(id) ||
       previousStandalone.has(id) !== standalone.has(id) ||
       previous.get(id)?.main_sw_version !== raw.get(id)?.main_sw_version ||
       connectionChanged(previous.get(id), raw.get(id));
@@ -593,7 +597,7 @@ export class DeviceTransport extends EventEmitter {
     this.staleDetections.clear();
     this.raw = raw;
     this.accountRows = accountRows;
-    this.settingChannelConflicts = inventory?.settingConflicts ?? settingConflicts(accountRows);
+    this.settingChannelConflicts = conflicts;
     this.standalone = standalone;
     // ha-eufy-cam#275: before the stations, because an admitted keypad joins its station wire.
     this.accessoryRows = new Map(inventory?.accessories ?? []);
@@ -945,7 +949,6 @@ export class DeviceTransport extends EventEmitter {
     );
     const state = this.settingState(id);
     const change = state.begin(binding.parameter);
-    if (key === 'rtsp_stream' && value === true) this.enablingRtsp.add(id);
     this.commands.add(stationId);
     let outcome: SettingValue | null | undefined;
     try {
@@ -962,6 +965,7 @@ export class DeviceTransport extends EventEmitter {
         // A pre-dispatch reading can revoke a grouped write, but can never
         // count as the result of a command that has not gone out yet.
         if (!change.dispatched) {
+          if (key === 'rtsp_stream' && value === true) this.enablingRtsp.add(id);
           change.dispatched = true;
           change.reported = false;
         }
@@ -1722,6 +1726,24 @@ export class DeviceTransport extends EventEmitter {
       msgType: pushInteger(message.msg_type),
     };
   }
+  /** A bounded notification may omit the last update for any channel.
+   * Keep the accessory parser's limit and wait for fresh camera readings. */
+  private invalidateSettings(id: string, station: Station) {
+    if (this.stations.get(id) !== station || !this.settingSession(id) || this.standalone.has(id))
+      return;
+    for (const [serial, row] of this.raw) {
+      if (serial !== id && row.parent_sn !== id) continue;
+      const bindings = this.settingBindings(serial);
+      this.enablingRtsp.delete(serial);
+      const address = this.endpoints.delete(serial);
+      if (!bindings.length && !address) continue;
+      const state = this.settingState(serial);
+      for (const { parameter } of bindings) state.invalidate(parameter);
+      if (serial === id) this.emit('station', this.state(id));
+      else this.emit('device', this.device(serial));
+    }
+  }
+
   /** A 1829 report supersedes the last snapshot too. Only refresh previously
    * recognized settings here. A truncated group requires new camera info. */
   private settingReport(
@@ -1752,7 +1774,10 @@ export class DeviceTransport extends EventEmitter {
     // value. Only a full camera report grants another grouped edit.
     if (!value || (binding.shared && type !== CommandType.CMD_SET_MOTION_DETECTION_TYPE_HB3)) {
       this.settingState(serial).invalidate(type);
-      if (binding.setting.key === 'rtsp_stream') this.endpoints.delete(serial);
+      if (binding.setting.key === 'rtsp_stream') {
+        this.enablingRtsp.delete(serial);
+        this.endpoints.delete(serial);
+      }
       this.emit('device', this.device(serial));
       return;
     }
@@ -1780,8 +1805,13 @@ export class DeviceTransport extends EventEmitter {
     const after = this.settingBindings(serial, authorized ? params : undefined).map(
       (b) => b.setting,
     );
-    if (!after.some((s) => s.key === 'rtsp_stream' && s.value === true))
-      this.endpoints.delete(serial);
+    // A URL may arrive before the enable command's result. Only an
+    // actual RTSP report can supersede it while the command is in flight.
+    if (Object.hasOwn(params, CommandType.CMD_NAS_SWITCH)) {
+      this.enablingRtsp.delete(serial);
+      if (!after.some((s) => s.key === 'rtsp_stream' && s.value === true))
+        this.endpoints.delete(serial);
+    }
     if (changed || JSON.stringify(before) !== JSON.stringify(after))
       this.emit('device', this.device(serial));
   }
@@ -1818,10 +1848,7 @@ export class DeviceTransport extends EventEmitter {
         this.stations.get(id) !== station ||
         !this.settingSession(id) ||
         this.raw.get(id)?.device_model !== 'T8030' ||
-        (channel !== 0 && channel !== Station.CHANNEL) ||
-        !info ||
-        typeof info !== 'object' ||
-        (!Object.hasOwn(info, 'emmc_info') && !Object.hasOwn(info, 'hdd_info'))
+        (channel !== 0 && channel !== Station.CHANNEL)
       )
         return;
       this.storage.set(id, homeBase3Storage(info));
@@ -1922,8 +1949,10 @@ export class DeviceTransport extends EventEmitter {
     station.on('invalid parameter', (source, channel, type) => {
       if (source === station) this.settingReport(id, station, channel, type);
     });
-    station.on('param report', (source, reports) => {
-      if (source === station)
+    station.on('param report', (source, reports, truncated) => {
+      if (source !== station) return;
+      if (truncated) this.invalidateSettings(id, station);
+      else
         for (const { channel, type, value } of reports)
           this.settingReport(id, station, channel, type, value);
       this.countLightReports(id, 'hub_notify', reports);

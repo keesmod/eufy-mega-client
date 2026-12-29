@@ -2510,7 +2510,9 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
         }
         if (msg_state) {
           if (msg_state.commandType === message.commandId) {
-            if (msg_state.customData?.requireSettingResult && !resultData)
+            // #563. The public command event uses the outgoing channel.
+            // Check the received header before treating a setting as accepted.
+            if (msg_state.customData?.requireSettingResult && (!resultData || message.channel !== msg_state.channel))
               return_code = ErrorCode.ERROR_COMMAND_TIMEOUT;
             this._clearTimeout(msg_state.timeout);
             // A result can arrive before the transport ACK. Never resend it afterwards.
@@ -2665,12 +2667,10 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                   msg_state.nestedCommandType === IndoorSoloSmartdropCommandType.CMD_END_SPEAK)
               ) {
                 this.stopTalkback(msg_state.channel);
-              } else if (msg_state.commandType === CommandType.CMD_SDINFO_EX && resultData && resultData.length >= 8) {
-                const totalCapacity = resultData.subarray(0, 4).readUInt32LE();
-                const availableCapacity = resultData.subarray(4, 8).readUInt32LE();
-                if (return_code >= -1) {
-                  this.emit("sd info ex", return_code, totalCapacity, availableCapacity);
-                }
+              } else if (msg_state.commandType === CommandType.CMD_SDINFO_EX && resultData && return_code >= -1) {
+                // A removal can be only a status word. No capacity is known then.
+                if (resultData.length < 8) this.emit("sd info ex", return_code);
+                else this.emit("sd info ex", return_code, resultData.readUInt32LE(0), resultData.readUInt32LE(4));
               }
             }
           } else {
@@ -4350,7 +4350,13 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                 this.emit("hub notify update");
                 // Client addition, 0.31.0 (ha-eufy-cam#275): pass on the reported parameters.
                 const omitted: [number, number][] = [];
-                this.emit("param report", parseParamReports(json.payload, (channel, type) => omitted.push([channel, type])));
+                let truncated = false;
+                const reports = parseParamReports(
+                  json.payload,
+                  (channel, type) => omitted.push([channel, type]),
+                  () => { truncated = true; }
+                );
+                this.emit("param report", reports, truncated);
                 for (const [channel, type] of omitted) this.emit("invalid parameter", channel, type);
               } else if (json.cmd === CommandType.CMD_CAMERA_PUSH_NOTIFY) {
                 // P2P camera push notification from HB3 station (motion, person detection, etc.)

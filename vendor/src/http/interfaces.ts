@@ -262,7 +262,7 @@ export interface StationEvents {
   "device low battery": (deviceSN: string) => void;
   "device wrong try-protect alarm": (deviceSN: string) => void;
   "device pin verified": (deviceSN: string, successfull: boolean) => void;
-  "sd info ex": (station: Station, sdStatus: TFCardStatus, sdCapacity: number, sdCapacityAvailable: number) => void;
+  "sd info ex": (station: Station, sdStatus: TFCardStatus, sdCapacity?: number, sdCapacityAvailable?: number) => void;
   "image download": (station: Station, file: string, image: Buffer) => void;
   "database query latest": (
     station: Station,
@@ -294,7 +294,7 @@ export interface StationEvents {
   "storage info hb3": (station: Station, channel: number, storageInfo: StorageInfoBodyHB3) => void;
   "hub notify update": (station: Station) => void;
   /** Client addition, 0.31.0: the parameters of a CMD_HUB_NOTIFY_UPDATE notification. */
-  "param report": (station: Station, reports: ParamReport[]) => void;
+  "param report": (station: Station, reports: ParamReport[], truncated?: boolean) => void;
   "invalid parameter": (station: Station, channel: number, type: number) => void;
   /** Client addition, 0.31.1: the parameters of a CMD_CAMERA_INFO reply, every channel. */
   "homebase2 camera info requested": () => void;

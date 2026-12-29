@@ -1745,6 +1745,8 @@ interval and early stop controls unlock after the camera reports that mode.
 Editing a shared value such as a radar sector or a detection category needs
 a complete local reading on this connection. Wait for a new report before
 editing another member of that group. Keep at least one detection category.
+If a channel is ambiguous or a notification is truncated, wait for a fresh
+report. Only a result for the addressed channel acknowledges a command.
 
 Writes require a current owner account, or an explicit matching administrator
 grant on both the T8030 and target. Use an open encrypted LAN connection.
@@ -1759,7 +1761,9 @@ partially succeeded.
 Storage sensors `storage_total`, `storage_used` and `storage_free` describe
 internal media in MiB. The corresponding `disk_*` keys describe a separate
 SATA disk. An eligible T8030 or T8010 gets a storage query on an idle
-encrypted session at most once per ten minutes per connection. A local `rtspEndpoint` can appear on the camera while `rtsp_stream` is
+encrypted session at most once per ten minutes per connection.
+
+A local `rtspEndpoint` can appear on the camera while `rtsp_stream` is
 enabled if the camera reports a matching private LAN host. Its only fields
 are `host`, `port` and `path`. It does not contain credentials. Treat the
 address as private and discard it on disconnect.

@@ -47,7 +47,7 @@ export function homeBase3Storage(info: StorageInfoBodyHB3): DeviceSetting[] {
 }
 
 /** Only the 1144 reply. The app interprets its total and free counters as decimal MB. */
-export function homeBase2Storage(status: number, total: number, free: number): DeviceSetting[] {
+export function homeBase2Storage(status: number, total?: number, free?: number): DeviceSetting[] {
   if (
     status !== TFCardStatus.NORMAL ||
     !size(total) ||

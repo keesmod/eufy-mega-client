@@ -677,7 +677,7 @@ test('a real vendor queue and result parser forward the exact property and canno
       commandId: state.commandType,
       bytesToRead: 4,
       signCode: 0,
-      channel: 0,
+      channel: state.channel,
       data,
     });
   };
@@ -826,7 +826,7 @@ function realQueue(f) {
   delete session._sendCommand;
   session.sendMessage = async () => {};
   session.socket.send = (msg, _port, _host, cb) => cb?.(null, msg.length);
-  return (data) => {
+  return (data, channel) => {
     const messages = [...session.messageStates.values()];
     assert.equal(messages.length, 1);
     const [state] = messages;
@@ -837,7 +837,7 @@ function realQueue(f) {
       commandId: state.commandType,
       bytesToRead: data.length,
       signCode: 0,
-      channel: 0,
+      channel: channel ?? state.channel,
       data,
     });
   };
@@ -1030,4 +1030,187 @@ test('storage requests wait for an idle round outside the key exchange and activ
   f.transport.refreshEnabled();
   f.transport.refreshEnabled();
   assert.equal(reads.length, 1);
+});
+
+test('a resolved channel conflict cannot restore a previous grant or local address', async (t) => {
+  const d = camera({ 1298: 3, 1145: 1 });
+  const f = await fixture(t, [owner(), d]);
+  const reload = async (...extra) => {
+    const inv = discover([owner(), d, ...extra]);
+    await f.transport.load(inv.raw, inv);
+  };
+  f.report({ 1298: 3, 1145: 1 });
+  f.station.emit('rtsp url', f.station, 2, 'rtsp://' + ip + '/live2');
+  assert.equal(f.row().rtspEndpoint.host, ip);
+  assert.equal(f.settings().motion_vehicle.writable, true);
+  await reload({ ...d, device_sn: '' });
+  assert.deepEqual(f.settings(), {});
+  notify(f, 1829, {
+    params: [
+      { dev_type: 2, param_type: 1298, param_value: '11' },
+      { dev_type: 2, param_type: 1145, param_value: '0' },
+    ],
+  });
+  await reload();
+  assert.equal(f.row().rtspEndpoint, undefined);
+  assert.notEqual(f.settings().motion_vehicle?.writable, true);
+  await fails(f.set('motion_vehicle', true), 'unsupported_setting');
+  f.report({ 1298: 11, 1145: 0 });
+  assert.equal(f.settings().motion_pet.value, true);
+  const p = f.set('motion_vehicle', true);
+  assert.equal(JSON.parse(f.commands[0].p2pCommand.value).payload.ai_detect_type, 15);
+  f.result();
+  await p;
+});
+
+async function releaseQueued(f, change) {
+  f.session.keyWithoutAnswerPending = false;
+  f.session.sendQueuedMessage();
+  if (f.commands.length) f.result();
+  await fails(change, 'unsupported_setting');
+  assert.equal(f.commands.length, 0);
+}
+
+test('bad encoded siblings cannot swallow an updated doorbell schedule', async (t) => {
+  const f = await fixture(t, [owner(), camera({}, 'T8213', 91)]);
+  const rule = { start_h: '7', start_m: '2', end_h: '9', end_m: '8' };
+  f.report({ 2711: rule, 2707: { radar_wd_distance: 2 } });
+  f.session.keyWithoutAnswerPending = true;
+  const change = f.set('package_guarding_start', '08:09');
+  const params = parameters({ 2711: { ...rule, end_h: '10' } }).map((p) => ({ ...p, dev_type: 2 }));
+  try {
+    f.station.onCameraInfo({
+      params,
+      db_bypass_str: [{ channel: 2, param_type: 2707, param_value: null }],
+    });
+  } finally {
+    await releaseQueued(f, change);
+  }
+  assert.equal(f.settings().package_guarding_end.value, '10:08');
+  assert.notEqual(f.settings().loitering_detection_range?.writable, true);
+  f.station.onCameraInfo({
+    params,
+    db_bypass_str: [null, { channel: 2, param_type: 2711, param_value: null }],
+  });
+  assert.notEqual(f.settings().package_guarding_start?.writable, true);
+});
+
+test('truncated hub reports revoke queued writes and addresses until a complete reading', async (t) => {
+  const f = await fixture(t);
+  for (const oversized of [false, true]) {
+    f.report({ 1298: 3, 1145: 1 });
+    f.station.emit('rtsp url', f.station, 2, 'rtsp://' + ip + '/live2');
+    f.session.keyWithoutAnswerPending = true;
+    const change = f.set('motion_vehicle', true);
+    const params = [
+      ...Array(32).fill({ dev_type: 2, param_type: 1241, param_value: '1' }),
+      { dev_type: 2, param_type: 1298, param_value: '11' },
+      { dev_type: 2, param_type: 1145, param_value: '0' },
+    ];
+    notify(
+      f,
+      1829,
+      oversized ? JSON.stringify({ params, padding: 'z'.repeat(16384) }) : { params },
+    );
+    await releaseQueued(f, change);
+    assert.equal(f.row().rtspEndpoint, undefined);
+    assert.notEqual(f.settings().motion_vehicle?.writable, true);
+    f.report({ 1298: 11, 1145: 0 });
+    assert.equal(f.settings().motion_vehicle.writable, true);
+    assert.equal(f.settings().motion_pet.value, true);
+  }
+});
+
+test('a setting result must come from the requested channel on the wire', async (t) => {
+  for (const channel of [3, 0, 2]) {
+    const f = await fixture(t);
+    const reply = realQueue(f);
+    const change = f.set('speaker', false);
+    reply(Buffer.alloc(4), channel);
+    if (channel === 2) await change;
+    else await fails(change, 'device_request_timeout');
+    assert.equal(f.settings().speaker.value, channel === 2 ? false : null);
+    assert.equal(f.session.messageStates.size, 0);
+  }
+});
+
+test('malformed short loitering reports revoke a queued change for either parameter', async (t) => {
+  const f = await fixture(t, [owner(), camera({}, 'T8213', 91)]);
+  for (const [type, key, value] of [
+    [2707, 'loitering_detection_range', '2ft'],
+    [2708, 'loitering_detection_length', '20s'],
+  ]) {
+    f.report({ 2707: { radar_wd_distance: 2 }, 2708: { radar_wd_time: 4 } });
+    f.session.keyWithoutAnswerPending = true;
+    const change = f.set(key, value);
+    notify(f, 1829, { params: [{ dev_type: 2, param_type: type, param_value: '{' }] });
+    await releaseQueued(f, change);
+    assert.notEqual(f.settings()[key]?.writable, true);
+  }
+});
+
+test('an unrelated speaker report preserves the early RTSP response until acceptance', async (t) => {
+  const f = await fixture(t);
+  const change = f.set('rtsp_stream', true);
+  f.station.emit('rtsp url', f.station, 2, 'rtsp://' + ip + '/live2');
+  notify(f, 1829, { params: [{ dev_type: 2, param_type: 1241, param_value: '0' }] });
+  assert.equal(f.row().rtspEndpoint, undefined);
+  f.result();
+  await change;
+  assert.equal(f.row().rtspEndpoint?.host, ip);
+  assert.equal(f.settings().speaker.value, false);
+});
+
+test('a successful storage refresh without media clears the previous HomeBase 3 counters', async (t) => {
+  const f = await fixture(t);
+  const info = { emmc_info: { disk_size: 14500, disk_used: 3500, work_status: 0, health: 0 } };
+  notify(f, 1307, { mIntRet: 0, body: info });
+  assert.equal(f.stationSettings().storage_free.value, 11000);
+  notify(f, 1307, { mIntRet: 0, body: { body_version: 1 } });
+  assert.equal(f.stationSettings().storage_free, undefined);
+});
+
+test('a status-only HomeBase 2 removal clears previously reported capacity', async (t) => {
+  const rows = activeHomeBase2Inventory();
+  const f = await fixture(t, [rows.at(-1), rows[0]]);
+  f.station.emit('sd info ex', f.station, 0, 15000, 10000);
+  assert.equal(f.stationSettings().storage_free.value, 9536);
+  const reply = realQueue(f);
+  f.transport.refreshStorage(f.parent, f.station);
+  reply(Buffer.from([4, 0, 0, 0]));
+  assert.equal(f.stationSettings().storage_free, undefined);
+});
+
+test('wire acknowledgements for camera zero and the station use their own channels', async (t) => {
+  const f = await fixture(t, [
+    { ...owner(), params: parameters({ 1176: ip, 1292: 12 }) },
+    camera(sample, 'T8160', 19, 0),
+  ]);
+  const reply = realQueue(f);
+  const update = f.set('speaker', false);
+  reply(Buffer.alloc(4), 0);
+  await update;
+  assert.equal(f.settings().speaker.value, false);
+  const station = f.transport.setDeviceSetting(hub, 'prompt_volume', 17);
+  reply(Buffer.alloc(4), 255);
+  await station;
+  assert.equal(f.stationSettings().prompt_volume.value, 17);
+});
+
+test('RTSP cannot reuse a URL from before dispatch or after an off reading', async (t) => {
+  for (const queued of [true, false]) {
+    const f = await fixture(t);
+    f.session.keyWithoutAnswerPending = queued;
+    const change = f.set('rtsp_stream', true);
+    if (!queued) f.report({ 1145: 0 });
+    f.station.emit('rtsp url', f.station, 2, 'rtsp://' + ip + '/live2');
+    f.session.keyWithoutAnswerPending = false;
+    f.session.sendQueuedMessage();
+    f.result();
+    await change;
+    f.report({ 1145: 1 });
+    assert.equal(f.row().rtspEndpoint, undefined);
+    f.station.emit('rtsp url', f.station, 2, 'rtsp://' + ip + '/live2');
+    assert.equal(f.row().rtspEndpoint.host, ip);
+  }
 });

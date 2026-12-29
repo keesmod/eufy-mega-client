@@ -207,7 +207,7 @@ export class Catalogue {
     if (!value || options.size < 2) return;
     this.bindings.push({
       setting: { key, type: 'select', options: [...options.keys()], value, writable: true },
-      ...(dualQuality ? { shared: true as const } : {}),
+      ...(dualQuality || member ? { shared: true as const } : {}),
       parameter: field.parameter,
       property,
       write: (input) => send(options.get(input as string)!),
