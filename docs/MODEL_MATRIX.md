@@ -427,6 +427,16 @@ received pair with the T8224/95 policy, as described in
 [BATTERY_DOORBELLS.md](BATTERY_DOORBELLS.md#reported-c30-type-96-0181). This is a
 reported inventory tuple, not a hardware observation. No H or P cell changes.
 
+## Reported C31 type 95, 0.31.19
+
+[ha-eufy-cam#564](https://github.com/keesmod/ha-eufy-cam/issues/564), opened on
+2026-12-29 with bridge 0.8.63 and client 0.31.18, shows a C31 received as T8223
+with type 95, camera firmware 3.4.0.8, under a T8030 on firmware 3.8.9.4. Type 95
+is the catalogue's C30 row below, and that row is unchanged. 0.31.19 admits exactly
+this received pair with the T8223/96 policy, as described in
+[BATTERY_DOORBELLS.md](BATTERY_DOORBELLS.md#reported-c31-type-95-03119). This is a
+reported inventory tuple, not a hardware observation. No H or P cell changes.
+
 ## Public T8210 and T8210C type 7 evidence, 0.30.1
 
 [198-report] reports a Video Doorbell T8210 under a HomeBase 3 that the
@@ -3076,7 +3086,7 @@ battery lifetime claim is made.
 | 91    | T8213 / H3 only                                      | H         | H                   | H         | H               | H          | H          | H ring          | H             | [H58], [H0], [C0]                                            | [#25], [#26], [#58]                                           |
 | 93    | T8203 / standalone inventory only                    | X         | X inventory         | N/A       | B2/U            | B2/U       | B2/U       | B2/U            | B2/U          | [Wired-software], [Catalogue]                                | [#27], [#28], [#36], [#59]                                    |
 | 94    | T8214 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [261-report], [381-result]               | [#113]                                                        |
-| 95    | T8224 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [Catalogue]                              | [#114]                                                        |
+| 95    | T8224 / T8223 / actual H3 owner only                 | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [Catalogue]                              | [#114]                                                        |
 | 96    | T8223 / T8224 / actual H3 owner only                 | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [Catalogue]                              | [#115]                                                        |
 | 97    | T8215 / actual H3 owner only                         | X         | X                   | X         | X               | X          | X          | X               | X             | [Battery-software], [252-report]                             | [252-report], [#143]                                          |
 | 98    | T8173 / H3 only                                      | X         | X                   | X         | X               | X          | X          | X               | X             | [Solo-software], [Catalogue]                                 | [#35], [#36], [#56]                                           |

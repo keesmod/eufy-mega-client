@@ -283,6 +283,10 @@ test('unsupported discovery includes only bounded model and numeric type diagnos
   // A valid C30 pair, including the reported type 96, still passes with its real parent.
   assert.equal(issue('T8224').devices.length, 3);
   assert.equal(issue('T8224', 96).devices.length, 3);
+  // ha-eufy-cam#564: the C31 passes with its reported type 95 too, never with type 97.
+  assert.equal(issue('T8223', 96).devices.length, 3);
+  assert.equal(issue('T8223', 95).devices.length, 3);
+  assert.equal(issue('T8223', 97).issues[0].code, 'unsupported_device');
   // A model code with a short suffix is reported as received (ha-eufy-cam#129).
   // Catalogue codes with one to three unhyphenated characters too (ha-eufy-cam#149).
   for (const model of [

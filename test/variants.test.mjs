@@ -75,7 +75,7 @@ const listed = {
   89: ['T8172'],
   91: ['T8213'],
   94: ['T8214'],
-  95: ['T8224'],
+  95: ['T8224', 'T8223'],
   96: ['T8224', 'T8223'],
   97: ['T8215'],
   98: ['T8173'],
@@ -274,7 +274,7 @@ test('unknown types, other products and other families stay refused', () => {
     ['T85V1', 203],
     // A listed model with another known type, a HomeBase and accessories.
     ['T8400', 31],
-    ['T8223', 95],
+    ['T8223', 94],
     ['T8425', 87],
     ['T8142', 14],
     ['T8W11C', 10009],

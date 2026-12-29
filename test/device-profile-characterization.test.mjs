@@ -73,6 +73,7 @@ for (const [model, type, kind, family, standalone, h3, media] of profileBaseline
       assert.equal(result.result.devices[1].kind, kind);
     }
     // T8224 also admits its reported type 96 (ha-eufy-cam#40), so its wrong type skips it.
+    // T8223 admits its reported type 95 (ha-eufy-cam#564), below its catalogue type.
     // An unlisted model code with a known type can be a variant, see variants.test.mjs.
     for (const bad of [
       { ...camera, device_type: model === 'T8224' ? type + 2 : type + 1 },
