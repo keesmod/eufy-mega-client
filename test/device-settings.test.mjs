@@ -2344,3 +2344,92 @@ for (const [model, type, parameter, value] of [
     },
   );
 }
+
+for (const model of ['T8160', 'T8213']) {
+  test(model + ' malformed switch readings cannot reactivate camera settings', async (t) => {
+    const f = await fixture(t, [
+      owner(),
+      camera({ 1035: 0, 1011: 1 }, model, model === 'T8213' ? 91 : 19),
+    ]);
+    const motion = () => f.settings().motion_detection.writable;
+    f.session.keyWithoutAnswerPending = true;
+    const queued = f.set('motion_detection', false);
+    await turn();
+    f.report({ 1035: 1 });
+    assert.equal(motion(), false);
+    notify(f, 1829, { params: [{ dev_type: 2, param_type: 1035, param_value: null }] });
+    assert.equal(f.row().enabled, null);
+    f.session.keyWithoutAnswerPending = false;
+    f.session.sendQueuedMessage();
+    if (f.commands.length) f.result();
+    await fails(queued, 'unsupported_setting');
+    assert.equal(f.commands.length, 0);
+    assert.equal(motion(), false);
+    f.report({ 1035: '?' });
+    f.report({ 1011: 1 });
+    assert.equal(motion(), false);
+    await fails(f.set('motion_detection', false), 'unsupported_setting');
+    f.report({ 1035: 0 });
+    assert.equal(motion(), true);
+  });
+}
+
+test('ambiguous power withdraws already published settings even if there was no initial switch value', async (t) => {
+  const f = await fixture(t, [owner(), camera({ 1011: 1 })]);
+  assert.equal(f.settings().motion_detection.writable, true);
+  const reports = [];
+  f.transport.on('device', (d) => reports.push(d));
+  notify(f, 1829, { params: [{ dev_type: 2, param_type: 1035, param_value: 'x' }] });
+  assert.equal(f.settings().motion_detection.writable, false);
+  assert.equal(settings(reports.at(-1)).motion_detection.writable, false);
+  f.report({ 1035: 0 });
+  assert.equal(f.settings().motion_detection.writable, true);
+});
+
+test('invalid cloud power or status readings do not grant writes like absent readings', async (t) => {
+  for (const record of [{ 1035: '?' }, { 1131: '?' }, { 1131: 8 }]) {
+    const f = await fixture(t, [owner(), camera({ 1011: 1, ...record })]);
+    assert.equal(f.settings().motion_detection.writable, false);
+    f.report({ 1131: 1, 1035: 0 });
+    assert.equal(f.settings().motion_detection.writable, true);
+    f.report({ 1131: 0 });
+    f.report({ 1131: '?' });
+    assert.equal(f.settings().motion_detection.writable, false);
+  }
+});
+
+for (const mode of ['close', 'none'])
+  for (const switchedOff of [true, false]) {
+    test(
+      'T8213 must renew the reported switch after ' +
+        mode +
+        ' even if unchanged, was off ' +
+        switchedOff,
+      async (t) => {
+        const d = camera({ 1035: Number(switchedOff), 1011: 1, 1702: 1 }, 'T8213', 91);
+        const f = await fixture(t, [owner(), d]);
+        const events = [];
+        const grant = () => f.transport.cameraCapabilities(f.id).enable.available;
+        f.transport.on('device', (d) => events.push(d));
+        if (!switchedOff) f.report({ 1035: 0 });
+        assert.equal(grant(), true);
+        assert.equal(f.row().enabled, !switchedOff);
+        if (mode === 'close') await f.station.close();
+        else f.station.emit('encryption ready', f.station, mode);
+        f.session.connected = true;
+        f.station.emit('encryption ready', f.station, 'lan-derived');
+        f.report({ 1702: 0 });
+        assert.equal(f.row().enabled, null);
+        assert.equal(grant(), false);
+        assert.equal(f.settings().motion_detection.writable, false);
+        await fails(f.transport.setEnabled(f.id, switchedOff), 'operation_outside_hardware_scope');
+        await fails(f.set('motion_detection', false), 'unsupported_setting');
+        events.length = 0;
+        f.report({ 1035: Number(switchedOff) });
+        assert.equal(grant(), true);
+        assert.equal(events.at(-1).enabled, !switchedOff);
+        assert.equal(settings(events.at(-1)).motion_detection.writable, !switchedOff);
+        assert.equal(f.commands.length, 0);
+      },
+    );
+  }

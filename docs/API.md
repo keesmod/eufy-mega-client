@@ -1791,8 +1791,11 @@ Only these exact profiles have the operation, on the routes below. The
 For the battery Video Doorbell Dual `T8213`, 0.31.19 requires a switch
 reading, a unique camera channel and the same account privileges as device
 settings. The command needs an open encrypted HomeBase 3 connection and
-checks the grant again before sending. A newer device report takes
-precedence over the acknowledgement. This path is software-tested only.
+checks the grant again before sending. A new connection must confirm the
+previous switch state, even if it is unchanged. An ambiguous switch
+reading keeps settings read-only until a valid report arrives. A newer
+device report takes precedence over the acknowledgement. This path is
+software-tested only.
 
 The `T8400` and `T8410` under a HomeBase 3 are admitted since 0.31.15, for
 [ha-eufy-cam#488](https://github.com/keesmod/ha-eufy-cam/issues/488), whose

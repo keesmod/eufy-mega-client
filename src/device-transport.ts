@@ -912,8 +912,11 @@ export class DeviceTransport extends EventEmitter {
   /** ha-eufy-cam#396: sets a camera's enabled state and emits its device row on a change. */
   private enableState(id: string, enabled: boolean | null): void {
     const before = this.enabledState(id);
+    // The first ambiguous report withdraws configuration even if the
+    // initial inventory did not contain a camera switch value.
+    const uncertain = enabled === null && !this.enables.has(id);
     this.enables.set(id, enabled);
-    if (before === enabled) return;
+    if (before === enabled && !uncertain) return;
     let device: Device;
     try {
       device = this.device(id);
@@ -922,6 +925,31 @@ export class DeviceTransport extends EventEmitter {
     }
     this.emit('device', device);
   }
+  /** A replacement connection needs its own reading. An unrelated change
+   * cannot restore the previous power state or confirm an in-flight switch. */
+  private withdrawReportedPower(stationId: string): void {
+    for (const [id, row] of this.raw) {
+      if (
+        row.parent_sn === stationId &&
+        exactDeviceProfile(row)?.reportedEnable &&
+        this.enabledState(id) !== null
+      )
+        this.observeEnabled(id, null);
+    }
+  }
+
+  /** Some cameras never report status or power. A missing optional field
+   * is distinct from an explicit shutdown or an unresolved observation. */
+  private cameraActive(id: string, read: (key: number) => unknown): boolean {
+    const status = read(CommandType.CMD_GET_DEV_STATUS);
+    if (status !== undefined && observedInteger(status, 5) !== 1) return false;
+    const form = this.switchForm(id);
+    if (!form) return true;
+    const enabled = this.enabledState(id);
+    if (enabled !== null) return enabled;
+    return !this.enables.has(id) && read(enableParameters[form]) === undefined;
+  }
+
   state(id: string): StationState {
     const station = this.station(id);
     const value = (name: PropertyName) =>
@@ -1008,12 +1036,7 @@ export class DeviceTransport extends EventEmitter {
       // Re-evaluate the live status here as well as when presenting a row.
       // A camera may go offline while the setting waits for its turn to send.
       const read = (parameter: number) => camera.getRawProperty(parameter);
-      const { availability } = observedDeviceState(row, read);
-      const active =
-        availability !== 'disabled' &&
-        availability !== 'offline' &&
-        this.enabledState(id) !== false;
-      return state.apply(rows, control && active, read);
+      return state.apply(rows, control && this.cameraActive(id, read), read);
     } catch {
       // A malformed optional parameter must not prevent media or alarm updates.
       return [];
@@ -1965,6 +1988,7 @@ export class DeviceTransport extends EventEmitter {
     station.on('encryption ready', (_station, mode) => {
       if (this.stations.get(id) !== station || this.lifetime.signal.aborted) return;
       this.encryption.set(id, mode);
+      if (!this.settingSession(id)) this.withdrawReportedPower(id);
       this.checkSession(id, station);
       // The encryption handshake can also run during a recording operation.
       // Leave storage to the idle maintenance round.
@@ -2034,6 +2058,9 @@ export class DeviceTransport extends EventEmitter {
       this.observeHomeBase2Switches(id, info);
     });
     station.on('close', () => {
+      if (this.stations.get(id) !== station) return;
+      this.encryption.delete(id);
+      this.withdrawReportedPower(id);
       const changedCameras: string[] = [];
       for (const [target, state] of this.settingStates) {
         if (target !== id && this.raw.get(target)?.parent_sn !== id) continue;
@@ -2050,7 +2077,6 @@ export class DeviceTransport extends EventEmitter {
       this.switchReports.delete(id);
       this.cameraInfoOutstanding.delete(station);
       this.pendingDiagnosticReply.delete(station);
-      this.encryption.delete(id);
       const refresh = this.refreshTimers.get(id);
       if (refresh?.cameras) {
         clearTimeout(refresh.timer);
