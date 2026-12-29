@@ -1521,24 +1521,27 @@ function storageWire(f) {
   realQueue(f);
   session.sendAck = () => {};
   const source = { address: '192.0.2.1', port: 32108, family: 'IPv4' };
-  const read = () => {
-    f.transport.storageRequested.clear();
-    f.transport.refreshStorage(f.parent, f.station);
-    const [request] = session.messageStates.values();
-    assert.equal(request.commandType, C.CMD_SDINFO_EX);
+  const acknowledge = (request) => {
     const ack = Buffer.from([0xf1, 0xd1, 0, 6, 0xd1, P2PDataType.DATA, 0, 1, 0, 0]);
     ack.writeUInt16BE(request.sequence, 8);
     session.handleMsg(ack, { ...source, size: ack.length });
+  };
+  const read = () => {
+    f.transport.storageRequested.clear();
+    f.transport.refreshStorage(f.parent, f.station);
+    const request = [...session.messageStates.values()].at(-1);
+    assert.equal(request.commandType, C.CMD_SDINFO_EX);
+    acknowledge(request);
     return request;
   };
-  const send = (seq, channel, free = 12000) => {
+  const send = (seq, channel, free = 12000, command = C.CMD_SDINFO_EX) => {
     const msg = Buffer.alloc(36);
     msg.writeUInt16BE(0xf1d0);
     msg.writeUInt16BE(msg.length - 4, 2);
     msg.writeUInt16BE(0xd100 | P2PDataType.DATA, 4);
     msg.writeUInt16BE(seq, 6);
     msg.write('XZYH', 8);
-    msg.writeUInt16LE(C.CMD_SDINFO_EX, 12);
+    msg.writeUInt16LE(command, 12);
     msg.writeUInt32LE(12, 14);
     msg[20] = channel;
     msg[22] = 1;
@@ -1546,7 +1549,7 @@ function storageWire(f) {
     msg.writeUInt32LE(free, 32);
     session.handleMsg(msg, { ...source, size: msg.length });
   };
-  return { read, send };
+  return { read, send, acknowledge };
 }
 
 for (const seq of [0, 1])
@@ -1698,4 +1701,176 @@ test('the doorbell camera switch preserves fresh readings and sends no repeat af
   ctrl.abort();
   await fails(f.transport.setEnabled(f.id, true, ctrl.signal), 'cancelled');
   assert.equal(f.commands.length, 3);
+});
+
+test('T8213 rejects queued switches after a malformed camera reading', async (t) => {
+  for (const info of [
+    { params: [{ dev_type: 2, param_type: 1035, param_value: null }] },
+    { db_bypass_str: [{ channel: 2, param_type: 1035, param_value: '!' }] },
+  ]) {
+    const f = await fixture(t, [owner(), camera({ 1035: 0 }, 'T8213', 91)]);
+    f.session.keyWithoutAnswerPending = true;
+    const queued = f.transport.setEnabled(f.id, false);
+    const rejected = fails(queued, 'operation_outside_hardware_scope');
+    await turn();
+    assert.equal(f.session.sendQueue.length, 1);
+    f.station.onCameraInfo(info);
+    f.session.keyWithoutAnswerPending = false;
+    f.session.sendQueuedMessage();
+    if (f.commands.length) f.result();
+    await rejected;
+    assert.equal(f.row().enabled, null);
+    assert.equal(f.commands.length, 0);
+    f.report({ 1035: 1 });
+    assert.equal(f.row().enabled, false);
+  }
+});
+
+test('T8213 takes a fresh switch notification before the command result and withdraws a truncated grant', async (t) => {
+  const f = await fixture(t, [owner(), camera({ 1035: 0 }, 'T8213', 91)]);
+  const write = f.transport.setEnabled(f.id, false);
+  await turn();
+  const report = (value, channel = 2) =>
+    notify(f, 1829, { params: [{ dev_type: channel, param_type: 1035, param_value: value }] });
+  report('0');
+  f.result();
+  await write;
+  assert.equal(f.row().enabled, true);
+  report('1', 3);
+  assert.equal(f.row().enabled, true);
+  report('1');
+  assert.equal(f.row().enabled, false);
+  f.station.emit('param report', f.station, [], true);
+  assert.equal(f.row().enabled, null);
+  assert.equal(f.transport.cameraCapabilities(f.id).enable.available, false);
+  report('0');
+  assert.equal(f.row().enabled, true);
+});
+
+test('T8213 ignores switch readings before the session is encrypted', async (t) => {
+  const f = await fixture(t, [owner(), camera({}, 'T8213', 91)]);
+  f.transport.encryption.delete(hub);
+  f.report({ 1035: 0 });
+  f.transport.encryption.set(hub, 'cipher');
+  assert.equal(f.row().enabled, null);
+  assert.equal(f.transport.cameraCapabilities(f.id).enable.available, false);
+  f.report({ 1035: 0 });
+  assert.equal(f.row().enabled, true);
+});
+
+async function pendingDiscovery(t) {
+  const base = owner();
+  base.params.push(...parameters({ 1292: 15 }));
+  const d = camera({ 1145: 1 });
+  const rows = [base, d];
+  const client = new EufyMegaClient(cloudFixture({ inventory: rows }).options);
+  await client.connect();
+  await client.discoverDevices();
+  await client.getDeviceState(d.device_sn);
+  const transport = client.transport,
+    station = transport.stations.get(hub),
+    session = station.p2pSession;
+  session.sendMessage = async () => {};
+  session.socket.send = (msg, _port, _host, cb) => cb?.(null, msg.length);
+  session.connected = true;
+  t.after(async () => {
+    session.connected = false;
+    await client.close();
+  });
+  session.connectAddress = { host: ip, port: 32108 };
+  transport.encryption.set(hub, 'lan-derived');
+  const local = () =>
+    station.onCameraInfo({ params: parameters({ 1145: 1 }).map((p) => ({ ...p, dev_type: 2 })) });
+  local();
+  station.emit('rtsp url', station, 2, 'rtsp://' + ip + '/live1');
+  rows[0] = { ...owner(), params: parameters({ 1176: ip, 1292: 22 }) };
+  rows[1] = camera({ 1145: 0 });
+  await client.discoverDevices();
+  return { client, transport, station, rows, local, id: d.device_sn };
+}
+test('public client retains a fresh local RTSP address through lazy load without restoring an old one', async (t) => {
+  const { client, transport, station, local, id } = await pendingDiscovery(t);
+  assert.equal(transport.device(id).rtspEndpoint, undefined);
+  local();
+  station.emit('rtsp url', station, 2, 'rtsp://' + ip + '/live2');
+  assert.equal(transport.device(id).rtspEndpoint, undefined);
+  const row = await client.getDeviceState(id);
+  assert.equal(settings(row).rtsp_stream.value, true);
+  assert.deepEqual(row.rtspEndpoint, { host: ip, port: 554, path: '/live2' });
+});
+test('public client keeps repeated station observations that follow discovery', async (t) => {
+  const { client, station } = await pendingDiscovery(t);
+  station.updateRawProperty(1292, '15', 'p2p');
+  const row = await client.getStationState(hub);
+  assert.equal(settings(row).prompt_volume.value, 15);
+});
+test('queued storage correction wins only for the pending read before an earlier reply arrives', async (t) => {
+  const rows = activeHomeBase2Inventory();
+  const f = await fixture(t, [rows.at(-1), rows[0]]);
+  const { read, send, acknowledge } = storageWire(f);
+  f.session.sendCommandWithInt({ commandType: C.CMD_CAMERA_INFO, value: 255, channel: 255 });
+  const [first] = f.session.messageStates.values();
+  acknowledge(first);
+  const storage = read();
+  assert.equal(storage.sequence, 1);
+  send(1, 2);
+  send(1, 255);
+  send(1, 3, 111);
+  assert.equal(f.stationSettings().storage_free, undefined);
+  send(0, 255, 0, C.CMD_CAMERA_INFO);
+  assert.equal(f.stationSettings().storage_free?.value, 11444);
+  assert.equal(f.session.messageStates.size, 0);
+  assert.equal(f.session.p2pSeqMapping.size, 0);
+});
+test('storage corrections survive sequence rollover without consuming the next reading', async (t) => {
+  const rows = activeHomeBase2Inventory();
+  const f = await fixture(t, [rows.at(-1), rows[0]]);
+  const { read, send } = storageWire(f);
+  f.session.expectedSeqNo[P2PDataType.DATA] = 65535;
+  f.session.p2pDataSeqNumber = 65535;
+  read();
+  send(65535, 2);
+  send(65535, 255);
+  assert.equal(f.stationSettings().storage_free?.value, 11444);
+  read();
+  send(0, 255, 10000);
+  assert.equal(f.stationSettings().storage_free.value, 9536);
+  assert.equal(f.session.currentMessageState[P2PDataType.DATA].queuedData.size, 0);
+});
+
+test('a pending discovery never retains an RTSP address after a permission change', async (t) => {
+  const { client, transport, station, rows, local, id } = await pendingDiscovery(t);
+  rows[0].member = {
+    admin_user_id: 'another-user',
+    member_type: 0,
+    member_user_id: 'fixture-user',
+  };
+  await client.discoverDevices();
+  local();
+  station.emit('rtsp url', station, 2, 'rtsp://' + ip + '/live2');
+  assert.equal(transport.endpoints.has(id), false);
+  assert.equal((await client.getDeviceState(id)).rtspEndpoint, undefined);
+});
+
+test('queued storage correction cannot replace an earlier valid observation or a different command', async (t) => {
+  for (const first of [C.CMD_SDINFO_EX, C.CMD_CAMERA_INFO]) {
+    const rows = activeHomeBase2Inventory();
+    const f = await fixture(t, [rows.at(-1), rows[0]]);
+    const { read, send, acknowledge } = storageWire(f);
+    f.session.sendCommandWithInt({ commandType: C.CMD_CAMERA_INFO, value: 255, channel: 255 });
+    acknowledge([...f.session.messageStates.values()][0]);
+    if (first === C.CMD_SDINFO_EX) read();
+    else {
+      f.session.sendCommandWithInt({ commandType: C.CMD_CAMERA_INFO, value: 255, channel: 255 });
+      acknowledge([...f.session.messageStates.values()].at(-1));
+    }
+    send(1, 255, 10000, first);
+    send(1, 255, 100);
+    send(0, 255, 0, C.CMD_CAMERA_INFO);
+    assert.equal(
+      f.stationSettings().storage_free?.value,
+      first === C.CMD_SDINFO_EX ? 9536 : undefined,
+    );
+    assert.equal(f.session.messageStates.size, 0);
+  }
 });

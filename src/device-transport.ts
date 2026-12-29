@@ -598,6 +598,18 @@ export class DeviceTransport extends EventEmitter {
         request.revoked = true;
     }
   }
+  /** A repeated reading still wins over an inventory that predates it,
+   * even when the adapter kept the same raw value and its HTTP source. */
+  private recordSettingReport(id: string, key: number): boolean {
+    const pending = this.pendingSettings;
+    if (pending && Number.isSafeInteger(key) && key >= 0 && key <= 65535) {
+      let newer = pending.newer.get(id);
+      if (!newer) pending.newer.set(id, (newer = new Set()));
+      newer.add(key);
+    }
+    return this.settingState(id).report(key);
+  }
+
   async load(raw: Map<string, WireDevice>, inventory?: Inventory): Promise<void> {
     if (this.lifetime.signal.aborted) throw new EufyError('client_closed');
     // Never replace a transport in the middle of a device operation.
@@ -625,6 +637,14 @@ export class DeviceTransport extends EventEmitter {
     // New discoveries during asynchronous setup belong to the next load.
     const pending =
       inventory && this.pendingSettings?.inventory === inventory ? this.pendingSettings : undefined;
+    const currentParameters = (row: WireDevice) => {
+      const newer = pending?.newer.get(row.device_sn);
+      if (!newer || !Array.isArray(row.params)) return row;
+      return {
+        ...row,
+        params: row.params.filter((p) => !newer.has(settingInteger(p?.param_type) ?? -1)),
+      };
+    };
     const stale = this.staleSettingRoutes;
     this.staleSettingRoutes = new Set();
     const standalone = new Set(
@@ -713,12 +733,7 @@ export class DeviceTransport extends EventEmitter {
         try {
           const existing = this.cameras.get(device.device_sn);
           if (existing) {
-            const newer = pending?.newer.get(device.device_sn);
-            const params =
-              newer && Array.isArray(device.params)
-                ? device.params.filter((p) => !newer.has(settingInteger(p?.param_type) ?? -1))
-                : device.params;
-            existing.update(this.cameraWire({ ...device, params }));
+            existing.update(this.cameraWire(currentParameters(device)));
             continue;
           }
           // Discovery admits exact pairs and variants by type. Family selection does not grant
@@ -783,7 +798,7 @@ export class DeviceTransport extends EventEmitter {
             !device.member?.admin_user_id
           )
             throw new EufyError('invalid_connection_credentials');
-          const stationWire = this.stationWire(device);
+          const stationWire = this.stationWire(currentParameters(device));
           const existing = this.stations.get(device.device_sn);
           if (existing) {
             existing.update(stationWire);
@@ -1837,6 +1852,7 @@ export class DeviceTransport extends EventEmitter {
       const bindings = this.settingBindings(serial);
       this.enablingRtsp.delete(serial);
       const address = this.endpoints.delete(serial);
+      if (exactDeviceProfile(row)?.reportedEnable) this.observeEnabled(serial, null);
       if (!bindings.length && !address) continue;
       const state = this.settingState(serial);
       for (const { parameter } of bindings) state.invalidate(parameter);
@@ -1869,6 +1885,13 @@ export class DeviceTransport extends EventEmitter {
       ([, camera]) => camera.getStationSerial() === id && camera.getChannel() === channel,
     )?.[0];
     if (!serial) return;
+    // The existing Camera switch has its own public API and is absent from
+    // the settings catalogue. An invalid observation must still revoke it.
+    const row = this.raw.get(serial);
+    if (type === CommandType.CMD_DEVS_SWITCH && row && exactDeviceProfile(row)?.reportedEnable) {
+      this.reportEnabled(id, serial, { [type]: { value: value ?? '', source: 'p2p' } });
+      return;
+    }
     const binding = this.settingBindings(serial).find((candidate) => candidate.parameter === type);
     if (!binding) return;
     // The short notification format cannot guarantee a complete structured
@@ -1896,14 +1919,7 @@ export class DeviceTransport extends EventEmitter {
     try {
       for (const [type, p] of Object.entries(params)) {
         if (authorized && p.source === 'p2p') {
-          const key = Number(type);
-          this.settingState(serial).report(key);
-          const pending = this.pendingSettings;
-          if (pending && Number.isSafeInteger(key) && key >= 0 && key <= 65535) {
-            let newer = pending.newer.get(serial);
-            if (!newer) pending.newer.set(serial, (newer = new Set()));
-            newer.add(key);
-          }
+          this.recordSettingReport(serial, Number(type));
         }
         camera.updateRawProperty(Number(type), p.value, p.source);
       }
@@ -1946,7 +1962,16 @@ export class DeviceTransport extends EventEmitter {
       const admission = this.settingBindings(target).find(
         (b) => b.setting.key === 'rtsp_stream',
       )?.setting;
-      if (!admission?.writable || (!admission.value && !this.enablingRtsp.has(target))) return;
+      if (!admission || (!admission.value && !this.enablingRtsp.has(target))) return;
+      if (!admission.writable) {
+        // Discovery already switched the account grant to the new inventory.
+        // On an unchanged route retain a fresh local address under that grant.
+        // device() only exposes it once load() revalidates the device and host.
+        const inventory = this.pendingSettings?.inventory;
+        const owner = inventory?.raw.get(id),
+          row = inventory?.raw.get(target);
+        if (!owner || !row || !this.canConfigure?.(owner, row)) return;
+      }
       const address = rtspEndpoint(input, station.getConnectedHost());
       if (address) this.endpoints.set(target, address);
       else this.endpoints.delete(target);
@@ -2030,7 +2055,7 @@ export class DeviceTransport extends EventEmitter {
       if (this.standalone.has(id)) return;
       // ha-eufy-cam#275: 6 (Off) is read on every HomeBase.
       if (source === 'p2p' && this.settingSession(id) && isStationSetting(type)) {
-        const updated = this.settingState(id).report(type);
+        const updated = this.recordSettingReport(id, type);
         // A first reading can equal the adapter default and cause no property
         // change. The observation arrives before the raw reading is stored.
         if (!stationUpdatePending && (updated || station.getRawProperty(type) !== value)) {
@@ -2333,6 +2358,15 @@ export class DeviceTransport extends EventEmitter {
   private reportEnabled(stationId: string, id: string, params: RawValues): void {
     const form = this.switchForm(id);
     if (!form) return;
+    const row = this.raw.get(id);
+    if (
+      row &&
+      exactDeviceProfile(row)?.reportedEnable &&
+      (!this.settingSession(stationId) ||
+        this.staleSettingRoutes.has(id) ||
+        this.settingChannelConflicts.has(id))
+    )
+      return;
     const channel = this.cameras.get(id)!.getChannel();
     let named = 0;
     for (const camera of this.cameras.values())
@@ -2340,9 +2374,12 @@ export class DeviceTransport extends EventEmitter {
     if (named !== 1) return;
     const param = params[enableParameters[form]];
     if (param?.source !== 'p2p') return;
+    this.observeEnabled(id, enabledValue(form, param.value));
+  }
+  private observeEnabled(id: string, enabled: boolean | null): void {
     const pending = this.pendingCameraSwitches.get(id);
     if (pending) pending.reported = true;
-    this.enableState(id, enabledValue(form, param.value));
+    this.enableState(id, enabled);
   }
   /** ha-eufy-cam#360: synchronous, no I/O. Counts since this transport was created. */
   lightReportStatus(): LightReportObservation {

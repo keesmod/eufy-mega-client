@@ -393,26 +393,11 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     return 0;
   }
 
-  private _isBetween(n: number, lowBoundary: number, highBoundary: number): boolean {
-    if (n < lowBoundary) return false;
-    if (n >= highBoundary) return false;
-    return true;
-  }
-
   private _wasSequenceNumberAlreadyProcessed(expectedSequence: number, receivedSequence: number): boolean {
-    if (expectedSequence - this.SEQUENCE_PROCESSING_BOUNDARY > 0) {
-      // complete boundary without squence number reset
-      return this._isBetween(receivedSequence, expectedSequence - this.SEQUENCE_PROCESSING_BOUNDARY, expectedSequence);
-    } else {
-      // there was a sequence number reset recently
-      const isInRangeAfterReset = this._isBetween(receivedSequence, 0, expectedSequence);
-      const isInRangeBeforeReset = this._isBetween(
-        receivedSequence,
-        this.MAX_SEQUENCE_NUMBER + (expectedSequence - this.SEQUENCE_PROCESSING_BOUNDARY),
-        this.MAX_SEQUENCE_NUMBER
-      );
-      return isInRangeBeforeReset || isInRangeAfterReset;
-    }
+    // The sequence space includes 65535. Immediately after rollover that
+    // datagram is one behind zero, never a packet to queue for the next turn.
+    const behind = (expectedSequence - receivedSequence) & this.MAX_SEQUENCE_NUMBER;
+    return behind > 0 && behind <= this.SEQUENCE_PROCESSING_BOUNDARY;
   }
 
   private _initialize(): void {
@@ -1636,19 +1621,32 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
     return (wire + this.offsetDataSeqNumber - this.extraStorageDatagrams) & this.MAX_SEQUENCE_NUMBER;
   }
 
-  /** Only a single complete result for this still-pending read can replace
-   * the preceding datagram. Never feed an arbitrary duplicate to the parser. */
-  private replacesStorage(message: P2PMessage): boolean {
+  /** Restrict duplicate handling to a single complete storage result. */
+  private storageChannel({ type, data }: P2PMessage): number | undefined {
+    if (type !== P2PDataType.DATA || data.length < this.P2P_DATA_HEADER_BYTES + 4 ||
+      data.subarray(0, 4).toString() !== MAGIC_WORD || data.readUInt16LE(4) !== CommandType.CMD_SDINFO_EX ||
+      data[14] !== 1 || data.readUInt32LE(6) !== data.length - this.P2P_DATA_HEADER_BYTES) return;
+    return data[12];
+  }
+
+  /** A correct reply may arrive while the wrong-channel copy is queued
+   * behind a gap, or immediately after it has been consumed. */
+  private replacesStorage(message: P2PMessage, queued?: P2PMessage): boolean {
+    const channel = this.storageChannel(message);
+    if (channel === undefined) return false;
+    const { type, seqNo } = message;
+    const sequence = this.dataSequence(seqNo);
+    if (queued) {
+      const previous = this.storageChannel(queued);
+      const request = this.messageStates.get(this.p2pSeqMapping.get(sequence) ?? sequence);
+      return previous !== undefined && previous !== channel &&
+        request?.commandType === CommandType.CMD_SDINFO_EX && request.channel === channel;
+    }
     const pending = this.misplacedStorage;
-    const { data, type, seqNo } = message;
-    return !!pending && type === P2PDataType.DATA &&
+    return !!pending && channel === pending.request.channel &&
       this.expectedSeqNo[type] === this._incrementSequence(seqNo) &&
-      this.dataSequence(seqNo) === pending.sequence &&
-      this.messageStates.get(pending.request.sequence) === pending.request &&
-      this.currentMessageBuilder[type].bytesRead === 0 && !this.currentMessageState[type].leftoverData.length &&
-      data.length >= this.P2P_DATA_HEADER_BYTES + 4 && data.subarray(0, 4).toString() === MAGIC_WORD &&
-      data.readUInt16LE(4) === CommandType.CMD_SDINFO_EX && data[12] === pending.request.channel &&
-      data[14] === 1 && data.readUInt32LE(6) === data.length - this.P2P_DATA_HEADER_BYTES;
+      sequence === pending.sequence && this.messageStates.get(pending.request.sequence) === pending.request &&
+      this.currentMessageBuilder[type].bytesRead === 0 && !this.currentMessageState[type].leftoverData.length;
   }
 
   private finishStorage(request: P2PMessageState): void {
@@ -2145,7 +2143,8 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
               this.currentMessageState[dataType].waitForSeqNoTimeout = undefined;
             }, this.streamTimeouts.expectedSeqNoWait);
 
-          if (!this.currentMessageState[dataType].queuedData.get(message.seqNo)) {
+          const queued = this.currentMessageState[dataType].queuedData.get(message.seqNo);
+          if (!queued || this.replacesStorage(message, queued)) {
             this.currentMessageState[dataType].queuedData.set(message.seqNo, message);
             if (transfer !== undefined && dataType === P2PDataType.BINARY)
               transfer.queuedDatagrams = Math.min(
