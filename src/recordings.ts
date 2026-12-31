@@ -1,3 +1,4 @@
+import { RecordingTracks } from './recording-tracks.js';
 import { h3MediaOwner } from './device-profiles.js';
 import { randomUUID, randomInt, type ECDH } from 'node:crypto';
 import { recordingFrames } from './recording-frames.js';
@@ -417,6 +418,7 @@ const HISTORY_OWNER_MODEL = h3MediaOwner.model;
 export async function pagedHistory(
   read: (startId: number) => Promise<HistoryPage>,
   capped: readonly DatabaseQueryByDate[],
+  verifyBoundary = false,
 ): Promise<DatabaseQueryByDate[]> {
   const result: DatabaseQueryByDate[] = [];
   let cursor: number | undefined;
@@ -435,7 +437,10 @@ export async function pagedHistory(
     const oldest = rows.at(-1)?.record_id;
     if (endId !== undefined && oldest !== undefined && endId !== oldest)
       throw new EufyError('history_changed');
-    if (cursor !== undefined && rows[0]?.record_id !== cursor)
+    if (
+      cursor !== undefined &&
+      (rows[0]?.record_id !== cursor || (verifyBoundary && !sameRow(result.at(-1), rows[0])))
+    )
       throw new EufyError('history_changed');
     result.push(...(cursor === undefined ? rows : rows.slice(1)));
     if (rows.length < HISTORY_COUNT) {
@@ -1044,6 +1049,7 @@ export class RecordingAccess {
     abort: AbortSignal,
     observation: Observation,
     classify: (rows: unknown) => void,
+    tracks?: RecordingTracks,
   ): Promise<HistoryPage> {
     return awaitEvent(
       station,
@@ -1060,6 +1066,7 @@ export class RecordingAccess {
         classify(rows);
         if (code !== 0 || !Array.isArray(rows))
           throw new EufyError('history_rejected', databaseCode(code));
+        tracks?.page(rows, meta?.links);
         return { rows, endId: meta?.endId };
       },
       abort,
@@ -1072,6 +1079,7 @@ export class RecordingAccess {
     day: string,
     abort: AbortSignal,
     observation: Observation,
+    tracks?: RecordingTracks,
   ): Promise<DatabaseQueryByDate[]> {
     const start = calendarDate(day),
       end = new Date(start);
@@ -1085,11 +1093,14 @@ export class RecordingAccess {
       );
     let capped: DatabaseQueryByDate[] = [];
     let cappedLimit = 0;
+    let primary: DatabaseQueryByDate[] | undefined;
     try {
-      return await completeHistory(async (limit) => {
+      const complete = await completeHistory(async (limit) => {
         cappedLimit = limit;
         return (capped = await this.page(station, start, end, limit, abort, observation, classify));
       });
+      if (!tracks || complete.length < 2) return complete;
+      primary = complete;
     } catch (error) {
       // ha-eufy-cam#380: a HomeBase 3 caps one 10006 answer at 100 rows on some
       // firmware, so a larger count returns the same rows, fewer than it asked
@@ -1101,11 +1112,20 @@ export class RecordingAccess {
         !historyOwner(station)
       )
         throw error;
-      return pagedHistory(
-        (startId) => this.historyPage(station, start, end, startId, abort, observation, classify),
-        capped,
-      );
     }
+    const history = await pagedHistory(
+      (startId) =>
+        this.historyPage(station, start, end, startId, abort, observation, classify, tracks),
+      capped,
+      !!tracks,
+    );
+    if (tracks) {
+      const index = new Map(history.map((row) => [row.record_id, row]));
+      if (capped.some((row) => !sameRow(index.get(row.record_id), row)))
+        throw new EufyError('history_changed');
+    }
+    // The second read may enrich a complete list, never replace its fields or membership.
+    return primary ?? history;
   }
   async list(
     stationId: string,
@@ -1135,7 +1155,10 @@ export class RecordingAccess {
     if (cameraIds?.some((id) => !this.connection.knownCamera(id, stationId)))
       throw new EufyError('invalid_camera_filter');
     return this.run(stationId, settings, observation, async (station, abort) => {
-      const rows = await this.dayRows(station, stationId, day, abort, observation);
+      const tracks =
+        settings.tracking === true && historyOwner(station) ? new RecordingTracks() : undefined;
+      const rows = await this.dayRows(station, stationId, day, abort, observation, tracks);
+      const visible = new Map<number, Recording>();
       const recordings: Recording[] = [];
       const references = new Map<string, Reference>();
       for (const row of rows) {
@@ -1166,7 +1189,9 @@ export class RecordingAccess {
             row.thumb_path.length <= 2048,
           ring: RING_TRIGGERS.includes(row.trigger_type),
         });
+        if (tracks) visible.set(row.record_id, recordings.at(-1)!);
       }
+      tracks?.apply(visible);
       remember(this.references, references);
       return {
         recordings: recordings.sort((a, b) => b.start.localeCompare(a.start)),

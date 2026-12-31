@@ -507,6 +507,7 @@ export interface DatabaseUnhandled {
  * undefined. A HomeBase 3 sends the newest and the oldest record ID of the page.
  */
 export interface DatabaseQueryHistoryMeta {
+  readonly links?: import("./recording-links").RecordingLinks;
   startId: number | undefined;
   endId: number | undefined;
 }

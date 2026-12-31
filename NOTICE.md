@@ -123,8 +123,9 @@ CMD_DATABASE_QUERY_COMBINATION_WITH_AI (10011) history page of one day, and the
 command name `StationDatabaseQueryHistory`, which no device type lists. The P2P
 session emits `database query history` for a 10011 reply, with the rows of its
 `history_record_info` table in the 10006 row shape and the reply's `start_id`
-and `end_id`. It drops the reply's other tables unread, among them the person,
-face and re-identification libraries. The Station forwards the event. The
+and `end_id`. Since 0.31.20 the client-written recording-links helper also matches
+crop and tracking references for a recording using the observed HomeBase 3
+response. The person, face and re-identification libraries remain unread. The Station forwards the event. The
 source of the request and the reply layout is named below. Version 0.31.12
 extends the P2P download transfer start wait to 40 seconds, starts a transfer
 without audio when the owner finishes within the audio wait, follows an
