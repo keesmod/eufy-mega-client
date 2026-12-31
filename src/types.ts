@@ -808,6 +808,8 @@ export interface RecordingDeletionResult {
   resultCode: number | null;
 }
 export interface Recording {
+  /** Next recording ID in this list only, when requested and reciprocally linked on HomeBase 3. */
+  trackNextId?: string;
   id: string;
   /** For an eligible preview, a separate short-lived ID for downloadRecording only. */
   playbackId?: string;
@@ -1040,6 +1042,8 @@ export interface RecordingObservation {
   transfer: RecordingTransferObservation | null;
 }
 export interface RecordingOperationOptions {
+  /** Ask listRecordings for HomeBase 3 tracking links. Other operations ignore this option. */
+  tracking?: boolean;
   /** Limit HomeBase 2 summaries to one station page. */
   previewFirstPageOnly?: boolean;
   /** Optional earlier performance.now() deadline for HomeBase 2 continuation reads. */

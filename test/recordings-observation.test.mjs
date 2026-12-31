@@ -5707,3 +5707,151 @@ for (const retry of ['command', 'socket'])
     assert.equal(sends, 2);
     assert.equal(count.sends, 2);
   });
+
+const crop584 = (id) => '/private/fixture-crop-' + id;
+function trackingPage(reply, links) {
+  const records = reply.data[0].payload;
+  // Replace the default placeholder crop and relation of the first row.
+  reply.data = reply.data.filter(
+    (t) => !['record_crop_picture_info', 'cross_mirror_relation_info'].includes(t.table_name),
+  );
+  const included = links.filter(([id]) => records.some((r) => r.record_id === id));
+  reply.data.push(
+    {
+      table_name: 'record_crop_picture_info',
+      payload: included.map(([id]) => ({ record_id: id, crop_path: crop584(id) })),
+    },
+    {
+      table_name: 'cross_mirror_relation_info',
+      payload: included.map(([id, prev, next]) => ({
+        record_id: id,
+        cur_crop_path: crop584(id),
+        pre_crop_path: prev ? crop584(prev) : '',
+        next_crop_path: next ? crop584(next) : '',
+        person_id: 'PRIVATE',
+      })),
+    },
+  );
+  return reply;
+}
+test('tracking is opt-in and joins only reciprocal, unique and visible references across history pages', async () => {
+  const r = await rig('station');
+  try {
+    const pages = station380(
+      r,
+      day380(r, 53, (id) => (id === 9 ? { device_sn: 'NOT_LISTED' } : {})),
+      {
+        page: (_, reply) =>
+          trackingPage(reply, [
+            [2, 0, 4],
+            [4, 2, 6],
+            [6, 4, 0],
+            [7, 0, 8],
+            [8, 0, 0],
+            [9, 0, 10],
+            [10, 9, 0],
+            [11, 0, 12],
+            [12, 11, 0],
+            [12, 11, 0],
+            [14, 0, 13],
+            [13, 14, 0],
+            [17, 0, 9],
+          ]),
+      },
+    );
+    const observations = [];
+    const result = await r.transport.recordings.list(r.owner, DAY, [r.camera], {
+      tracking: true,
+      onObservation: (o) => observations.push(o),
+    });
+    assert.deepEqual(pages, [0, 4]);
+    const rows = result.recordings,
+      get = (id) => rows.find((x) => x.start === starts380([id])[0]);
+    assert.equal(only(observations).historyPages, 2);
+    assert.equal(rows.length, 52);
+    assert.deepEqual(
+      rows.filter((x) => x.trackNextId).map((x) => [x.start, x.trackNextId]),
+      [
+        [get(4).start, get(6).id],
+        [get(2).start, get(4).id],
+      ],
+    );
+    for (const marker of ['PRIVATE', 'fixture-crop', 'cur_crop_path', FACE, PERSON])
+      assert.ok(!JSON.stringify([result, observations]).includes(marker));
+    r.released();
+  } finally {
+    await r.done();
+  }
+});
+test('a change of camera on the repeat read cannot associate a track with a different recording', async () => {
+  const r = await rig('station');
+  try {
+    station380(r, day380(r, 3), {
+      page: (_, reply) => {
+        reply.data[0].payload[0].device_sn = 'OTHER';
+        return reply;
+      },
+    });
+    const result = await settled(
+      r.transport.recordings.list(r.owner, DAY, undefined, { tracking: true }),
+    );
+    assert.equal(result.code, 'history_changed');
+  } finally {
+    await r.done();
+  }
+});
+
+for (const scenario of [
+  'duplicate crop',
+  'boundary changed',
+  'metadata overflow',
+  'additional history',
+])
+  test('tracking protects the original day on ' + scenario, async () => {
+    const r = await rig('station');
+    try {
+      station380(
+        r,
+        day380(r, 53, (id) => (id === 6 ? { trigger_type: 64 } : {})),
+        {
+          page: (n, reply) => {
+            const list = (reply.data[0].payload = reply.data[0].payload.map((row) => ({ ...row })));
+            if (n === 2 && scenario === 'boundary changed') list[0].device_sn = 'NOT_LISTED';
+            if (n === 1 && scenario === 'additional history')
+              delete list.find((row) => row.record_id === 6).trigger_type;
+            if (n === 2 && scenario === 'additional history') {
+              list.push(record(r.owner, r.camera, 0));
+              reply.end_id = 0;
+            }
+            trackingPage(reply, [
+              [2, 0, 6],
+              [6, 2, 0],
+            ]);
+            const crops = reply.data.find(
+              (t) => t.table_name === 'record_crop_picture_info',
+            ).payload;
+            if (n === 2 && scenario === 'duplicate crop')
+              crops.push({ record_id: 1, crop_path: crop584(6) });
+            if (n === 2 && scenario === 'metadata overflow')
+              crops.push(...Array(1025).fill({ record_id: 1, crop_path: crop584(1) }));
+            return reply;
+          },
+        },
+      );
+      const result = await settled(
+        r.transport.recordings.list(r.owner, DAY, [r.camera], { tracking: true }),
+      );
+      if (scenario === 'boundary changed') assert.equal(result.code, 'history_changed');
+      else {
+        const rows = result.value.recordings;
+        assert.equal(rows.length, 53);
+        assert.equal(rows.find((row) => row.start === starts380([6])[0]).ring, true);
+        assert.equal(
+          rows.filter((row) => row.trackNextId).length,
+          scenario === 'additional history' ? 1 : 0,
+        );
+      }
+    } finally {
+      await r.done();
+    }
+  });

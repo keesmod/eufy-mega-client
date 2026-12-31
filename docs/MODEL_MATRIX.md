@@ -3460,3 +3460,13 @@ a proven owner and authentication route. See [Garage-software].
 [Garage-software]: GARAGE.md
 [Wired-software]: WIRED_DOORBELLS.md
 [NVR-research]: research/NVR_TRANSPORT.md
+
+## HomeBase 3 tracking, 0.31.20
+
+On 2026-12-31, two read-only comparisons of a T8030 (3.8.9.4) with a T8160
+(3.4.3.0) and T8213 (0.2.1.8) returned the same 176 recordings via 10006
+and 10011. In the second comparison 96 pairs had reciprocal crop references
+in `cross_mirror_relation_info`, 87 across cameras. One pair matched the app's
+Tracking Details. Numeric relation IDs did not identify these pairs. The
+`automation_id` was zero throughout. Tracking is experimental, not evidence
+of the automation that started a recording ([#584](https://github.com/keesmod/ha-eufy-cam/issues/584)).

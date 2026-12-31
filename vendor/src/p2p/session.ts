@@ -4,6 +4,7 @@ import { TypedEmitter } from "tiny-typed-emitter";
 import * as NodeRSA from "node-rsa";
 import { Readable } from "stream";
 import { advanceFrameTiming, DOWNLOAD_BACKLOG_FRAMES, recordFrameTiming } from "./frame-timing";
+import { recordingLinks } from "./recording-links";
 import { parseParamReports } from "./param-report";
 import { SortedMap } from "sweet-collections";
 const { parse } = require("date-and-time");
@@ -4896,10 +4897,9 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
               }
               case CommandType.CMD_DATABASE_QUERY_COMBINATION_WITH_AI: {
                 // eufy-mega-client, 0.31.10 (ha-eufy-cam#380): a 10011 history page.
-                // `data` lists one wrapper {table_name, payload} per table. Only the
-                // history_record_info rows are read, in the row shape of 10006. The
-                // other wrappers, such as the person, face and re-identification
-                // libraries, are dropped unread and never emitted or kept. The raw
+                // Read history_record_info in the row shape of 10006. Since 0.31.20
+                // also match crop references for tracking. Person, face and
+                // re-identification libraries are dropped unread. The raw
                 // reply reaches only the disabled vendored logger, see logging.ts.
                 // An entry without a table name is taken as a bare history row. A row
                 // is kept even when it is malformed, so that the caller rejects the
@@ -4945,10 +4945,17 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                 } else if (data !== undefined && data !== "[]") throw new Error("Unreadable history data");
                 const id = (value: unknown): number | undefined =>
                   typeof value === "number" && Number.isSafeInteger(value) ? value : undefined;
-                this.emit("database query history", databaseResponse.mIntRet, result, {
-                  startId: id(databaseResponse.start_id),
-                  endId: id(databaseResponse.end_id),
+                const meta = { startId: id(databaseResponse.start_id), endId: id(databaseResponse.end_id) };
+                // Only an opt-in listener reads this during synchronous delivery. Never retain the tables.
+                Object.defineProperty(meta, "links", {
+                  configurable: true,
+                  get: () => result.length <= 50 ? recordingLinks(data, new Set(result.map(row => row.record_id))) : undefined,
                 });
+                try {
+                  this.emit("database query history", databaseResponse.mIntRet, result, meta);
+                } finally {
+                  Reflect.deleteProperty(meta, "links");
+                }
                 break;
               }
               case CommandType.CMD_DATABASE_DELETE: {

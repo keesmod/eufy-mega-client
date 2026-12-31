@@ -827,13 +827,24 @@ is not capped and still fails with `history_completeness_unconfirmed`, without
 any 10011 page. The rows of a complete day pass the same checks as 10006 rows,
 and `returned` counts them.
 
-A day under the cap, every other owner and every other outcome of 10006 send
+By default, a day under the cap, every other owner and every other outcome of 10006 send
 exactly the 10006 pages they sent before 0.31.10. A 10011 reply also carries
 other tables, among them person, face and re-identification data. The vendored
 session drops them unread. One owner reported a day of more than 100 rows
 loading on firmware 3.8.8.0, not reproduced on the bench, see the
 [report](MODEL_MATRIX.md#reported-homebase-3-day-above-100-rows-2026-12-05)
 and the [bench evidence](MODEL_MATRIX.md#homebase-3-history-pages-2026-12-04).
+
+Since 0.31.20, passing `{ tracking: true }` to `listRecordings` also requests
+10011 on a T8030 for a day with at least two rows under the cap. The same
+bounds and completeness checks apply. On failure request an ordinary list.
+A recording's optional `trackNextId` points only to another returned ID in
+this list, never across days, owners or a camera filter. It means tracking,
+not the cause of the recording. Only reciprocal links with unique crop
+references and increasing start times qualify. Missing or ambiguous links
+leave individual recordings playable. The parser compares private references
+from the crop and cross-camera tables without exposing paths or identities.
+See [hardware evidence](MODEL_MATRIX.md#homebase-3-tracking-03120).
 
 ### Recording download frame timing, 0.30.5
 
@@ -907,7 +918,7 @@ attaches no listener.
 | `remoteCode`          | The error's numeric `remoteCode`, such as the database result of `history_rejected`, else `null`                                                                                                                                                                                                                                     |
 | `elapsedMs`           | Milliseconds since the operation started                                                                                                                                                                                                                                                                                             |
 | `pages`               | A list: one entry per query page sent, at most 4, the first two and the last two when more were sent. A calendar: one entry with `limit: 0`. A probe: one entry with `limit: 20`. A delete: one entry per page of the days it read again, then one per delete command, with the same bound as a list. A thumbnail or download: empty |
-| `historyPages`        | Since 0.31.10. The 10011 pages a list, or since 0.31.17 the day read of a delete, sent after a capped 10006 answer of a HomeBase 3, see [HomeBase 3 history pages](#homebase-3-history-pages-03110), 0 to 200. 0 when that did not happen and for every other operation                                                              |
+| `historyPages`        | Since 0.31.10. The 10011 pages sent for tracking or after a capped 10006 answer on a HomeBase 3, see [HomeBase 3 history pages](#homebase-3-history-pages-03110), 0 to 200. 0 when that did not happen and for every other operation                                                                                                 |
 | `unhandledReplies`    | Database replies the owner's session could not dispatch during the operation, 0 to 99. Preview lists and probes ignore inner command 10013                                                                                                                                                                                           |
 | `unhandledReason`     | Of the latest such reply: `unknown_cmd` when it has no inner command the session handles, `parse_error` when the session could not parse it. `null` without one                                                                                                                                                                      |
 | `unhandledResultCode` | The database result code (mIntRet) of the latest such reply, `null` when it has none                                                                                                                                                                                                                                                 |

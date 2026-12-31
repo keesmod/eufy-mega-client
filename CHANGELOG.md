@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.20 - Unreleased
+
+- Added optional [HomeBase 3 recording links](https://github.com/keesmod/ha-eufy-cam/issues/584), observed on one T8030.
+
+Upgrade to 0.31.20 to request tracking links. Roll back to 0.31.19 for the previous list API.
+
 ## 0.31.19 - 2026-12-29
 
 - Added the [Video Doorbell C31 `T8223` with device type 95](https://github.com/keesmod/ha-eufy-cam/issues/564) on HomeBase 3, not yet confirmed on hardware.
