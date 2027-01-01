@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.31.20 - Unreleased
+## 0.31.20 - 2027-01-01
 
 - Added optional [HomeBase 3 recording links](https://github.com/keesmod/ha-eufy-cam/issues/584), observed on one T8030.
 
