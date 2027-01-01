@@ -3470,3 +3470,15 @@ in `cross_mirror_relation_info`, 87 across cameras. One pair matched the app's
 Tracking Details. Numeric relation IDs did not identify these pairs. The
 `automation_id` was zero throughout. Tracking is experimental, not evidence
 of the automation that started a recording ([#584](https://github.com/keesmod/ha-eufy-cam/issues/584)).
+
+## HomeBase 3 linked events, 0.31.21
+
+On 2027-01-01 a maintainer tested a T8213 (0.2.1.8) automation that records
+on a T8160 (3.4.3.0) paired with the same T8030 (3.8.9.4). The eufy app
+labelled the target clip as a linked event. In both 10006 and 10011 that
+clip had trigger type 1 and a positive `automation_id` matching the rule.
+It had no push or tracking mark. The source clip and 188 other distinct
+recordings in the December and January checks had zero in that field. The rule
+allowed both motion and a doorbell press, so the exact trigger is unknown.
+Other models and rule combinations remain unconfirmed
+([#583](https://github.com/keesmod/ha-eufy-cam/issues/583)).

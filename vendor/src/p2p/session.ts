@@ -153,6 +153,9 @@ const lookupCount = (value: number): number => Math.min(999, value + 1);
 const transferCount = (value: number): number => Math.min(99999, value + 1);
 /** Client addition: a DID part cut at its first NUL, trimmed and upper-cased. */
 const didPart = (value: string): string => value.split("\0", 1)[0].trim().toUpperCase();
+/** Client addition (ha-eufy-cam#583). Keep only the presence of a valid rule ID. */
+const automationMarker = (value: unknown): Pick<DatabaseQueryByDate, "hasAutomationId"> =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? { hasAutomationId: true } : {};
 
 /** Client addition (#563). One part of a setting. The payload stays private. */
 export interface PreparedSettingCommand {
@@ -4885,6 +4888,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                     folder_size: record.folder_size,
                     frame_num: record.frame_num,
                     trigger_type: record.trigger_type,
+                    ...automationMarker(record.automation_id),
                     video_type: record.video_type,
                     record_id: record.record_id,
                     station_sn: record.station_sn,
@@ -4925,6 +4929,7 @@ export class P2PClientProtocol extends TypedEmitter<P2PClientProtocolEvents> {
                     folder_size: record.folder_size,
                     frame_num: record.frame_num,
                     trigger_type: record.trigger_type,
+                    ...automationMarker(record.automation_id),
                     video_type: record.video_type,
                     record_id: record.record_id,
                     station_sn: record.station_sn,

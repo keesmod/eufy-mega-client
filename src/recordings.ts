@@ -1155,8 +1155,8 @@ export class RecordingAccess {
     if (cameraIds?.some((id) => !this.connection.knownCamera(id, stationId)))
       throw new EufyError('invalid_camera_filter');
     return this.run(stationId, settings, observation, async (station, abort) => {
-      const tracks =
-        settings.tracking === true && historyOwner(station) ? new RecordingTracks() : undefined;
+      const homeBase3 = historyOwner(station);
+      const tracks = settings.tracking === true && homeBase3 ? new RecordingTracks() : undefined;
       const rows = await this.dayRows(station, stationId, day, abort, observation, tracks);
       const visible = new Map<number, Recording>();
       const recordings: Recording[] = [];
@@ -1188,6 +1188,10 @@ export class RecordingAccess {
             row.thumb_path.length > 0 &&
             row.thumb_path.length <= 2048,
           ring: RING_TRIGGERS.includes(row.trigger_type),
+          // ha-eufy-cam#583: trigger 1 alone is also a motion code.
+          ...(homeBase3 && row.trigger_type === TriggerType.MOTION2 && row.hasAutomationId === true
+            ? { linked: true }
+            : {}),
         });
         if (tracks) visible.set(row.record_id, recordings.at(-1)!);
       }

@@ -709,6 +709,15 @@ The owner of a `T8214` reported the mark working, see
 [reported T8214 doorbell ring mark](MODEL_MATRIX.md#reported-t8214-doorbell-ring-mark-2026-12-06).
 8 and 128 and other models are not yet confirmed on hardware.
 
+Since 0.31.21, `listRecordings` includes `linked: true` on a HomeBase 3
+(`T8030`) recording when its row has both trigger type 1 and a positive
+safe-integer automation ID. This marks the recording started by the
+automation. It does not identify which device or condition triggered the rule.
+All other rows omit `linked`. The client discards the rule ID in the parser.
+The mark needs no push notification, extra query or `tracking` option.
+`trackNextId` independently describes the playback sequence.
+See [hardware evidence](MODEL_MATRIX.md#homebase-3-linked-events-03121).
+
 Recording IDs are opaque, bound to this client and expire after 15 minutes.
 Refresh the list when they expire. Device paths and cipher identifiers are never
 public API inputs. Queries widen beyond 100 rows through 500, 2,000 and 10,000.

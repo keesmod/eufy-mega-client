@@ -808,6 +808,8 @@ export interface RecordingDeletionResult {
   resultCode: number | null;
 }
 export interface Recording {
+  /** HomeBase 3 marks this recording as started by an automation. Since 0.31.21. */
+  linked?: true;
   /** Next recording ID in this list only, when requested and reciprocally linked on HomeBase 3. */
   trackNextId?: string;
   id: string;

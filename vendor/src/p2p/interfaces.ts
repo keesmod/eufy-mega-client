@@ -374,6 +374,7 @@ export interface P2PDatabaseDeleteResponse {
 }
 
 export interface P2PDatabaseQueryByDateRecord {
+  automation_id?: number;
   device_sn: string;
   device_type: DeviceType;
   start_time: string;
@@ -513,6 +514,8 @@ export interface DatabaseQueryHistoryMeta {
 }
 
 export interface DatabaseQueryByDate {
+  /** Client addition (ha-eufy-cam#583). The rule ID stays in the parser. */
+  hasAutomationId?: true;
   device_sn: string;
   device_type: DeviceType;
   start_time: Date;
