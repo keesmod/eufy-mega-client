@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.21 - 2027-01-01
+
+- Mark [recordings started by an Eufy automation](https://github.com/keesmod/ha-eufy-cam/issues/583) on HomeBase 3, observed on one T8030.
+
+Upgrade to 0.31.21 for the optional recording marker. Roll back to 0.31.20 to omit it.
+
 ## 0.31.20 - 2027-01-01
 
 - Added optional [HomeBase 3 recording links](https://github.com/keesmod/ha-eufy-cam/issues/584), observed on one T8030.

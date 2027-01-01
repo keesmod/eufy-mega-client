@@ -2260,6 +2260,112 @@ test('a recording read through 10011 keeps its ring trigger (ha-eufy-cam#400)', 
   }
 });
 
+test('only a HomeBase 3 automation target gets a linked mark without a push or track', async (t) => {
+  const r = await rig('station');
+  t.after(() => r.done());
+  const rule = 9876543210;
+  const cases = [
+    { automation_id: rule, trigger_type: 1, is_push: 0 },
+    ...[undefined, null, false, true, '1', 0, -1, 0.5, 2 ** 53].map((automation_id) => ({
+      automation_id,
+      trigger_type: 1,
+    })),
+    ...[undefined, null, true, '1', 4, 64].map((trigger_type) => ({
+      automation_id: rule,
+      trigger_type,
+    })),
+    { linked: true, hasAutomationId: true },
+  ];
+  const observations = [],
+    parsed = [];
+  r.station.on('database query by date', (_station, _code, rows) => parsed.push(...rows));
+  station380(
+    r,
+    day380(r, cases.length, (id) => cases[id - 1]),
+  );
+  const { value } = await listed(r, observations);
+  assert.equal(parsed.length, cases.length);
+  assert.equal(value.recordings.length, cases.length);
+  assert.deepEqual(
+    value.recordings.filter((x) => 'linked' in x).map((x) => [x.start, x.linked]),
+    [[starts380([1])[0], true]],
+  );
+  assert.deepEqual(
+    r.sent.map((entry) => entry.json.payload.cmd),
+    [10006],
+  );
+  assert.doesNotMatch(JSON.stringify([parsed, value, observations]), /automation_id|9876543210/);
+  assert.doesNotMatch(JSON.stringify([value, observations]), /hasAutomationId/);
+});
+
+test('paged 10011 history keeps linked recordings, including a boundary and an older page', async (t) => {
+  const r = await rig('station');
+  t.after(() => r.done());
+  const parsed = [];
+  r.station.on('database query history', (_station, _code, rows) => parsed.push(...rows));
+  station380(
+    r,
+    day380(r, 130, (id) => ({
+      automation_id: [81, 2, 1].includes(id) ? 9876543210 : 0,
+      trigger_type: id === 2 ? 4 : 1,
+    })),
+  );
+  const { value } = await listed(r, []);
+  assert.deepEqual(
+    value.recordings.filter((x) => x.linked).map((x) => x.start),
+    starts380([81, 1]),
+  );
+  assert.doesNotMatch(JSON.stringify([parsed, value]), /automation_id|9876543210/);
+});
+
+test('tracking cannot add or remove a linked mark from the complete day', async (t) => {
+  const r = await rig('station');
+  t.after(() => r.done());
+  station380(
+    r,
+    day380(r, 2, (id) => ({ automation_id: id === 1 ? 7 : 0 })),
+    {
+      page: (_, reply) => {
+        reply.data[0].payload = reply.data[0].payload.map((row) => ({
+          ...row,
+          automation_id: row.record_id === 2 ? 7 : 0,
+        }));
+        return trackingPage(reply, [
+          [1, 0, 2],
+          [2, 1, 0],
+        ]);
+      },
+    },
+  );
+  const { recordings } = await r.transport.recordings.list(r.owner, DAY, [r.camera], {
+    tracking: true,
+  });
+  assert.equal(recordings[1].linked, true);
+  assert.equal(recordings[1].trackNextId, recordings[0].id);
+  assert.equal('linked' in recordings[0], false);
+});
+
+test('the HomeBase 3 linked mark stays off standalone and HomeBase 2 recordings', async (t) => {
+  for (const kind of ['standalone', 'previews']) {
+    const r = await rig(kind);
+    t.after(() => r.done());
+    const fields = { automation_id: 7, trigger_type: 1 };
+    const preview = kind === 'previews';
+    r.respond(() =>
+      r.reply(
+        preview
+          ? previewReply([previewRow(r, 1, fields)])
+          : byDate([record(r.owner, r.camera, 1, fields)]),
+      ),
+    );
+    const access = r.transport.recordings;
+    const { recordings } = await (preview
+      ? access.previews(r.owner, DAY)
+      : access.list(r.owner, DAY));
+    assert.equal('linked' in recordings[0], false);
+  }
+});
+
 test('a capped 10011 list keeps the camera filter and every check of the 10006 rows', async () => {
   // Each case on its own rig, because a failed list closes the owner's session.
   const cases = [
